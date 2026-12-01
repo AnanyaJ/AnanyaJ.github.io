@@ -209,7 +209,8 @@ const SECOND_REASON = {
 };
 
 // [meal, A6 foods it relies on]. The first three the person hasn't marked "not for me" are shown.
-// Quick meals: [name, A6 foods it relies on, recipe, minutes, site]. All links checked Dec 2026.
+// Quick meals: [name, A6 foods it relies on, recipe, minutes, site]. All links checked Dec 2026;
+// every recipe linked anywhere is rated 4.7+ stars from 40+ ratings (see RATINGS).
 // The first three the person hasn't marked "not for me" are shown.
 const QUICK_MEALS = [
   ['Creamy chickpea curry', ['chickpea'], 'https://lovingitvegan.com/vegan-chickpea-curry/', 25, 'Loving It Vegan'],
@@ -217,8 +218,8 @@ const QUICK_MEALS = [
   ['Spicy plantain and black bean tacos', ['bean'], 'https://minimalistbaker.com/spicy-plantain-black-bean-tacos/', 20, 'Minimalist Baker'],
   ['Red lentil dahl', ['lentil'], 'https://www.noracooks.com/red-lentil-dahl/', 30, 'Nora Cooks'],
   ['Thai peanut noodles', ['peanut'], 'https://www.noracooks.com/peanut-noodles/', 15, 'Nora Cooks'],
-  ['Kale falafel and hummus wraps', ['hummus', 'chickpea'], 'https://minimalistbaker.com/kale-falafel-hummus-wraps/', 30, 'Minimalist Baker'],
-  ['One-pot mushroom spaghetti', ['mushroom'], 'https://minimalistbaker.com/easy-1-pot-vegan-spaghetti-30-minutes/', 30, 'Minimalist Baker'],
+  ['Chickpea tacos', ['chickpea'], 'https://rainbowplantlife.com/chickpea-tacos/', 20, 'Rainbow Plant Life'],
+  ['Creamy mushroom pasta', ['mushroom'], 'https://lovingitvegan.com/vegan-mushroom-pasta/', 30, 'Loving It Vegan'],
   ['BBQ tempeh', ['tempeh'], 'https://rainbowplantlife.com/bbq-tempeh/', 20, 'Rainbow Plant Life'],
 ];
 const quickMeals = (a6) => QUICK_MEALS.filter(([, foods]) => foods.every((f) => pref(a6, f) !== 'dislike')).slice(0, 3)
@@ -230,18 +231,39 @@ const RECIPES = {
   'tofu': ['https://rainbowplantlife.com/marinated-tofu/', ['tofu']],
   'marinated tofu': ['https://rainbowplantlife.com/marinated-tofu/', ['tofu']],
   'tofu scramble': ['https://www.noracooks.com/tofu-scramble/', ['tofu', 'nutyeast']],
-  'a chickpea-flour omelette': ['https://www.noracooks.com/chickpea-omelette/', ['chickpea', 'nutyeast']],
   'chickpea "tuna"': ['https://www.noracooks.com/chickpea-tuna-salad/', ['chickpea']],
   'chickpeas': ['https://lovingitvegan.com/vegan-chickpea-curry/', ['chickpea']],
-  'seitan': ['https://www.noracooks.com/easy-seitan-recipe/', ['seitan', 'nutyeast']],
+  'seitan': ['https://www.noracooks.com/vegan-chicken/', ['seitan', 'nutyeast']],
   'tempeh': ['https://rainbowplantlife.com/bbq-tempeh/', ['tempeh']],
   'smoked tempeh': ['https://rainbowplantlife.com/tempeh-bacon/', ['tempeh']],
   'jackfruit': ['https://minimalistbaker.com/bbq-jackfruit-sandwiches-with-avocado-slaw/', ['jackfruit']],
   'lentils': ['https://minimalistbaker.com/vegan-bolognese-with-mushrooms-red-lentils/', ['lentil', 'mushroom']],
   'beans': ['https://minimalistbaker.com/spicy-plantain-black-bean-tacos/', ['bean']],
-  'king oyster mushrooms': ['https://lovingitvegan.com/vegan-scallops/', ['mushroom']],
   'hummus': ['https://www.noracooks.com/hummus/', ['hummus', 'chickpea']],
 };
+
+// Star rating and number of ratings on each recipe page, checked Dec 2026. Only recipes with
+// 4.7+ stars from 40+ ratings are linked; a test enforces this. Chickpea-flour omelette and
+// king oyster "scallops" have no recipe that meets the bar yet, so they stay unlinked.
+export const RATINGS = {
+  'https://lovingitvegan.com/vegan-chickpea-curry/': [4.89, 51],
+  'https://www.noracooks.com/vegan-pad-thai/': [4.89, 86],
+  'https://minimalistbaker.com/spicy-plantain-black-bean-tacos/': [4.92, 48],
+  'https://www.noracooks.com/red-lentil-dahl/': [4.94, 283],
+  'https://www.noracooks.com/peanut-noodles/': [4.95, 69],
+  'https://rainbowplantlife.com/chickpea-tacos/': [4.96, 149],
+  'https://lovingitvegan.com/vegan-mushroom-pasta/': [4.91, 108],
+  'https://rainbowplantlife.com/bbq-tempeh/': [5, 51],
+  'https://rainbowplantlife.com/marinated-tofu/': [4.89, 79],
+  'https://www.noracooks.com/tofu-scramble/': [4.96, 492],
+  'https://www.noracooks.com/chickpea-tuna-salad/': [4.99, 88],
+  'https://www.noracooks.com/vegan-chicken/': [4.93, 81],
+  'https://rainbowplantlife.com/tempeh-bacon/': [4.94, 79],
+  'https://minimalistbaker.com/bbq-jackfruit-sandwiches-with-avocado-slaw/': [4.86, 194],
+  'https://minimalistbaker.com/vegan-bolognese-with-mushrooms-red-lentils/': [4.96, 44],
+  'https://www.noracooks.com/hummus/': [4.99, 76],
+};
+export const ALL_RECIPE_URLS = () => [...QUICK_MEALS.map((m) => m[2]), ...Object.values(RECIPES).map((r) => r[0])];
 
 // The recipe link for a swap idea, or null.
 export function recipeFor(label, a6) {

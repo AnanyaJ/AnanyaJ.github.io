@@ -1,7 +1,7 @@
 // The test cases from the Plantnight design doc (originally "Plate Check"). Run with: node --test kind-eating-questionnaire/score.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPlan, alternativeFor, menuOptions, recipeFor } from './score.js';
+import { buildPlan, alternativeFor, menuOptions, recipeFor, RATINGS, ALL_RECIPE_URLS } from './score.js';
 
 // A1 frequency indexes: 0 → "0", 1 → "1–2", 2 → "3–5", 3 → "6–10", 4 → "11+"
 const scores = (p) => Object.fromEntries(p.ranking.map((r) => [r.id, Math.round(r.score * 100) / 100]));
@@ -162,4 +162,12 @@ test('Recipes: no link when the recipe uses a disliked food', () => {
   assert.equal(meals.length, 3);
   for (const m of meals) assert.match(m, /^Quick meal: \[[^\]]+\]\(https:\/\/[^)]+\) \(\d+ min, [^)]+\)$/);
   assert.ok(!meals.some((m) => /bean/i.test(m)));
+});
+
+test('Recipes: every linked recipe is rated 4.7+ stars from 40+ ratings', () => {
+  for (const url of ALL_RECIPE_URLS()) {
+    const r = RATINGS[url];
+    assert.ok(r, `no rating recorded for ${url}`);
+    assert.ok(r[0] >= 4.7 && r[1] >= 40, `${url} is rated ${r[0]} from ${r[1]}`);
+  }
 });
