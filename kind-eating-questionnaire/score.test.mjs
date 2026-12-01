@@ -56,7 +56,6 @@ test('4: meal slot by High-tier servings; pre-decision 3 days; no portion halvin
   assert.equal(p.days, 14);
   assert.equal(p.replacement, 'tofu scramble');
   assert.match(p.impactLine, /about 3 servings of eggs a week/);
-  assert.equal(p.daily.question, 'Was breakfast plant-based today?');
   const text = [p.dose, p.impactLine, ...p.notes, ...p.support.items].join(' ');
   assert.doesNotMatch(text, /halve|portion/i);
 });

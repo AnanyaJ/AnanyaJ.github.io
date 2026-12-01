@@ -1,7 +1,7 @@
 import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, recipeFor, suggestIfThen, topBarrier, compareA1, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
-} from './score.js?v=2026-12-01h'; // keep in step with the ?v= in index.html
+} from './score.js?v=2026-12-01i'; // keep in step with the ?v= in index.html
 
 /* ---------- state ---------- */
 
@@ -329,7 +329,7 @@ const VIEWS = {
       h('p', { class: 'muted' }, 'One thing to avoid: swapping beef or pork for chicken or fish. It can feel like progress, but it means more animals, not fewer.'),
 
       h('h2', {}, 'Making it last'),
-      h('p', {}, 'Two weeks won’t make a habit on its own, so there’s a quick daily check-in and a few longer ones after. If you slip, just carry on at the next meal.'),
+      h('p', {}, 'Two weeks won’t make a habit on its own, so there are a few check-ins to see how it’s going. If you slip, just carry on at the next meal.'),
       h('div', { class: 'ifthen', style: 'grid-template-columns: 7rem 12rem' },
         h('label', { for: 'start' }, 'Start date'),
         h('input', { id: 'start', type: 'date', value: state.startDate || todayISO(), onchange: (e) => { state.startDate = e.target.value; save(); render(); } })),
@@ -337,7 +337,7 @@ const VIEWS = {
         ? h('ul', { class: 'plain' }, p.checkins.map((d) => h('li', {}, `Day ${d} check-in: ${niceDate(addDays(state.startDate, d))}`)))
         : h('p', { class: 'muted' }, 'You didn’t choose any check-ins. If you add some, day 14 and day 66 are the most useful.'),
       h('div', { class: 'actions' },
-        h('button', { onclick: () => downloadICS(p) }, 'Add reminders to my calendar'),
+        p.checkins.length > 0 && h('button', { onclick: () => downloadICS(p) }, 'Add check-ins to my calendar'),
         h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in')),
 
       resultActions(),
@@ -350,9 +350,6 @@ const VIEWS = {
     if (!p.target) return [h('p', {}, 'There is no plan to check in on yet.'), resultActions()];
     const t = p.target;
     const today = todayISO();
-    const entry = state.log[today] || {};
-    const logged = Object.entries(state.log).filter(([d]) => d >= (state.startDate || today));
-    const good = logged.filter(([, v]) => v.ate === p.daily.good).length;
     const elapsed = daysBetween(state.startDate || today, today);
     state.ciDay ??= [7, 14, 30, 66].filter((d) => d <= Math.max(elapsed, 7)).pop();
     const day = state.ciDay;
@@ -362,16 +359,7 @@ const VIEWS = {
     return [
       h('p', { class: 'muted' }, `Your change: ${p.dose}, for ${p.days} days from ${niceDate(state.startDate || today)}.`),
 
-      h('h2', {}, `Today, ${niceDate(today)}`),
-      q('', p.daily.question, null,
-        radios('log-ate', [['yes', 'Yes'], ['no', 'No']], entry.ate, (v) => { state.log[today] = { ...(state.log[today] || {}), ate: v }; })),
-      h('div', {},
-        h('label', { for: 'log-instead', class: 'muted' }, 'What did you eat instead?'),
-        textBox('log-instead', entry.instead, (v) => { state.log[today] = { ...(state.log[today] || {}), instead: v }; }, { multiline: false })),
-      entry.ate && entry.ate !== p.daily.good && h('p', {}, 'No problem. Just pick it up again at your next meal.'),
-      logged.length > 0 && h('p', { class: 'muted' }, `${logged.length} day${logged.length === 1 ? '' : 's'} logged, ${good} on plan.`),
-
-      h('h2', {}, 'Longer check-in'),
+      h('h2', {}, 'Check-in'),
       radios('ciday', [7, 14, 30, 66].map((d) => [d, `Day ${d}`]), day, (v) => { state.ciDay = Number(v); }),
 
       q('', `In the past week, how many times did you eat each of these?`, null,
@@ -555,16 +543,11 @@ function downloadICS(p) {
   const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}@plantnight`;
   const ifThen = state.ifThen || p.ifThen;
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plantnight//EN', 'CALSCALE:GREGORIAN'];
-  lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
-    `DTSTART:${compact(start)}T190000`, `DURATION:PT5M`, `RRULE:FREQ=DAILY;COUNT=${p.days}`,
-    `SUMMARY:${esc(`Plantnight: ${p.daily.question.charAt(0).toLowerCase()}${p.daily.question.slice(1)}`)}`,
-    `DESCRIPTION:${esc(`10-second daily check. If ${ifThen.if}, then ${ifThen.then}.\n${url}?checkin=daily`)}`,
-    'END:VEVENT');
   for (const d of p.checkins) {
     lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${compact(addDays(start, d))}`, `DTEND;VALUE=DATE:${compact(addDays(start, d + 1))}`,
       `SUMMARY:${esc(`Plantnight: day ${d} check-in`)}`,
-      `DESCRIPTION:${esc(`See how your change is going: ${url}?checkin=${d}`)}`,
+      `DESCRIPTION:${esc(`See how your change is going: ${url}?checkin=${d}\nYour plan for tricky moments: if ${ifThen.if}, then ${ifThen.then}.`)}`,
       'END:VEVENT');
   }
   lines.push('END:VCALENDAR');

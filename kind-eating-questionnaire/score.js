@@ -452,9 +452,6 @@ export function buildPlan(a, ov = {}) {
     ranking, target, second, stage, style, level, days, replacement, meal, barrier, place, full,
     dose, servingsReplaced, impactLine, smallerStep,
     options: replacementOptions(target, a.a6),
-    daily: style === 'meal'
-      ? { question: `Was ${meal} plant-based today?`, good: 'yes' }
-      : { question: `Did you eat ${n} today?`, good: 'no' },
     ifThen: suggestIfThen(target, replacement, barrier, place, a.a4),
     support: {
       ...supportModule(barrier, target, replacement, a),
