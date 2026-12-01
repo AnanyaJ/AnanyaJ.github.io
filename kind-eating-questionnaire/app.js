@@ -1,7 +1,7 @@
 import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
-  buildPlan, suggestIfThen, topBarrier, compareA1, listJoin,
-} from './score.js?v=2026-12-01'; // keep in step with the ?v= in index.html
+  buildPlan, suggestIfThen, topBarrier, compareA1, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
+} from './score.js?v=2026-12-01b'; // keep in step with the ?v= in index.html
 
 /* ---------- state ---------- */
 
@@ -266,7 +266,7 @@ const VIEWS = {
               return;
             }
             if (i < STEPS.length - 1) go('step', i + 1);
-            else { state.plannedAt = todayISO(); state.startDate ??= todayISO(); state.ifThen = null; go('results'); }
+            else { state.plannedAt = todayISO(); state.startDate ??= todayISO(); state.ifThen = null; resetChoice(); go('results'); }
           },
         }, i < STEPS.length - 1 ? 'Next' : 'See my plan')),
     ];
@@ -274,7 +274,7 @@ const VIEWS = {
 
   results() {
     const a = A();
-    const p = buildPlan(a);
+    const p = buildPlan(a, state.override || {});
     if (!p.target) {
       return [
         h('div', { class: 'card headline' },
@@ -287,13 +287,16 @@ const VIEWS = {
     const t = p.target;
     const headline = `For the next ${p.days} days, ${p.dose}.`;
 
+    if (state.menu) return [h('div', { class: 'card headline' }, notForMe(a, p)), resultActions()];
+
     return [
       h('div', { class: 'card headline' },
         h('p', { class: 'muted' }, 'Your change'),
         h('p', { class: 'big' }, headline),
         h('p', {}, `Eat whatever plant-based food you like instead, and mix it up: ${listJoin(p.options)} are a few ideas.`),
         p.impactLine && h('p', {}, p.impactLine),
-        p.notes.map((n) => h('p', {}, n))),
+        p.notes.map((n) => h('p', {}, n)),
+        notForMe(a, p)),
 
       h('div', { class: 'card' },
         h('p', { class: 'muted' }, 'Your if-then plan (edit it so it fits)'),
@@ -308,8 +311,11 @@ const VIEWS = {
       h('ul', { class: 'plain' }, p.support.items.map((i) => h('li', {}, i))),
       p.support.secondary && h('p', { class: 'muted' }, p.support.secondary),
 
-      h('h2', {}, `Why ${p.style === 'meal' ? p.meal : t.name}`),
-      p.style === 'meal' && h('p', {}, p.slotHasHigh
+      h('h2', {}, `Why ${p.style === 'meal' ? (p.mealKnown ? p.meal : 'this meal') : t.name}`),
+      p.style === 'meal' && p.slotFor && h('p', {}, p.mealKnown
+        ? `It’s built around ${p.slotFor.name}: ${p.meal} is when you usually have it.`
+        : `It’s built around ${p.slotFor.name}, at whichever meal you usually have it.`),
+      p.style === 'meal' && !p.slotFor && h('p', {}, p.slotHasHigh
         ? `Of the meals you ticked, ${p.meal} is where you eat the most chicken, eggs, fish and shellfish, the products that affect the most animals per serving.`
         : `Of the meals you ticked, ${p.meal} is where your animal products have the biggest impact.`),
       p.framing.map((f) => h('p', {}, f)),
@@ -340,7 +346,7 @@ const VIEWS = {
 
   checkin() {
     const a = A();
-    const p = buildPlan(a);
+    const p = buildPlan(a, state.override || {});
     if (!p.target) return [h('p', {}, 'There is no plan to check in on yet.'), resultActions()];
     const t = p.target;
     const today = todayISO();
@@ -434,6 +440,64 @@ function checkinResult(day, r, a, p) {
         h('td', { class: 'num' }, x.before != null ? FREQ[x.before].label : '–'),
         h('td', { class: `num${cmp.increases.includes(x) ? ' warn' : ''}` }, x.now != null ? FREQ[x.now].label : '–')))))));
 }
+
+/* ---------- "Not for me right now" ---------- */
+
+// One plan at a time. The first "not for me" offers one alternative picked by the reason;
+// the next shows a menu of the top 3 foods in both styles. Every reason and pick is logged
+// (in this browser only, like everything else).
+function resetChoice() {
+  state.override = null; state.rejects = 0; state.menu = false; state.rejectOpen = false; state.rejectReason = null; state.altShown = false;
+}
+
+function logChoice(entry) {
+  (state.choiceLog ??= []).push({ at: new Date().toISOString(), ...entry });
+}
+
+function usePlan(a, ov, via) {
+  state.override = ov; state.ifThen = null;
+  const p = buildPlan(a, ov);
+  logChoice({ type: 'pick', via, dose: p.dose, style: p.style, target: p.target.id });
+}
+
+function notForMe(a, p) {
+  if (state.menu) {
+    return h('div', {},
+      h('p', { class: 'big', style: 'margin-top:0' }, 'Pick the change you’d like to try'),
+      h('p', { class: 'muted' }, 'Each runs for 14 days.'),
+      menuOptions(a).map(({ food, choices }) => h('div', { style: 'margin:0.75rem 0' },
+        h('p', { class: 'muted', style: 'margin:0 0 0.25rem' }, food.label),
+        h('div', { class: 'actions', style: 'margin-top:0' },
+          choices.map(({ ov, plan }) => h('button', {
+            class: 'secondary',
+            onclick: () => { usePlan(a, ov, 'menu'); state.menu = false; state.rejectOpen = false; save(); render(); },
+          }, cap(plan.dose)))))));
+  }
+  if (!state.rejectOpen) {
+    return h('p', { style: 'margin-top:1rem' },
+      state.altShown && h('span', { class: 'muted' }, 'Here’s another option. '),
+      h('button', { class: 'linkbtn', onclick: () => { state.rejectOpen = true; state.rejectReason = null; save(); render(); } }, 'Not for me right now'));
+  }
+  return h('div', { style: 'margin-top:1rem' },
+    h('p', {}, h('strong', {}, 'What’s the main reason?')),
+    radios('reject', REJECT_REASONS, state.rejectReason, (v) => { state.rejectReason = v; }),
+    h('div', { class: 'actions', style: 'margin-top:0.75rem' },
+      h('button', {
+        disabled: !state.rejectReason,
+        onclick: () => {
+          const reason = state.rejectReason;
+          logChoice({ type: 'reject', reason, dose: p.dose, style: p.style, target: p.target.id });
+          state.rejects = (state.rejects || 0) + 1;
+          state.rejectOpen = false;
+          const alt = state.rejects === 1 ? alternativeFor(a, state.override || {}, reason) : null;
+          if (alt) { usePlan(a, alt, `alternative:${reason}`); state.altShown = true; } else { state.menu = true; state.altShown = false; }
+          save(); render();
+        },
+      }, 'Show me another option'),
+      h('button', { class: 'linkbtn', onclick: () => { state.rejectOpen = false; save(); render(); } }, 'Cancel')));
+}
+
+function cap(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
 
 function resultActions() {
   return h('div', { class: 'actions', style: 'margin-top:2.5rem' },

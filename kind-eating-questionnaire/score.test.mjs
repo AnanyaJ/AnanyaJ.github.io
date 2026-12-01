@@ -1,7 +1,7 @@
 // The test cases from the Plate Check design doc. Run with: node --test kind-eating-questionnaire/score.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPlan } from './score.js';
+import { buildPlan, alternativeFor, menuOptions } from './score.js';
 
 // A1 frequency indexes: 0 → "0", 1 → "1–2", 2 → "3–5", 3 → "6–10", 4 → "11+"
 const scores = (p) => Object.fromEntries(p.ranking.map((r) => [r.id, Math.round(r.score * 100) / 100]));
@@ -84,6 +84,43 @@ test('7: health-only adds a second reason; welfare framing needs B4 of 4–5', (
   const framing = p.framing.join(' ');
   assert.match(framing, /second reason/);
   assert.doesNotMatch(framing, /affect the most animals|counts for animals/);
+});
+
+test('9: "not for me" → too hard: same food, one dose step smaller', () => {
+  const ov = alternativeFor(case1, {}, 'hard');
+  const p = buildPlan(case1, ov);
+  assert.equal(p.target.id, 'chicken');
+  assert.equal(p.dose, 'replace chicken at 3 meals');
+  assert.equal(p.days, 14);
+});
+
+test('9b: too hard at the smallest dose moves to the next-ranked food', () => {
+  const ov = alternativeFor(case1, { style: 'one', targetId: 'chicken', level: 'three' }, 'hard');
+  assert.equal(buildPlan(case1, ov).target.id, 'pork');
+});
+
+test("10: \"not for me\" → don't want to give it up: next-ranked food; stepping-stone rules", () => {
+  const p = buildPlan(case1, alternativeFor(case1, {}, 'keep'));
+  assert.equal(p.target.id, 'pork');
+  assert.equal(p.dose, 'skip pork completely');
+  assert.equal(p.steppingStone?.id, 'chicken');
+  assert.ok(p.checkins.includes(7) && p.checkins.includes(14));
+  plantReplacement(p);
+});
+
+test("11: \"not for me\" → doesn't fit my routine: style switch to the meal slot", () => {
+  const p = buildPlan(case1, alternativeFor(case1, {}, 'routine'));
+  assert.equal(p.style, 'meal');
+  assert.equal(p.dose, 'make lunch plant-based every day');
+  assert.equal(p.days, 14);
+});
+
+test('12: second "not for me" → menu of the top 3 foods in both styles', () => {
+  const menu = menuOptions(case1);
+  assert.deepEqual(menu.map((m) => m.food.id), ['chicken', 'pork', 'beef']);
+  for (const m of menu) assert.deepEqual(m.choices.map((c) => c.plan.style), ['one', 'meal']);
+  // a menu pick that isn't the top food gets the stepping-stone rules
+  assert.equal(menu[1].choices[0].plan.steppingStone?.id, 'chicken');
 });
 
 // Not from the design doc: the A6 like/dislike checklist.

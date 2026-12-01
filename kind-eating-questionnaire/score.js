@@ -269,13 +269,28 @@ function supportModule(barrier, target, replacement, a) {
   }
 }
 
-export function buildPlan(a) {
+// Dose levels, smallest first. Cut-one-food style: 3 meals over two weeks → one meal type → full cut.
+// One-meal style: 3 days a week → every day.
+export const CUT_LEVELS = ['three', 'mealtype', 'full'];
+export const MEAL_LEVELS = ['3days', 'daily'];
+
+function defaultLevel(style, stage, target) {
+  if (style === 'meal') return stage === 'pre-decision' ? '3days' : 'daily';
+  if (stage === 'pre-decision') return 'three';
+  if (stage === 'pre-action' && !(target.c2 && target.c2 <= 2)) return 'mealtype';
+  return 'full';
+}
+
+// ov (optional) overrides the default plan: { style: 'one'|'meal', targetId, level } — used by
+// the "Not for me right now" alternatives and the menu.
+export function buildPlan(a, ov = {}) {
   const ranking = rankProducts(a);
   if (!ranking.length) return { ranking, target: null };
 
-  const style = a.d2 === 'one' || !a.d2 ? 'one' : 'meal'; // older answers ('several', 'days') map to the meal style
-  const slot = style === 'meal' ? chooseSlot(a, ranking) : null;
-  const target = slot?.target || ranking[0];
+  const style = ov.style || (a.d2 === 'one' || !a.d2 ? 'one' : 'meal'); // older answers ('several', 'days') map to the meal style
+  const picked = ov.targetId ? ranking.find((r) => r.id === ov.targetId) : null;
+  const slot = style === 'meal' ? (picked ? slotForFood(a, ranking, picked) : chooseSlot(a, ranking)) : null;
+  const target = slot?.target || picked || ranking[0];
   const second = ranking[1] || null;
   const stage = a.d1 || 'pre-action';
   const days = 14; // every plan is a two-week trial
@@ -285,6 +300,8 @@ export function buildPlan(a) {
   const place = biggestPlaceAway(a.a3);
   const n = target.name;
 
+  const levels = style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
+  const level = levels.includes(ov.level) ? ov.level : defaultLevel(style, stage, target);
   let dose;
   let full = false;
   let servingsReplaced = null;
@@ -292,7 +309,7 @@ export function buildPlan(a) {
   let impactLine = null;
   let smallerStep;
   if (style === 'meal') {
-    const perWeek = stage === 'pre-decision' ? 3 : 7;
+    const perWeek = level === '3days' ? 3 : 7;
     dose = perWeek === 7 ? `make ${meal} plant-based every day` : `make ${meal} plant-based ${perWeek} days a week`;
     smallerStep = perWeek === 7 ? `make ${meal} plant-based 3 days a week` : `make ${meal} plant-based 2 days a week`;
     const counted = slot.items.filter((x) => x.r.tier === 'High').length ? slot.items.filter((x) => x.r.tier === 'High') : slot.items;
@@ -300,11 +317,11 @@ export function buildPlan(a) {
     if (parts.length) {
       impactLine = `That’s about ${parts.map((x, i) => (i === 0 ? `${x.n} serving${x.n === 1 ? '' : 's'} of ${x.name}` : `${x.n} of ${x.name}`)).join(parts.length > 2 ? ', ' : ' and ')} a week replaced with plant foods.`;
     }
-  } else if (stage === 'pre-decision') {
+  } else if (level === 'three') {
     dose = `replace ${n} at 3 meals`;
     servingsReplaced = 3;
     smallerStep = `replace ${n} at 2 meals`;
-  } else if (stage === 'pre-action' && !(target.c2 && target.c2 <= 2)) {
+  } else if (level === 'mealtype') {
     dose = `skip ${n} at ${meal}`;
     smallerStep = `replace ${n} at 3 meals over the next two weeks`;
   } else {
@@ -345,7 +362,7 @@ export function buildPlan(a) {
   if (a.d4 === 'yes') notes.push(a.d4what ? `You have ${a.d4what} coming up. Start after it.` : 'Something is changing your routine soon. Start after it.');
 
   return {
-    ranking, target, second, stage, style, days, replacement, meal, barrier, place, full,
+    ranking, target, second, stage, style, level, days, replacement, meal, barrier, place, full,
     dose, servingsReplaced, impactLine, smallerStep,
     options: replacementOptions(target, a.a6),
     daily: style === 'meal'
@@ -360,9 +377,68 @@ export function buildPlan(a) {
     framing, notes,
     steppingStone,
     slotHasHigh: slot ? slot.high > 0 : null,
+    slotFor: slot && picked ? picked : null, // meal plan built around a food picked from the menu or an alternative
+    mealKnown: !slot || !String(slot.meal).startsWith('the meal'),
     steppingMeal: steppingStone ? easiestMeal(a.a2?.[steppingStone.id]) : null,
     checkins: checkins.sort((x, y) => x - y),
   };
+}
+
+// The meal slot for a one-meal plan built around a chosen food: the A2 meal where it is eaten
+// with the most High-tier servings (dinner if A2 was skipped for it).
+function slotForFood(a, ranking, food) {
+  const meals = a.a2?.[food.id] || [];
+  const all = chooseSlotsList(a, ranking).filter((sl) => meals.includes(sl.meal));
+  if (all.length) return { ...all[0], target: food };
+  // A2 was skipped for this food, so name the meal by the food rather than guess one.
+  return { meal: `the meal where you usually have ${food.name}`, items: [{ r: food, servings: food.servings }], high: food.tier === 'High' ? food.servings : 0, target: food };
+}
+
+function chooseSlotsList(a, ranking) {
+  return MEALS.map((meal) => {
+    const items = ranking
+      .filter((r) => (a.a2?.[r.id] || []).includes(meal))
+      .map((r) => ({ r, servings: r.servings / a.a2[r.id].length }));
+    const high = items.filter((x) => x.r.tier === 'High').reduce((s, x) => s + x.servings, 0);
+    const weighted = items.reduce((s, x) => s + x.servings * x.r.weight, 0);
+    return { meal, items, high, weighted };
+  }).filter((sl) => sl.items.length).sort((x, y) => y.high - x.high || y.weighted - x.weighted);
+}
+
+/* ---------- "Not for me right now" ---------- */
+
+export const REJECT_REASONS = [
+  ['hard', 'Too hard'],
+  ['keep', "I don't want to give up that food"],
+  ['routine', "Doesn't fit my routine"],
+];
+
+// One alternative per reason. Returns an override for buildPlan, or null when there is
+// nothing left to offer (then the menu is shown).
+export function alternativeFor(a, ov, reason) {
+  const plan = buildPlan(a, ov);
+  const { ranking, target, style, level } = plan;
+  const nextFood = ranking[ranking.indexOf(ranking.find((r) => r.id === target.id)) + 1] || null;
+  if (reason === 'routine') return style === 'meal' ? { style: 'one' } : { style: 'meal' };
+  if (reason === 'hard') {
+    const levels = style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
+    const i = levels.indexOf(level);
+    if (i > 0) return { style, targetId: target.id, level: levels[i - 1] };
+  }
+  // 'keep', or 'hard' at the smallest dose: the next-ranked food at its normal dose.
+  return nextFood ? { style: 'one', targetId: nextFood.id } : null;
+}
+
+// After a second "not for me": the top 3 foods, each in both styles.
+export function menuOptions(a) {
+  const ranking = rankProducts(a);
+  return ranking.slice(0, 3).map((r) => ({
+    food: r,
+    choices: ['one', 'meal'].map((style) => {
+      const ov = { style, targetId: r.id };
+      return { ov, plan: buildPlan(a, ov) };
+    }),
+  }));
 }
 
 // D2 "one meal plant-based": the A2 meal slot with the most High-tier servings a week.
