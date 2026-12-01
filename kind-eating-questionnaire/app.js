@@ -1,5 +1,5 @@
 import {
-  FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS,
+  FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, suggestIfThen, topBarrier, compareA1, listJoin,
 } from './score.js';
 
@@ -21,6 +21,7 @@ function save() {
 
 let state = load();
 if (!state.answers.a6 || typeof state.answers.a6 !== 'object') state.answers.a6 = {};
+if (Object.values(state.answers.a3 || {}).some((v) => v > 4)) state.answers.a3 = {}; // old 0–100 slider answers
 if (state.answers.d2 === 'several' || state.answers.d2 === 'days') state.answers.d2 = 'meal';
 const A = () => state.answers;
 let showErrors = false;
@@ -126,7 +127,6 @@ const STEPS = [
     },
     render(a, e) {
       const freq = frequent();
-      const total = PLACES.reduce((s, [k]) => s + (a.a3[k] || 0), 0);
       return [
         q('A1', 'In a typical week, how many times do you eat each of these?', null,
           grid(PRODUCTS.map((p) => [p.id, p.label]), freqOpts, (id) => a.a1[id], (id, v) => { a.a1[id] = v; }, 'a1'), e.A1),
@@ -134,21 +134,8 @@ const STEPS = [
           h('table', { class: 'grid' }, h('tbody', {}, freq.map((p) => h('tr', {},
             h('th', { class: 'rowlabel', scope: 'row' }, p.label),
             h('td', {}, checks(`a2-${p.id}`, MEALS.map((m) => [m, m]), a.a2[p.id], (v) => { a.a2[p.id] = v; }))))))),
-        q('A3', 'Roughly what share of your meals are…', 'Move the sliders; they are scaled to 100% for you.',
-          h('div', {},
-            PLACES.map(([k, label]) => h('div', { class: 'slider' },
-              h('label', { for: `a3-${k}` }, label),
-              h('input', {
-                type: 'range', id: `a3-${k}`, min: 0, max: 100, step: 5, value: a.a3[k] || 0,
-                oninput: (ev) => {
-                  a.a3[k] = Number(ev.target.value); save();
-                  const t = PLACES.reduce((s, [kk]) => s + (a.a3[kk] || 0), 0);
-                  document.querySelectorAll('.slider output').forEach((o, i) => {
-                    o.textContent = t ? `${Math.round(((a.a3[PLACES[i][0]] || 0) / t) * 100)}%` : '–';
-                  });
-                },
-              }),
-              h('output', { for: `a3-${k}` }, total ? `${Math.round(((a.a3[k] || 0) / total) * 100)}%` : '–'))))),
+        q('A3', 'How often are your meals…', null,
+          grid(PLACES, HOW_OFTEN.map((label, i) => [i, label]), (id) => a.a3[id], (id, v) => { a.a3[id] = v; }, 'a3')),
         q('A4', 'Who decides what is cooked at home?', null,
           radios('a4', [['me', 'Me'], ['shared', 'Shared'], ['other', 'Someone else']], a.a4, (v) => { a.a4 = v; })),
         q('A5', 'Name the 3 dishes with animal products you eat most often.', 'Separate them with commas.',

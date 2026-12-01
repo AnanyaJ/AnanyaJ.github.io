@@ -150,13 +150,15 @@ function easiestMeal(mealsTicked) {
   return order.find((m) => set.has(m)) || 'lunch';
 }
 
+// A3 answers per place: 0 never, 1 rarely, 2 sometimes, 3 often, 4 most meals.
+export const HOW_OFTEN = ['Never', 'Rarely', 'Sometimes', 'Often', 'Most meals'];
+
+// The away-from-home place the plan should prepare for: the most frequent one, if it is "sometimes" or more.
 function biggestPlaceAway(a3) {
-  const entries = Object.entries(a3 || {}).filter(([k, v]) => k !== 'home' && v > 0);
-  const total = Object.values(a3 || {}).reduce((s, v) => s + (v || 0), 0);
-  if (!total || !entries.length) return null;
+  const entries = Object.entries(a3 || {}).filter(([k, v]) => k !== 'home' && v >= 2);
+  if (!entries.length) return null;
   entries.sort((x, y) => y[1] - x[1]);
-  const [place, v] = entries[0];
-  return v / total >= 0.2 ? place : null;
+  return entries[0][0];
 }
 
 export function suggestIfThen(target, replacement, barrier, place, a4) {
