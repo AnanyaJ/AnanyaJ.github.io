@@ -165,14 +165,14 @@ function biggestPlaceAway(a3) {
 
 export function suggestIfThen(target, replacement, barrier, place, a4) {
   const n = target.name;
-  if (barrier === 'cravings') return { if: `I crave ${n}`, then: `I'll have a plant-based option, like ${replacement}, instead` };
+  if (barrier === 'cravings') return { if: `I crave ${n}`, then: `I'll have ${replacement} or another plant-based option` };
   if (place === 'takeout' || place === 'restaurant' || barrier === 'eatingout')
-    return { if: "I'm ordering takeout or eating out", then: 'I will order the plant-based dish I picked in advance' };
+    return { if: "I'm ordering takeout or eating out", then: "I'll order the plant-based dish I picked out beforehand" };
   if (place === 'cafeteria') return { if: `the cafeteria's main dish has ${n}`, then: "I'll take the plant-based option, or bring lunch from home that day" };
   if (place === 'others' || a4 === 'other' || barrier === 'people')
     return { if: `someone else cooks a meal with ${n}`, then: `I'll fill up on the sides and ask for a ${n}-free portion next time` };
   if (barrier === 'time') return { if: "I'm tired and short on time", then: `I'll make a 15-minute meal with ${replacement}` };
-  return { if: `I'm about to eat ${n} out of habit`, then: `I'll have a plant-based option, like ${replacement}, instead` };
+  return { if: `I'm about to eat ${n} out of habit`, then: `I'll have ${replacement} or another plant-based option` };
 }
 
 // Every food named in the plan's text goes through these helpers, so anything marked
@@ -198,10 +198,10 @@ function secondReason(kind, a6) {
 
 const FACTS = {
   animals: 'Per serving, chicken, eggs and fish affect far more animals than beef or dairy.',
-  climate: 'Plant proteins are the climate win. Swapping beef for chicken or fish cuts carbon but raises the number of animals affected; a plant swap does both.',
-  newfoods: 'A short trial is a low-stakes way to find a few new dishes you actually like.',
+  climate: 'Plant foods are better for the climate. Swapping beef for chicken or fish lowers emissions but means more animals; switching to plants helps on both counts.',
+  newfoods: 'Two weeks is a good excuse to find a few new dishes you actually like.',
   faith: 'Many food traditions have long-standing plant-based dishes worth exploring.',
-  someone: "Changes are easier to keep when the people close to you know what you're trying.",
+  someone: "It's easier to keep a change going when the people close to you know about it.",
 };
 
 const SECOND_REASON = {
@@ -236,9 +236,9 @@ function dishSwaps(dishes, target, replacement, a6) {
       || PRODUCTS.find((p) => DISH_WORDS[p.id].some((w) => low.includes(w)));
     if (!prod) return null;
     const swap = prod.id === target.id ? replacement : replacementFor(prod, a6);
-    return `${d}: keep the same dish, swap the ${prod.name} for ${swap}.`;
+    return `${cap(d)}: make it the same way, with ${swap} instead of ${prod.name}.`;
   }).filter(Boolean);
-  return out.length ? out : [`Pick three dishes you often make with ${target.name} and keep the same recipes, using ${replacement}.`];
+  return out.length ? out : [`Take a few dishes you often make with ${target.name} and make them the same way with ${replacement}.`];
 }
 
 function supportModule(barrier, target, replacement, a) {
@@ -247,58 +247,58 @@ function supportModule(barrier, target, replacement, a) {
     case 'dontknow':
     case 'cravings':
       return {
-        title: 'Know what to eat instead',
+        title: 'Ideas for what to eat',
         items: [
           ...dishSwaps(dishes, target, replacement, a.a6),
-          "Plan this week's meals on day 1, so you're not deciding when you're hungry.",
-          'Decide now what you will do at your most tempting moment (that is your if-then line above).',
+          "Plan the week's meals at the start, so you're not deciding when you're already hungry.",
+          'Think about when you’ll be most tempted and what you’ll do then. That’s what the if-then line is for.',
         ],
       };
     case 'cost':
       return {
         title: 'Keep it cheap',
         items: [
-          foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut']) ? `Build meals around ${foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut'])}: they are among the cheapest proteins.` : 'Build meals around the cheapest plant proteins you like; check the price per portion, not per pack.',
-          foodList(a.a6, ['lentil', 'bean'], 'or') ? `Cook a big pot of ${foodList(a.a6, ['lentil', 'bean'], 'or')} once and use it across several meals.` : 'Cook a big batch once and use it across several meals.',
+          foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut']) ? `${cap(foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut']))} are some of the cheapest proteins around, so they’re good to build meals on.` : 'Compare plant proteins by price per portion rather than per pack. Some are much cheaper than they look.',
+          foodList(a.a6, ['lentil', 'bean'], 'or') ? `Cooking a big pot of ${foodList(a.a6, ['lentil', 'bean'], 'or')} once covers several meals.` : 'Cooking one big batch covers several meals.',
         ],
       };
     case 'eatingout':
     case 'time':
       return {
-        title: 'Make it easy when you eat out or are short on time',
+        title: 'For busy days and eating out',
         items: [
-          `Write down two go-to plant-based orders at places you already use.`,
-          ...quickMeals(a.a6).map((m) => `15-minute meal: ${m}.`),
+          'Pick a go-to plant-based order at two places you already go to.',
+          ...quickMeals(a.a6).map((m) => `Quick meal (about 15 minutes): ${m.charAt(0).toLowerCase()}${m.slice(1)}.`),
         ],
       };
     case 'people':
       return {
-        title: 'Bring people with you',
-        items: ['Tell one person you live or eat with what you are trying, and ask them to support you.', 'Join an online community of people making the same change.'],
+        title: 'Getting the people around you on board',
+        items: ['Tell someone you live or eat with what you’re trying, and ask them to back you up.', 'Find an online group of people making the same change.'],
       };
     case 'unwell':
     case 'nutrition':
       return {
-        title: 'Look after how you feel',
+        title: 'Feeling full and well',
         items: [
-          `Put a protein source${foodList(a.a6, ['tofu', 'tempeh', 'bean', 'lentil', 'seitan', 'soymilk'], 'or') ? ` (${foodList(a.a6, ['tofu', 'tempeh', 'bean', 'lentil', 'seitan', 'soymilk'], 'or')})` : ''} on the plate at every meal where you replace ${target.name}.`,
-          `Eat enough: plant meals can be less filling at first, so add a portion of ${pref(a.a6, 'bean') === 'dislike' ? 'whole grains' : 'beans or whole grains'}.`,
-          'If you plan to go further than this trial, check in with a clinician or dietitian.',
+          `Have some protein${foodList(a.a6, ['tofu', 'tempeh', 'bean', 'lentil', 'seitan', 'soymilk'], 'or') ? `, like ${foodList(a.a6, ['tofu', 'tempeh', 'bean', 'lentil', 'seitan', 'soymilk'], 'or')},` : ''} at every meal where you’d normally have ${target.name}.`,
+          `Plant meals can feel less filling at first, so add an extra portion of ${pref(a.a6, 'bean') === 'dislike' ? 'whole grains' : 'beans or whole grains'}.`,
+          'If you decide to go further, it’s worth checking in with a doctor or dietitian.',
         ],
       };
     case 'standout':
       return {
         title: 'Keep it low-key',
         items: [
-          'Treat it as a short experiment: "I\'m trying something for a couple of weeks" is all you need to say.',
+          'If anyone asks, “I’m trying something for a couple of weeks” is plenty.',
           'When ordering, just ask for the dish without it, or pick the plant-based option.',
-          `If it goes well, try saying "I don't eat ${target.name}". Seeing it as part of who you are helps it stick.`,
+          `If it goes well, you might start saying “I don’t eat ${target.name}.” People who see a change as part of who they are tend to keep it.`,
         ],
       };
     default:
       return {
-        title: 'Set yourself up',
-        items: ["Plan this week's meals on day 1.", `Keep ${replacement} in the kitchen so the swap is the easy choice.`],
+        title: 'Getting started',
+        items: ["Plan the week's meals at the start.", `Keep ${replacement} in the kitchen so the swap is the easy choice.`],
       };
   }
 }
@@ -325,7 +325,9 @@ export function buildPlan(a, ov = {}) {
   const picked = ov.targetId ? ranking.find((r) => r.id === ov.targetId) : null;
   const slot = style === 'meal' ? (picked ? slotForFood(a, ranking, picked) : chooseSlot(a, ranking)) : null;
   const target = slot?.target || picked || ranking[0];
-  const second = ranking[1] || null;
+  // The next food to suggest: the best-ranked one this plan doesn't already cover.
+  const covered = slot ? slot.items.map((x) => x.r.id) : [target.id];
+  const second = ranking.find((r) => !covered.includes(r.id)) || null;
   const stage = a.d1 || 'pre-action';
   const days = 14; // every plan is a two-week trial
   const replacement = replacementFor(target, a.a6);
@@ -349,7 +351,7 @@ export function buildPlan(a, ov = {}) {
     const counted = slot.items.filter((x) => x.r.tier === 'High').length ? slot.items.filter((x) => x.r.tier === 'High') : slot.items;
     const parts = counted.map((x) => ({ name: x.r.name, n: Math.round((x.servings * perWeek) / 7) })).filter((x) => x.n > 0);
     if (parts.length) {
-      impactLine = `That’s about ${parts.map((x, i) => (i === 0 ? `${x.n} serving${x.n === 1 ? '' : 's'} of ${x.name}` : `${x.n} of ${x.name}`)).join(parts.length > 2 ? ', ' : ' and ')} a week replaced with plant foods.`;
+      impactLine = `That’s about ${parts.map((x, i) => (i === 0 ? `${x.n} serving${x.n === 1 ? '' : 's'} of ${x.name}` : `${x.n} of ${x.name}`)).join(parts.length > 2 ? ', ' : ' and ')} a week swapped for plant foods.`;
     }
   } else if (level === 'three') {
     dose = `replace ${n} at 3 meals`;
@@ -364,24 +366,24 @@ export function buildPlan(a, ov = {}) {
     servingsReplaced = target.servings * weeks;
     smallerStep = `skip ${n} at ${meal} only`;
   }
-  if (servingsReplaced) impactLine = `That’s about ${fmtN(servingsReplaced)} serving${servingsReplaced === 1 ? '' : 's'} replaced with plant foods.`;
+  if (servingsReplaced) impactLine = `That’s about ${fmtN(servingsReplaced)} serving${servingsReplaced === 1 ? '' : 's'} swapped for plant foods.`;
 
   const framing = [];
   if ((a.b4 || 0) >= 4) {
     framing.push(target.tier === 'High'
-      ? `Per serving, ${n} is among the animal products that affect the most animals, so this is where your change counts most.`
-      : `You picked a change that counts for animals. Keeping it plant-based (not swapping to chicken or fish) is what makes it count.`);
+      ? `Serving for serving, ${n} affects more animals than most other animal products, so this is where a change does the most good.`
+      : `This helps animals as long as what you eat instead is plant-based, not chicken or fish.`);
   }
   const reasons = a.b2 || [];
   if (reasons.length === 1 && reasons[0] === 'health') {
-    framing.push(`A second reason worth keeping in mind: ${secondReason((a.b4 || 0) >= 3 ? 'animals' : 'money', a.a6)}`);
+    framing.push(`Another reason to keep in mind: ${secondReason((a.b4 || 0) >= 3 ? 'animals' : 'money', a.a6)}`);
   }
   if (stage === 'pre-decision' && a.b3 && factFor(a.b3, a.a6) && !(a.b3 === 'animals' && (a.b4 || 0) >= 4)) framing.push(factFor(a.b3, a.a6));
 
   const notes = [];
-  if (stage === 'action' && second) notes.push(`Optional add-on: also try it with ${second.name}.`);
-  if (stage === 'post-action' && a.c4 === 'gaveup' && a.c4why) notes.push(`Last time: "${a.c4why}". Build your if-then line around that moment.`);
-  if (stage === 'pre-decision') notes.push('No pledge needed: this is just an experiment.');
+  if (stage === 'action' && second) notes.push(`If you want to go further, you could do the same with ${second.name}.`);
+  if (stage === 'post-action' && a.c4 === 'gaveup' && a.c4why) notes.push(`Last time, you said this got in the way: “${a.c4why}.” It’s worth shaping your if-then line around that.`);
+  if (stage === 'pre-decision') notes.push('There’s no commitment here. Think of it as an experiment.');
   // Stepping-stone rules: a plan that does not target the highest-impact product checks
   // chicken, egg and fish servings at days 7 and 14, and offers a small step on that product at day 14.
   const topImpact = ranking.reduce((m, r) => (r.impact > m.impact ? r : m), ranking[0]);
@@ -390,10 +392,10 @@ export function buildPlan(a, ov = {}) {
   let checkins = (a.d5 || []).map(Number);
   if (steppingStone) {
     checkins = [...new Set([...checkins, 7, 14])];
-    notes.push(`This is a first step. ${cap(topImpact.name)} has the biggest impact in your diet, so your day-14 check-in will suggest a small step on it too.`);
-    notes.push('A slower start is fine: people who change gradually are as likely to keep going as people who change fast.');
+    notes.push(`This is a first step. ${cap(topImpact.name)} makes the biggest difference in what you eat, so at day 14 we’ll suggest a small step with it too.`);
+    notes.push('Going slowly is fine. People who change gradually are just as likely to stick with it.');
   }
-  if (a.d4 === 'yes') notes.push(a.d4what ? `You have ${a.d4what} coming up. Start after it.` : 'Something is changing your routine soon. Start after it.');
+  if (a.d4 === 'yes') notes.push(a.d4what ? `You mentioned ${a.d4what} coming up, so it might be easier to start after that.` : 'You mentioned a change to your routine coming up, so it might be easier to start after that.');
 
   return {
     ranking, target, second, stage, style, level, days, replacement, meal, barrier, place, full,
@@ -406,7 +408,7 @@ export function buildPlan(a, ov = {}) {
     support: {
       ...supportModule(barrier, target, replacement, a),
       secondary: (a.c3 || []).includes('cost') && barrier !== 'cost'
-        ? (foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut']) ? `On a budget? ${cap(foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut']))} are among the cheapest proteins.` : null) : null,
+        ? (foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut']) ? `If cost matters, ${foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut'])} are some of the cheapest proteins around.` : null) : null,
     },
     framing, notes,
     steppingStone,

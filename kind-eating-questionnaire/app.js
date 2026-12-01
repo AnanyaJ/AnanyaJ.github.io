@@ -1,7 +1,7 @@
 import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, suggestIfThen, topBarrier, compareA1, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
-} from './score.js?v=2026-12-01c'; // keep in step with the ?v= in index.html
+} from './score.js?v=2026-12-01e'; // keep in step with the ?v= in index.html
 
 /* ---------- state ---------- */
 
@@ -119,7 +119,7 @@ const frequent = () => PRODUCTS.filter((p) => (A().a1[p.id] ?? -1) >= 2);
 const STEPS = [
   {
     title: 'What you eat now',
-    intro: 'A rough picture of what you eat, where, and in which dishes.',
+    intro: 'Roughly what you eat now, and where.',
     errors(a) {
       const e = {};
       if (PRODUCTS.some((p) => a.a1[p.id] == null)) e.A1 = 'Pick a number for every row (0 is fine).';
@@ -140,14 +140,14 @@ const STEPS = [
           radios('a4', [['me', 'Me'], ['shared', 'Shared'], ['other', 'Someone else']], a.a4, (v) => { a.a4 = v; })),
         q('A5', 'Name the 3 dishes with animal products you eat most often.', 'Separate them with commas.',
           textBox('a5', a.a5, (v) => { a.a5 = v; }, { multiline: false, placeholder: 'e.g. chicken stir-fry, omelette, tuna sandwich' })),
-        q('A6', 'How do you feel about these plant-based foods?', 'Skip any you’re not sure about. Your plan will suggest the ones you like and leave out the ones that aren’t for you.',
+        q('A6', 'How do you feel about these plant-based foods?', 'Skip any you haven’t tried. We’ll only suggest things you’re happy to eat.',
           grid(PLANT_FOODS, [['like', 'Like'], ['unsure', 'Not sure'], ['dislike', 'Not for me']], (id) => a.a6[id], (id, v) => { a.a6[id] = v; }, 'a6')),
       ];
     },
   },
   {
     title: 'Why you might change',
-    intro: 'Which reasons carry weight for you, so the plan speaks to them.',
+    intro: 'What would make a change worth it for you.',
     errors() { return {}; },
     render(a) {
       const motives = [['taste', 'Taste'], ['price', 'Price'], ['convenience', 'Convenience'], ['health', 'Health'],
@@ -174,7 +174,7 @@ const STEPS = [
   },
   {
     title: 'What gets in the way',
-    intro: 'What would make a change hard, so the plan can get ahead of it.',
+    intro: 'What might make it harder.',
     errors(a) {
       const e = {};
       if (frequent().some((p) => a.c2[p.id] == null)) e.C2 = 'Rate each product.';
@@ -201,8 +201,8 @@ const STEPS = [
     },
   },
   {
-    title: 'Readiness and style',
-    intro: 'How big the first step should be, and what shape suits you.',
+    title: 'Where you are now',
+    intro: 'So the first step is the right size for you.',
     errors(a) {
       const e = {};
       if (!a.d1) e.D1 = 'Pick the one that fits best.';
@@ -233,8 +233,8 @@ const VIEWS = {
   intro() {
     const has = !!state.plannedAt;
     return [
-      h('p', {}, 'Four short sections, about 25 questions, roughly 6 minutes. At the end you get one change to try, ranked by how much it helps animals and how easy it will be for you, plus a plan to make it last.'),
-      h('p', { class: 'muted' }, 'Your answers are saved only in this browser.'),
+      h('p', {}, 'About 20 questions in four short parts, around six minutes. At the end you’ll get one change to try for two weeks, chosen to do the most for animals while still fitting your life.'),
+      h('p', { class: 'muted' }, 'Your answers stay on this device. Nothing is sent anywhere.'),
       h('div', { class: 'actions' },
         has
           ? [h('button', { onclick: () => go('results') }, 'See your plan'),
@@ -278,8 +278,8 @@ const VIEWS = {
     if (!p.target) {
       return [
         h('div', { class: 'card headline' },
-          h('p', { class: 'big' }, 'You don’t eat any of the listed animal products.'),
-          h('p', {}, 'There is nothing to swap here. If you want to help further, sharing a dish you love with someone who still eats these is a good next step.')),
+          h('p', { class: 'big' }, 'You don’t eat any of the animal products on the list, so there’s nothing to swap.'),
+          h('p', {}, 'If you want to do more, sharing a favourite dish with friends who still eat meat is a nice place to start.')),
         resultActions(),
       ];
     }
@@ -291,15 +291,15 @@ const VIEWS = {
 
     return [
       h('div', { class: 'card headline' },
-        h('p', { class: 'muted' }, 'Your change'),
+        h('p', { class: 'muted' }, 'Your next two weeks'),
         h('p', { class: 'big' }, headline),
-        h('p', {}, `Eat whatever plant-based food you like instead, and mix it up: ${listJoin(p.options)} are a few ideas.`),
+        h('p', {}, `Have whatever you like in its place. A few ideas: ${listJoin(p.options)}.`),
         p.impactLine && h('p', {}, p.impactLine),
         p.notes.map((n) => h('p', {}, n)),
         notForMe(a, p)),
 
       h('div', { class: 'card' },
-        h('p', { class: 'muted' }, 'Your if-then plan (edit it so it fits)'),
+        h('p', { class: 'muted' }, 'For the tricky moments (change it to fit you)'),
         h('div', { class: 'ifthen' },
           h('label', { for: 'if' }, 'If'),
           h('input', { id: 'if', type: 'text', value: ifThen.if, oninput: (e) => { state.ifThen = { ...ifThen, if: e.target.value }; save(); } })),
@@ -319,26 +319,26 @@ const VIEWS = {
         ? `Of the meals you ticked, ${p.meal} is where you eat the most chicken, eggs, fish and shellfish, the products that affect the most animals per serving.`
         : `Of the meals you ticked, ${p.meal} is where your animal products have the biggest impact.`),
       p.framing.map((f) => h('p', {}, f)),
-      h('p', {}, `${p.style === 'meal' ? 'For comparison, here is how your products score' : 'Each product is scored'}: how often you eat it × its impact tier × how easy you said it would be to change${p.stage === 'pre-decision' ? ' (counted twice, since an easy first win matters most when you’re just trying it out)' : ''}.${p.style === 'meal' ? '' : ` ${t.label} came out on top.`}`),
+      h('p', {}, `${p.style === 'meal' ? 'Here’s how everything you eat compares. ' : ''}Each score is how often you eat something × its impact tier × how easy you said it would be to change${p.stage === 'pre-decision' ? ' (ease counts double while you’re just trying things out)' : ''}.${p.style === 'meal' ? '' : ` ${t.label} came out on top.`}`),
       h('div', { class: 'scroll' }, h('table', { class: 'table' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Product'), h('th', { class: 'num' }, 'Per week'), h('th', {}, 'Impact tier'), h('th', { class: 'num' }, 'Ease'), h('th', { class: 'num' }, 'Score'))),
         h('tbody', {}, p.ranking.map((r) => h('tr', { class: r.id === t.id ? 'target' : '' },
           h('td', {}, r.label), h('td', { class: 'num' }, FREQ[a.a1[r.id]].label), h('td', {}, r.tier),
           h('td', { class: 'num' }, r.ease.toFixed(1)), h('td', { class: 'num' }, fmt(r.score))))))),
-      h('p', { class: 'muted' }, 'Impact tiers: chicken, eggs, fish and shellfish are high; pork and turkey are middle; beef, milk, yogurt and cheese are low, following published per-serving rankings of animals affected (turkey’s tier is an estimate). The tiers keep the order of products, not the size of the gaps between them, so treat the scores as a way to order your options, not as a count of animals.'),
-      h('p', { class: 'muted' }, 'Whatever you cut, replace it with plant foods. Swapping beef or pork for chicken or fish raises the number of animals affected.'),
+      h('p', { class: 'muted' }, 'Chicken, eggs, fish and shellfish are high impact; pork and turkey are middle; beef and dairy are low. That follows published rankings of how many animals each serving affects (turkey isn’t ranked on its own, so its tier is a best guess). The scores just put your options in order. They aren’t a count of animals.'),
+      h('p', { class: 'muted' }, 'One thing to avoid: swapping beef or pork for chicken or fish. It can feel like progress, but it means more animals, not fewer.'),
 
       h('h2', {}, 'Making it last'),
-      h('p', {}, `A ${p.days}-day trial is a start, not a habit. A daily 10-second check keeps you on track, and slips don’t matter: just pick it up again at the next meal.`),
+      h('p', {}, 'Two weeks won’t make a habit on its own, so there’s a quick daily check-in and a few longer ones after. If you slip, just carry on at the next meal.'),
       h('div', { class: 'ifthen', style: 'grid-template-columns: 7rem 12rem' },
         h('label', { for: 'start' }, 'Start date'),
         h('input', { id: 'start', type: 'date', value: state.startDate || todayISO(), onchange: (e) => { state.startDate = e.target.value; save(); render(); } })),
       p.checkins.length
         ? h('ul', { class: 'plain' }, p.checkins.map((d) => h('li', {}, `Day ${d} check-in: ${niceDate(addDays(state.startDate, d))}`)))
-        : h('p', { class: 'muted' }, 'You didn’t pick any check-ins. Day 14 and day 66 are the most useful.'),
+        : h('p', { class: 'muted' }, 'You didn’t choose any check-ins. If you add some, day 14 and day 66 are the most useful.'),
       h('div', { class: 'actions' },
         h('button', { onclick: () => downloadICS(p) }, 'Add reminders to my calendar'),
-        h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Daily check & check-ins')),
+        h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in')),
 
       resultActions(),
     ];
@@ -362,16 +362,16 @@ const VIEWS = {
     return [
       h('p', { class: 'muted' }, `Your change: ${p.dose}, for ${p.days} days from ${niceDate(state.startDate || today)}.`),
 
-      h('h2', {}, `Daily check · ${niceDate(today)}`),
+      h('h2', {}, `Today, ${niceDate(today)}`),
       q('', p.daily.question, null,
         radios('log-ate', [['yes', 'Yes'], ['no', 'No']], entry.ate, (v) => { state.log[today] = { ...(state.log[today] || {}), ate: v }; })),
       h('div', {},
         h('label', { for: 'log-instead', class: 'muted' }, 'What did you eat instead?'),
         textBox('log-instead', entry.instead, (v) => { state.log[today] = { ...(state.log[today] || {}), instead: v }; }, { multiline: false })),
-      entry.ate && entry.ate !== p.daily.good && h('p', {}, 'That’s fine. A slip is a non-event: the plan restarts at your next meal.'),
+      entry.ate && entry.ate !== p.daily.good && h('p', {}, 'No problem. Just pick it up again at your next meal.'),
       logged.length > 0 && h('p', { class: 'muted' }, `${logged.length} day${logged.length === 1 ? '' : 's'} logged, ${good} on plan.`),
 
-      h('h2', {}, 'Scheduled check-in'),
+      h('h2', {}, 'Longer check-in'),
       radios('ciday', [7, 14, 30, 66].map((d) => [d, `Day ${d}`]), day, (v) => { state.ciDay = Number(v); }),
 
       q('', `In the past week, how many times did you eat each of these?`, null,
@@ -380,7 +380,7 @@ const VIEWS = {
       day === 7 && q('', 'What has been hardest so far?', null,
         radios('ci-hard', BARRIERS, draft.hard, (v) => { draft.hard = v; }, { stack: false })),
 
-      day === 14 && q('', 'Has it felt worth it?', a.b5 ? `At the start you said this would make it worth it: “${a.b5}”` : null,
+      day === 14 && q('', 'Has it felt worth it?', a.b5 ? `At the start you said: “${a.b5}”` : null,
         radios('ci-worth', [['yes', 'Yes'], ['partly', 'Partly'], ['no', 'No']], draft.worth, (v) => { draft.worth = v; })),
 
       day === 66 && q('', `How hard would it be to keep skipping ${t.name} now?`, '1 = very easy, 5 = very hard.',
@@ -406,28 +406,28 @@ function checkinResult(day, r, a, p) {
   const t = p.target;
   const cmp = compareA1(a.a1, r.a1, t.id);
   const advice = [];
-  if (cmp.targetDown) advice.push(`You’re eating ${t.name} less than when you started. Nice work.`);
-  else advice.push(`You’re eating ${t.name} about as often as before. That’s common. Try a smaller step: ${p.smallerStep}.`);
-  if (cmp.increases.length) advice.push(`Watch out: you’re eating more ${listJoin(cmp.increases.map((x) => x.name))} than before. Make sure the replacement is plant-based.`);
-  else if (p.steppingStone && (day === 7 || day === 14)) advice.push('Good: you’re not eating more chicken, eggs or fish than before.');
+  if (cmp.targetDown) advice.push(`You’re eating less ${t.name} than when you started.`);
+  else advice.push(`You’re eating ${t.name} about as often as before. That happens a lot. It might help to try a smaller step: ${p.smallerStep}.`);
+  if (cmp.increases.length) advice.push(`You’re eating more ${listJoin(cmp.increases.map((x) => x.name))} than before. Try to fill the gap with plant foods rather than other animal products.`);
+  else if (p.steppingStone && (day === 7 || day === 14)) advice.push('And you’re not eating more chicken, eggs or fish to make up for it.');
 
   if (day === 7 && r.hard) {
     const ifThen = suggestIfThen(t, p.replacement, r.hard, null, a.a4);
-    advice.push(h('span', {}, `New if-then plan for what’s been hardest: “If ${ifThen.if}, then ${ifThen.then}.” `,
+    advice.push(h('span', {}, `A new plan for the hard part: “If ${ifThen.if}, then ${ifThen.then}.” `,
       h('button', { class: 'secondary', onclick: () => { state.ifThen = ifThen; save(); go('results'); } }, 'Use this')));
   }
   if (day === 14) {
     const choice = !cmp.targetDown || r.worth === 'no' ? 'adjust' : 'keep';
     advice.push(choice === 'keep'
       ? (p.steppingStone
-        ? `Suggestion: keep going, and add one small step on ${p.steppingStone.name}: skip it at ${p.steppingMeal}.`
-        : `Suggestion: keep going with the same plan.${p.second ? ` If it feels easy, expand it by adding ${p.second.name}.` : ''}`)
-      : 'Suggestion: adjust to a smaller step and try another two weeks.');
+        ? `Keep going, and try skipping ${p.steppingStone.name} at ${p.steppingMeal} too.`
+        : `Keep going as you are.${p.second ? ` If it feels easy, you could add ${p.second.name}.` : ''}`)
+      : 'Try a smaller step for another two weeks.');
   }
   if (day === 66 && r.c2) {
     advice.push(r.c2 <= 2 && cmp.targetDown
-      ? `This looks like a habit now.${p.second ? ` Ready for the next one? ${p.second.label} is next on your list.` : ''}`
-      : 'Not automatic yet, and that’s normal: for some people new habits take months. Keep the same cue: same meal, same swap.');
+      ? `This seems to have stuck.${p.second ? ` If you want a next step, ${p.second.name} is next on your list.` : ''}`
+      : 'It’s not automatic yet, which is normal. Habits can take a few months, and sticking with the same meal and the same swap helps.');
   }
 
   return h('div', { class: 'card' },
@@ -464,7 +464,7 @@ function notForMe(a, p) {
   if (state.menu) {
     return h('div', {},
       h('p', { class: 'big', style: 'margin-top:0' }, 'Pick the change you’d like to try'),
-      h('p', { class: 'muted' }, 'Each runs for 14 days.'),
+      h('p', { class: 'muted' }, 'Each one is for two weeks.'),
       menuOptions(a).map(({ food, choices }) => h('div', { style: 'margin:0.75rem 0' },
         h('p', { class: 'muted', style: 'margin:0 0 0.25rem' }, food.label),
         h('div', { class: 'actions', style: 'margin-top:0' },
@@ -475,7 +475,7 @@ function notForMe(a, p) {
   }
   if (!state.rejectOpen) {
     return h('p', { style: 'margin-top:1rem' },
-      state.altShown && h('span', { class: 'muted' }, 'Here’s another option. '),
+      state.altShown && h('span', { class: 'muted' }, 'How about this instead? '),
       h('button', { class: 'linkbtn', onclick: () => { state.rejectOpen = true; state.rejectReason = null; save(); render(); } }, 'Not for me right now'));
   }
   return h('div', { style: 'margin-top:1rem' },

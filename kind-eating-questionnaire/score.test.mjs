@@ -74,16 +74,16 @@ test('5: substitution guardrail', () => {
 test('6: barrier priority', () => {
   const p = buildPlan({ ...case1, c3: ['cost', 'unwell'] });
   assert.equal(p.barrier, 'unwell');
-  assert.match(p.support.items.join(' '), /protein source/);
-  assert.match(p.support.items.join(' '), /clinician/);
+  assert.match(p.support.items.join(' '), /protein/);
+  assert.match(p.support.items.join(' '), /doctor or dietitian/);
   assert.match(p.support.secondary, /cheapest proteins/);
 });
 
 test('7: health-only adds a second reason; welfare framing needs B4 of 4–5', () => {
   const p = buildPlan({ ...case1, b2: ['health'], b4: 2 });
   const framing = p.framing.join(' ');
-  assert.match(framing, /second reason/);
-  assert.doesNotMatch(framing, /affect the most animals|counts for animals/);
+  assert.match(framing, /Another reason/);
+  assert.doesNotMatch(framing, /affects more animals|helps animals/);
 });
 
 test('9: "not for me" → too hard: same food, one dose step smaller', () => {
