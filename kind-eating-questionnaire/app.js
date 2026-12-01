@@ -323,7 +323,7 @@ const VIEWS = {
 
       h('h2', {}, `Why ${t.name}`),
       p.framing.map((f) => h('p', {}, f)),
-      h('p', {}, `Each product is scored by how often you eat it × how much each serving affects animals × how easy you said it would be to change. ${t.label} came out on top.`),
+      h('p', {}, `Each product is scored by how often you eat it × how much each serving affects animals × how easy you said it would be to change${p.stage === 'pre-decision' ? ' (counted twice, since an easy first win matters most when you’re just trying it out)' : ''}. ${t.label} came out on top.`),
       h('div', { class: 'scroll' }, h('table', { class: 'table' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Product'), h('th', { class: 'num' }, 'Per week'), h('th', {}, 'Impact tier'), h('th', { class: 'num' }, 'Ease'), h('th', { class: 'num' }, 'Score'))),
         h('tbody', {}, p.ranking.map((r) => h('tr', { class: r.id === t.id ? 'target' : '' },
@@ -412,6 +412,7 @@ function checkinResult(day, r, a, p) {
   if (cmp.targetDown) advice.push(`You’re eating ${t.name} less than when you started. Nice work.`);
   else advice.push(`You’re eating ${t.name} about as often as before. That’s common. Try a smaller step: ${p.full ? `skip ${t.name} at ${p.meal} only` : `replace ${t.name} at 3 meals over the next two weeks`}.`);
   if (cmp.increases.length) advice.push(`Watch out: you’re eating more ${listJoin(cmp.increases.map((x) => x.name))} than before. Make sure the replacement is plant-based.`);
+  else if (p.steppingStone && (day === 7 || day === 14)) advice.push('Good: you’re not eating more chicken, eggs or fish than before.');
 
   if (day === 7 && r.hard) {
     const ifThen = suggestIfThen(t, p.replacement, r.hard, null, a.a4);
@@ -421,7 +422,9 @@ function checkinResult(day, r, a, p) {
   if (day === 14) {
     const choice = !cmp.targetDown || r.worth === 'no' ? 'adjust' : 'keep';
     advice.push(choice === 'keep'
-      ? `Suggestion: keep going with the same plan.${p.second ? ` If it feels easy, expand it by adding ${p.second.name}.` : ''}`
+      ? (p.steppingStone
+        ? `Suggestion: keep going, and add one small step on ${p.steppingStone.name}: skip it at ${p.steppingMeal}.`
+        : `Suggestion: keep going with the same plan.${p.second ? ` If it feels easy, expand it by adding ${p.second.name}.` : ''}`)
       : 'Suggestion: adjust to a smaller step and try another two weeks.');
   }
   if (day === 66 && r.c2) {

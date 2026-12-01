@@ -88,13 +88,15 @@ function likedSwap(product, likedText) {
 
 // Impact = weekly servings × weight. Ease = (6 − C2) ÷ 5; C2 is only asked for products
 // eaten 3+ times a week, so others get a neutral 0.6 (a C2 of 3).
+// Score = impact × ease, or impact × ease² for pre-decision people, so an easy first win can lead.
 export function rankProducts(a) {
+  const easePower = a.d1 === 'pre-decision' ? 2 : 1;
   return PRODUCTS.map((p) => {
     const s = servings(a.a1?.[p.id]);
     const c2 = s >= 4 ? a.c2?.[p.id] : null;
     const ease = c2 ? (6 - c2) / 5 : 0.6;
     const impact = s * p.weight;
-    return { ...p, servings: s, c2, ease, impact, score: impact * ease, liked: !!likedSwap(p, a.a6) };
+    return { ...p, servings: s, c2, ease, impact, score: impact * ease ** easePower, liked: !!likedSwap(p, a.a6) };
   })
     .filter((r) => r.servings > 0)
     .sort((x, y) => y.score - x.score || (y.liked - x.liked) || y.impact - x.impact);
@@ -287,6 +289,16 @@ export function buildPlan(a) {
   if (stage === 'action' && second) notes.push(`Optional add-on: also try it with ${second.name}.`);
   if (stage === 'post-action' && a.c4 === 'gaveup' && a.c4why) notes.push(`Last time: "${a.c4why}". Build your if-then line around that moment.`);
   if (stage === 'pre-decision') notes.push('No pledge needed: this is just an experiment.');
+  // Stepping-stone rules: a plan that does not target the highest-impact product checks
+  // chicken, egg and fish servings at days 7 and 14, and offers a small step on that product at day 14.
+  const topImpact = ranking.reduce((m, r) => (r.impact > m.impact ? r : m), ranking[0]);
+  const steppingStone = topImpact.id !== target.id ? topImpact : null;
+  let checkins = (a.d5 || []).map(Number);
+  if (steppingStone) {
+    checkins = [...new Set([...checkins, 7, 14])];
+    notes.push(`This is a first step. ${cap(topImpact.name)} affects more animals per week in your diet, so your day-14 check-in will suggest a small step on it too.`);
+    notes.push('A slower start is fine: people who change gradually are as likely to keep going as people who change fast.');
+  }
   if (a.d4 === 'yes') notes.push(a.d4what ? `You have ${a.d4what} coming up. Start after it.` : 'Something is changing your routine soon. Start after it.');
 
   return {
@@ -295,9 +307,13 @@ export function buildPlan(a) {
     ifThen: suggestIfThen(target, replacement, barrier, place, a.a4),
     support: supportModule(barrier, target, replacement, a),
     framing, notes,
-    checkins: (a.d5 || []).map(Number).sort((x, y) => x - y),
+    steppingStone,
+    steppingMeal: steppingStone ? easiestMeal(a.a2?.[steppingStone.id]) : null,
+    checkins: checkins.sort((x, y) => x - y),
   };
 }
+
+function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
 export function listJoin(xs) {
   if (xs.length <= 1) return xs.join('');
