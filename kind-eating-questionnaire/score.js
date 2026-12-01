@@ -249,7 +249,7 @@ export function buildPlan(a) {
   const target = slot?.target || ranking[0];
   const second = ranking[1] || null;
   const stage = a.d1 || 'pre-action';
-  const days = Number(a.d3) || 14;
+  const days = 14; // every plan is a two-week trial
   const replacement = replacementFor(target, a.a6);
   const meal = slot ? slot.meal : easiestMeal(a.a2?.[target.id]);
   const barrier = topBarrier(a.c3);

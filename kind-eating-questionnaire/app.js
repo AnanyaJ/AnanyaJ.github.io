@@ -226,15 +226,13 @@ const STEPS = [
           radios('d1', STAGES, a.d1, (v) => { a.d1 = v; }, { stack: true }), e.D1),
         q('D2', 'Which kind of change suits you best?', null,
           radios('d2', [['one', 'Cut one food completely'], ['meal', 'Make one meal of the day plant-based']], a.d2, (v) => { a.d2 = v; }, { stack: true })),
-        q('D3', 'How long a first try sounds doable?', null,
-          radios('d3', [[7, '1 week'], [14, '2 weeks'], [30, '1 month']], a.d3, (v) => { a.d3 = v; })),
-        q('D4', 'Anything in the next 2 weeks that changes your routine?', 'Travel, holidays, a move, a new job…', [
+        q('D3', 'Anything in the next 2 weeks that changes your routine?', 'Travel, holidays, a move, a new job…', [
           radios('d4', [['yes', 'Yes'], ['no', 'No']], a.d4, (v) => { a.d4 = v; }),
           a.d4 === 'yes' && h('div', { style: 'margin-top:0.5rem' },
             h('label', { for: 'd4what', class: 'muted' }, 'What is it?'),
             textBox('d4what', a.d4what, (v) => { a.d4what = v; }, { multiline: false, placeholder: 'e.g. a trip next week' })),
         ]),
-        q('D5', 'Want check-ins to see how it’s going?', 'Tick any. You can add them to your calendar at the end.',
+        q('D4', 'Want check-ins to see how it’s going?', 'Tick any. You can add them to your calendar at the end.',
           checks('d5', [[7, 'Day 7'], [14, 'Day 14'], [30, 'Day 30'], [66, 'Day 66']], a.d5, (v) => { a.d5 = v; })),
       ];
     },
