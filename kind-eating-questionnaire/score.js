@@ -295,7 +295,7 @@ export function buildPlan(a) {
   if (reasons.length === 1 && reasons[0] === 'health') {
     framing.push(`A second reason worth keeping in mind: ${SECOND_REASON[(a.b4 || 0) >= 3 ? 'animals' : 'money']}`);
   }
-  if (stage === 'pre-decision' && a.b3 && FACTS[a.b3]) framing.push(FACTS[a.b3]);
+  if (stage === 'pre-decision' && a.b3 && FACTS[a.b3] && !(a.b3 === 'animals' && (a.b4 || 0) >= 4)) framing.push(FACTS[a.b3]);
 
   const notes = [];
   if (stage === 'action' && second) notes.push(`Optional add-on: also try it with ${second.name}.`);
@@ -328,6 +328,7 @@ export function buildPlan(a) {
     },
     framing, notes,
     steppingStone,
+    slotHasHigh: slot ? slot.high > 0 : null,
     steppingMeal: steppingStone ? easiestMeal(a.a2?.[steppingStone.id]) : null,
     checkins: checkins.sort((x, y) => x - y),
   };

@@ -319,14 +319,18 @@ const VIEWS = {
       h('ul', { class: 'plain' }, p.support.items.map((i) => h('li', {}, i))),
       p.support.secondary && h('p', { class: 'muted' }, p.support.secondary),
 
-      h('h2', {}, `Why ${t.name}`),
+      h('h2', {}, `Why ${p.style === 'meal' ? p.meal : t.name}`),
+      p.style === 'meal' && h('p', {}, p.slotHasHigh
+        ? `Of the meals you ticked, ${p.meal} is where you eat the most chicken, eggs, fish and shellfish, the products that affect the most animals per serving.`
+        : `Of the meals you ticked, ${p.meal} is where your animal products have the biggest impact.`),
       p.framing.map((f) => h('p', {}, f)),
-      h('p', {}, `Each product is scored by how often you eat it × its impact tier (10, 3 or 1) × how easy you said it would be to change${p.stage === 'pre-decision' ? ' (counted twice, since an easy first win matters most when you’re just trying it out)' : ''}. ${t.label} came out on top.`),
+      h('p', {}, `${p.style === 'meal' ? 'For comparison, here is how your products score' : 'Each product is scored'}: how often you eat it × its impact tier (10, 3 or 1) × how easy you said it would be to change${p.stage === 'pre-decision' ? ' (counted twice, since an easy first win matters most when you’re just trying it out)' : ''}.${p.style === 'meal' ? '' : ` ${t.label} came out on top.`}`),
       h('div', { class: 'scroll' }, h('table', { class: 'table' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Product'), h('th', { class: 'num' }, 'Per week'), h('th', {}, 'Impact tier'), h('th', { class: 'num' }, 'Ease'), h('th', { class: 'num' }, 'Score'))),
         h('tbody', {}, p.ranking.map((r) => h('tr', { class: r.id === t.id ? 'target' : '' },
           h('td', {}, r.label), h('td', { class: 'num' }, FREQ[a.a1[r.id]].label), h('td', {}, `${r.tier} (${r.weight})`),
           h('td', { class: 'num' }, r.ease.toFixed(1)), h('td', { class: 'num' }, fmt(r.score))))))),
+      h('p', { class: 'muted' }, 'Impact tiers: chicken, eggs, fish and shellfish count 10; pork and turkey 3; beef, milk, yogurt and cheese 1, following published per-serving rankings of animals affected (turkey’s tier is an estimate). The tiers keep the order of products, not the size of the gaps between them, so treat the scores as a way to order your options, not as a count of animals.'),
       h('p', { class: 'muted' }, 'Whatever you cut, replace it with plant foods. Swapping beef or pork for chicken or fish raises the number of animals affected.'),
 
       h('h2', {}, 'Making it last'),

@@ -177,11 +177,4 @@ ul.plain li::before { content: "–"; position: absolute; left: 0; color: var(--
 .table tr.target td { font-weight: 600; }
 .scroll { overflow-x: auto; }
 
-/* About */
-.about { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
-.about h2:first-child { margin-top: 0; }
-.about ul { padding-left: 1.25rem; }
-.refs { padding-left: 1.75rem; color: var(--muted); }
-.refs li { margin: 0.25rem 0; }
-
 footer { margin-top: 3rem; color: var(--muted); }
