@@ -8,9 +8,8 @@ export const FREQ = [
   { label: '11+', mid: 12 },
 ];
 
-// Working weights keep only the published per-serving ordering (high 10 / middle 3 / low 1).
-// TODO before going public: replace with per-serving days-of-suffering values from
-// Faunalytics' Animal Product Impact Scales 2026 data download.
+// Impact tiers (high 10 / middle 3 / low 1) keep the published per-serving ordering from
+// Faunalytics' Animal Product Impact Scales 2026; the real gaps are much larger. Turkey's tier is an estimate.
 // swaps: [label shown in the plan, keyword matched against the A6 answer]
 export const PRODUCTS = [
   { id: 'chicken', label: 'Chicken', name: 'chicken', tier: 'High', weight: 10,
@@ -310,7 +309,7 @@ export function buildPlan(a) {
   let checkins = (a.d5 || []).map(Number);
   if (steppingStone) {
     checkins = [...new Set([...checkins, 7, 14])];
-    notes.push(`This is a first step. ${cap(topImpact.name)} affects more animals per week in your diet, so your day-14 check-in will suggest a small step on it too.`);
+    notes.push(`This is a first step. ${cap(topImpact.name)} has the biggest impact in your diet, so your day-14 check-in will suggest a small step on it too.`);
     notes.push('A slower start is fine: people who change gradually are as likely to keep going as people who change fast.');
   }
   if (a.d4 === 'yes') notes.push(a.d4what ? `You have ${a.d4what} coming up. Start after it.` : 'Something is changing your routine soon. Start after it.');
