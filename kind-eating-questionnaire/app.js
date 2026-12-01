@@ -1,7 +1,7 @@
 import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
-  buildPlan, recipeFor, suggestIfThen, topBarrier, compareA1, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
-} from './score.js?v=2026-12-01i'; // keep in step with the ?v= in index.html
+  buildPlan, recipeFor, suggestIfThen, topBarrier, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
+} from './score.js?v=2026-12-01j'; // keep in step with the ?v= in index.html
 
 /* ---------- state ---------- */
 
@@ -353,36 +353,43 @@ const VIEWS = {
     const elapsed = daysBetween(state.startDate || today, today);
     state.ciDay ??= [7, 14, 30, 66].filter((d) => d <= Math.max(elapsed, 7)).pop();
     const day = state.ciDay;
-    const draft = (state.ciDraft ??= { a1: {} });
+    const draft = (state.ciDraft ??= {});
     const result = state.checkins[day];
+    const others = othersFor(p);
+    const extra = { 7: 1, 14: 1, 30: 0, 66: 1 }[day];
 
     return [
-      h('p', { class: 'muted' }, `Your change: ${p.dose}, for ${p.days} days from ${niceDate(state.startDate || today)}.`),
-
-      h('h2', {}, 'Check-in'),
+      h('h2', { style: 'margin-top:0' }, `Day ${day} check-in`),
+      h('p', { class: 'muted' }, `Your change: ${p.dose}, from ${niceDate(state.startDate || today)}. ${2 + extra} quick questions.`),
+      h('p', { class: 'muted', style: 'margin-bottom:0.25rem' }, 'Not the right day?'),
       radios('ciday', [7, 14, 30, 66].map((d) => [d, `Day ${d}`]), day, (v) => { state.ciDay = Number(v); }),
 
-      q('', `In the past week, how many times did you eat each of these?`, null,
-        grid(PRODUCTS.map((pp) => [pp.id, pp.label]), freqOpts, (id) => draft.a1[id], (id, v) => { draft.a1[id] = v; }, 'ci-a1')),
+      q('', 'How well did you stick to your plan this past week?', `Your plan: ${p.dose}.`,
+        radios('ci-stick', STICK, draft.stick, (v) => { draft.stick = v; }, { stack: true })),
+
+      q('', 'Have you been eating more of any of these since you started?', 'Tick any, or “No”.',
+        checks('ci-more', [...others.map((o) => [o.id, o.label]), ['none', 'No']], draft.more, (v) => {
+          draft.more = v.includes('none') && !(draft.more || []).includes('none') ? ['none'] : v.filter((x) => x !== 'none');
+        })),
 
       day === 7 && q('', 'What has been hardest so far?', null,
-        radios('ci-hard', BARRIERS, draft.hard, (v) => { draft.hard = v; }, { stack: false })),
+        radios('ci-hard', [...BARRIERS, ['nothing', 'Nothing really']], draft.hard, (v) => { draft.hard = v; })),
 
       day === 14 && q('', 'Has it felt worth it?', a.b5 ? `At the start you said: “${a.b5}”` : null,
         radios('ci-worth', [['yes', 'Yes'], ['partly', 'Partly'], ['no', 'No']], draft.worth, (v) => { draft.worth = v; })),
 
-      day === 66 && q('', `How hard would it be to keep skipping ${t.name} now?`, '1 = very easy, 5 = very hard.',
+      day === 66 && q('', 'How easy is it to keep going now?', '1 = very easy, 5 = very hard.',
         radios('ci-c2', scale5, draft.c2, (v) => { draft.c2 = v; })),
 
       h('div', { class: 'actions' },
         h('button', {
           onclick: () => {
-            if (PRODUCTS.some((pp) => draft.a1[pp.id] == null)) { alert('Pick a number for every row (0 is fine).'); return; }
+            if (draft.stick == null || !(draft.more || []).length) { alert('Please answer the first two questions.'); return; }
             state.checkins[day] = { date: today, ...draft };
-            state.ciDraft = { a1: {} };
+            state.ciDraft = {};
             save(); render();
           },
-        }, 'Save check-in')),
+        }, 'See how it’s going')),
 
       result && checkinResult(day, result, a, p),
       resultActions(),
@@ -390,43 +397,47 @@ const VIEWS = {
   },
 };
 
+// How well they stuck to the plan this past week, best first.
+const STICK = [[4, 'All the way'], [3, 'Mostly'], [2, 'About half the time'], [1, 'A little'], [0, 'Not at all']];
+
+// Animal products to ask about at check-ins: everything the plan doesn't already cover, so a
+// shift toward chicken, eggs or fish shows up (high-impact ones first).
+function othersFor(p) {
+  return PRODUCTS.filter((x) => x.id !== p.target.id).sort((x, y) => y.weight - x.weight);
+}
+
 function checkinResult(day, r, a, p) {
   const t = p.target;
-  const cmp = compareA1(a.a1, r.a1, t.id);
+  const on = r.stick >= 3;
+  const more = (r.more || []).filter((x) => x !== 'none').map((id) => byId[id]);
   const advice = [];
-  if (cmp.targetDown) advice.push(`You’re eating less ${t.name} than when you started.`);
-  else advice.push(`You’re eating ${t.name} about as often as before. That happens a lot. It might help to try a smaller step: ${p.smallerStep}.`);
-  if (cmp.increases.length) advice.push(`You’re eating more ${listJoin(cmp.increases.map((x) => x.name))} than before. Try to fill the gap with plant foods rather than other animal products.`);
+  advice.push(on
+    ? (r.stick === 4 ? 'You stuck with it all the way this week.' : 'You’ve mostly stuck with it this week.')
+    : r.stick === 2
+      ? 'You’re about halfway there, which still counts.'
+      : `It hasn’t really happened yet, and that’s common. It might help to try a smaller step: ${p.smallerStep}.`);
+  if (more.length) advice.push(`You’re eating more ${listJoin(more.map((x) => x.name))} than before. Try to fill the gap with plant foods rather than other animal products.`);
   else if (p.steppingStone && (day === 7 || day === 14)) advice.push('And you’re not eating more chicken, eggs or fish to make up for it.');
-
-  if (day === 7 && r.hard) {
+  if (day === 7 && r.hard && r.hard !== 'nothing') {
     const ifThen = suggestIfThen(t, p.replacement, r.hard, null, a.a4);
     advice.push(h('span', {}, `A new plan for the hard part: “If ${ifThen.if}, then ${ifThen.then}.” `,
       h('button', { class: 'secondary', onclick: () => { state.ifThen = ifThen; save(); go('results'); } }, 'Use this')));
   }
   if (day === 14) {
-    const choice = !cmp.targetDown || r.worth === 'no' ? 'adjust' : 'keep';
-    advice.push(choice === 'keep'
+    advice.push(on && r.worth !== 'no'
       ? (p.steppingStone
         ? `Keep going, and try skipping ${p.steppingStone.name} at ${p.steppingMeal} too.`
         : `Keep going as you are.${p.second ? ` If it feels easy, you could add ${p.second.name}.` : ''}`)
       : 'Try a smaller step for another two weeks.');
   }
   if (day === 66 && r.c2) {
-    advice.push(r.c2 <= 2 && cmp.targetDown
+    advice.push(r.c2 <= 2 && on
       ? `This seems to have stuck.${p.second ? ` If you want a next step, ${p.second.name} is next on your list.` : ''}`
       : 'It’s not automatic yet, which is normal. Habits can take a few months, and sticking with the same meal and the same swap helps.');
   }
-
   return h('div', { class: 'card' },
     h('p', { class: 'muted' }, `Day ${day} check-in · ${niceDate(r.date)}`),
-    advice.map((x) => h('p', {}, x)),
-    h('div', { class: 'scroll' }, h('table', { class: 'table' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Product'), h('th', { class: 'num' }, 'At start'), h('th', { class: 'num' }, 'Now'))),
-      h('tbody', {}, cmp.rows.filter((x) => x.before || x.now).map((x) => h('tr', { class: x.id === t.id ? 'target' : '' },
-        h('td', {}, byId[x.id].label),
-        h('td', { class: 'num' }, x.before != null ? FREQ[x.before].label : '–'),
-        h('td', { class: `num${cmp.increases.includes(x) ? ' warn' : ''}` }, x.now != null ? FREQ[x.now].label : '–')))))));
+    advice.map((x) => h('p', {}, x)));
 }
 
 /* ---------- "Not for me right now" ---------- */
