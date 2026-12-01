@@ -209,17 +209,46 @@ const SECOND_REASON = {
 };
 
 // [meal, A6 foods it relies on]. The first three the person hasn't marked "not for me" are shown.
+// Quick meals: [name, A6 foods it relies on, recipe, minutes, site]. All links checked Dec 2026.
+// The first three the person hasn't marked "not for me" are shown.
 const QUICK_MEALS = [
-  ['Chickpea curry with microwave rice', ['chickpea']],
-  ['Tofu and frozen-veg stir-fry with noodles', ['tofu']],
-  ['Black bean tacos with salsa and avocado', ['bean']],
-  ['Canned lentil soup with crusty bread', ['lentil']],
-  ['Peanut noodles with frozen veg', ['peanut']],
-  ['Hummus and falafel wrap with salad', ['hummus', 'chickpea']],
-  ['Mushroom and spinach pasta', ['mushroom']],
-  ['Tempeh and veg rice bowl', ['tempeh']],
+  ['Creamy chickpea curry', ['chickpea'], 'https://lovingitvegan.com/vegan-chickpea-curry/', 25, 'Loving It Vegan'],
+  ['Tofu pad thai', ['tofu'], 'https://www.noracooks.com/vegan-pad-thai/', 30, 'Nora Cooks'],
+  ['Spicy plantain and black bean tacos', ['bean'], 'https://minimalistbaker.com/spicy-plantain-black-bean-tacos/', 20, 'Minimalist Baker'],
+  ['Red lentil dahl', ['lentil'], 'https://www.noracooks.com/red-lentil-dahl/', 30, 'Nora Cooks'],
+  ['Thai peanut noodles', ['peanut'], 'https://www.noracooks.com/peanut-noodles/', 15, 'Nora Cooks'],
+  ['Kale falafel and hummus wraps', ['hummus', 'chickpea'], 'https://minimalistbaker.com/kale-falafel-hummus-wraps/', 30, 'Minimalist Baker'],
+  ['One-pot mushroom spaghetti', ['mushroom'], 'https://minimalistbaker.com/easy-1-pot-vegan-spaghetti-30-minutes/', 30, 'Minimalist Baker'],
+  ['BBQ tempeh', ['tempeh'], 'https://rainbowplantlife.com/bbq-tempeh/', 20, 'Rainbow Plant Life'],
 ];
-const quickMeals = (a6) => QUICK_MEALS.filter(([, foods]) => foods.every((f) => pref(a6, f) !== 'dislike')).slice(0, 3).map(([m]) => m);
+const quickMeals = (a6) => QUICK_MEALS.filter(([, foods]) => foods.every((f) => pref(a6, f) !== 'dislike')).slice(0, 3)
+  .map(([name, , url, mins, site]) => `[${name}](${url}) (${mins} min, ${site})`);
+
+// Recipes for swap ideas: label → [recipe, A6 foods it uses]. A recipe is only linked when none of
+// its foods is marked "not for me" (the lentil bolognese has mushrooms, for example).
+const RECIPES = {
+  'tofu': ['https://rainbowplantlife.com/marinated-tofu/', ['tofu']],
+  'marinated tofu': ['https://rainbowplantlife.com/marinated-tofu/', ['tofu']],
+  'tofu scramble': ['https://www.noracooks.com/tofu-scramble/', ['tofu', 'nutyeast']],
+  'a chickpea-flour omelette': ['https://www.noracooks.com/chickpea-omelette/', ['chickpea', 'nutyeast']],
+  'chickpea "tuna"': ['https://www.noracooks.com/chickpea-tuna-salad/', ['chickpea']],
+  'chickpeas': ['https://lovingitvegan.com/vegan-chickpea-curry/', ['chickpea']],
+  'seitan': ['https://www.noracooks.com/easy-seitan-recipe/', ['seitan', 'nutyeast']],
+  'tempeh': ['https://rainbowplantlife.com/bbq-tempeh/', ['tempeh']],
+  'smoked tempeh': ['https://rainbowplantlife.com/tempeh-bacon/', ['tempeh']],
+  'jackfruit': ['https://minimalistbaker.com/bbq-jackfruit-sandwiches-with-avocado-slaw/', ['jackfruit']],
+  'lentils': ['https://minimalistbaker.com/vegan-bolognese-with-mushrooms-red-lentils/', ['lentil', 'mushroom']],
+  'beans': ['https://minimalistbaker.com/spicy-plantain-black-bean-tacos/', ['bean']],
+  'king oyster mushrooms': ['https://lovingitvegan.com/vegan-scallops/', ['mushroom']],
+  'hummus': ['https://www.noracooks.com/hummus/', ['hummus', 'chickpea']],
+};
+
+// The recipe link for a swap idea, or null.
+export function recipeFor(label, a6) {
+  const r = RECIPES[label];
+  return r && r[1].every((f) => pref(a6, f) !== 'dislike') ? r[0] : null;
+}
+const linked = (label, a6) => (recipeFor(label, a6) ? `[${label}](${recipeFor(label, a6)})` : label);
 
 // Words that tie a dish from A5 to the product in it.
 const DISH_WORDS = {
@@ -236,9 +265,9 @@ function dishSwaps(dishes, target, replacement, a6) {
       || PRODUCTS.find((p) => DISH_WORDS[p.id].some((w) => low.includes(w)));
     if (!prod) return null;
     const swap = prod.id === target.id ? replacement : replacementFor(prod, a6);
-    return `${cap(d)}: make it the same way, with ${swap} instead of ${prod.name}.`;
+    return `${cap(d)}: make it the same way, with ${linked(swap, a6)} instead of ${prod.name}.`;
   }).filter(Boolean);
-  return out.length ? out : [`Take a few dishes you often make with ${target.name} and make them the same way with ${replacement}.`];
+  return out.length ? out : [`Take a few dishes you often make with ${target.name} and make them the same way with ${linked(replacement, a6)}.`];
 }
 
 function supportModule(barrier, target, replacement, a) {
@@ -268,7 +297,7 @@ function supportModule(barrier, target, replacement, a) {
         title: 'For busy days and eating out',
         items: [
           'Pick a go-to plant-based order at two places you already go to.',
-          ...quickMeals(a.a6).map((m) => `Quick meal (about 15 minutes): ${m.charAt(0).toLowerCase()}${m.slice(1)}.`),
+          ...quickMeals(a.a6).map((m) => `Quick meal: ${m}`),
         ],
       };
     case 'people':

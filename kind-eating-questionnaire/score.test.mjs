@@ -1,7 +1,7 @@
 // The test cases from the Plantnight design doc (originally "Plate Check"). Run with: node --test kind-eating-questionnaire/score.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPlan, alternativeFor, menuOptions } from './score.js';
+import { buildPlan, alternativeFor, menuOptions, recipeFor } from './score.js';
 
 // A1 frequency indexes: 0 → "0", 1 → "1–2", 2 → "3–5", 3 → "6–10", 4 → "11+"
 const scores = (p) => Object.fromEntries(p.ranking.map((r) => [r.id, Math.round(r.score * 100) / 100]));
@@ -151,4 +151,15 @@ test('A6: disliked foods never appear in any plan text', () => {
       }
     }
   }
+});
+
+// Not from the design doc: recipe links skip recipes that use a disliked food.
+test('Recipes: no link when the recipe uses a disliked food', () => {
+  assert.match(recipeFor('lentils', {}), /^https:\/\//);
+  assert.equal(recipeFor('lentils', { mushroom: 'dislike' }), null); // the bolognese has mushrooms
+  const p = buildPlan({ a1: { chicken: 3 }, c2: { chicken: 3 }, c3: ['time'], d1: 'action', d2: 'one', a6: { bean: 'dislike' } });
+  const meals = p.support.items.filter((i) => i.startsWith('Quick meal'));
+  assert.equal(meals.length, 3);
+  for (const m of meals) assert.match(m, /^Quick meal: \[[^\]]+\]\(https:\/\/[^)]+\) \(\d+ min, [^)]+\)$/);
+  assert.ok(!meals.some((m) => /bean/i.test(m)));
 });

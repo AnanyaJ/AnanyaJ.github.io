@@ -1,7 +1,7 @@
 import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
-  buildPlan, suggestIfThen, topBarrier, compareA1, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
-} from './score.js?v=2026-12-01f'; // keep in step with the ?v= in index.html
+  buildPlan, recipeFor, suggestIfThen, topBarrier, compareA1, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
+} from './score.js?v=2026-12-01g'; // keep in step with the ?v= in index.html
 
 /* ---------- state ---------- */
 
@@ -293,7 +293,7 @@ const VIEWS = {
       h('div', { class: 'card headline' },
         h('p', { class: 'muted' }, 'Your next two weeks'),
         h('p', { class: 'big' }, headline),
-        h('p', {}, `Have whatever you like in its place. A few ideas: ${listJoin(p.options)}.`),
+        h('p', {}, 'Have whatever you like in its place. A few ideas: ', joinNodes(p.options.map((o) => (recipeFor(o, a.a6) ? h('a', { href: recipeFor(o, a.a6), target: '_blank', rel: 'noopener' }, o) : o))), '.'),
         p.impactLine && h('p', {}, p.impactLine),
         p.notes.map((n) => h('p', {}, n)),
         notForMe(a, p)),
@@ -308,7 +308,7 @@ const VIEWS = {
           h('input', { id: 'then', type: 'text', value: ifThen.then, oninput: (e) => { state.ifThen = { ...(state.ifThen || ifThen), then: e.target.value }; save(); } }))),
 
       h('h2', {}, p.support.title),
-      h('ul', { class: 'plain' }, p.support.items.map((i) => h('li', {}, i))),
+      h('ul', { class: 'plain' }, p.support.items.map((i) => h('li', {}, withLinks(i)))),
       p.support.secondary && h('p', { class: 'muted' }, p.support.secondary),
 
       h('h2', {}, `Why ${p.style === 'meal' ? (p.mealKnown ? p.meal : 'this meal') : t.name}`),
@@ -495,6 +495,23 @@ function notForMe(a, p) {
         },
       }, 'Show me another option'),
       h('button', { class: 'linkbtn', onclick: () => { state.rejectOpen = false; save(); render(); } }, 'Cancel')));
+}
+
+// Turns [label](https://…) in plan text into links that open in a new tab.
+function withLinks(text) {
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g)) {
+    out.push(text.slice(last, m.index), h('a', { href: m[2], target: '_blank', rel: 'noopener' }, m[1]));
+    last = m.index + m[0].length;
+  }
+  out.push(text.slice(last));
+  return out;
+}
+
+// "a, b and c" with nodes.
+function joinNodes(xs) {
+  return xs.flatMap((x, i) => (i === 0 ? [x] : [i === xs.length - 1 ? ' and ' : ', ', x]));
 }
 
 function cap(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
