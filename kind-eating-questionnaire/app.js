@@ -1,7 +1,7 @@
 import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, suggestIfThen, topBarrier, compareA1, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
-} from './score.js?v=2026-12-01b'; // keep in step with the ?v= in index.html
+} from './score.js?v=2026-12-01c'; // keep in step with the ?v= in index.html
 
 /* ---------- state ---------- */
 

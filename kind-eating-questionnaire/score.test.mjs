@@ -131,3 +131,24 @@ test('A6: liked foods lead the ideas; disliked foods never appear; dish swaps su
   assert.doesNotMatch(p.replacement, /tofu|seitan/);
   assert.match(p.support.items[0], /chickpea-flour omelette/);
 });
+
+// Not from the design doc: nothing marked "not for me" in A6 shows up anywhere in the plan.
+test('A6: disliked foods never appear in any plan text', () => {
+  const words = { tofu: /tofu/i, tempeh: /tempeh/i, seitan: /seitan/i, lentil: /lentil/i, bean: /\bbeans?\b/i, chickpea: /chickpea/i,
+    hummus: /hummus/i, peanut: /peanut/i, mushroom: /mushroom/i, jackfruit: /jackfruit/i, soymilk: /soy milk/i, oatmilk: /oat milk/i };
+  const barriers = ['dontknow', 'time', 'cost', 'eatingout', 'people', 'nutrition', 'unwell', 'standout', 'cravings'];
+  for (const [food, re] of Object.entries(words)) {
+    for (const barrier of barriers) {
+      for (const [b2, b3, d1] of [[['health'], 'health', 'pre-decision'], [['money'], 'money', 'pre-decision'], [['animals'], 'animals', 'action']]) {
+        const a = { ...case1, a1: { chicken: 3, pork: 2, beef: 2, eggs: 2, milk: 2 }, c2: { chicken: 4, pork: 2, beef: 2, eggs: 3, milk: 3 },
+          a6: { [food]: 'dislike' }, c3: [barrier, 'cost'], b2, b3, b4: 2, d1, a5: 'chicken curry, omelette, beef chilli, latte' };
+        for (const ov of [{}, { style: 'meal' }, { style: 'one', targetId: 'beef' }, { style: 'one', targetId: 'milk' }]) {
+          const p = buildPlan(a, ov);
+          const text = [p.replacement, ...p.options, ...p.support.items, p.support.secondary, ...p.framing, ...p.notes, p.ifThen.if, p.ifThen.then]
+            .filter(Boolean).join(' | ');
+          assert.doesNotMatch(text, re, `${food} disliked, barrier ${barrier}, ${JSON.stringify(ov)}: ${text}`);
+        }
+      }
+    }
+  }
+});

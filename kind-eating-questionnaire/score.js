@@ -119,6 +119,8 @@ export function topBarrier(c3) {
 }
 
 // Plant proteins that work in most dishes, used after the product-specific swaps.
+// Dairy gets only its own swaps: tofu or lentils are no stand-in for milk or cheese.
+const DAIRY = ['milk', 'cheese'];
 const GENERAL = [['tofu', 'tofu'], ['tempeh', 'tempeh'], ['seitan', 'seitan'], ['lentils', 'lentil'], ['beans', 'bean'], ['chickpeas', 'chickpea']];
 
 const usable = (a6, f) => pref(a6, f) !== 'dislike';
@@ -127,7 +129,7 @@ const labels = (xs) => [...new Set(xs.map(([label]) => label))];
 // Plant-based ideas to show for the target: foods marked 'like' first (product swaps, then
 // general proteins), then unmarked ones. Foods marked 'dislike' are left out.
 function replacementOptions(product, a6) {
-  const all = [...product.swaps, ...GENERAL];
+  const all = [...product.swaps, ...(DAIRY.includes(product.id) ? [] : GENERAL)];
   const out = labels([...all.filter(([, f]) => pref(a6, f) === 'like'), ...all.filter(([, f]) => usable(a6, f))]);
   return (out.length ? out : [product.swaps[0][0]]).slice(0, 4);
 }
@@ -138,8 +140,8 @@ function replacementFor(product, a6) {
   const order = [
     ...product.swaps.filter(([, f]) => pref(a6, f) === 'like'),
     ...product.swaps.filter(([, f]) => usable(a6, f)),
-    ...GENERAL.filter(([, f]) => pref(a6, f) === 'like'),
-    ...GENERAL.filter(([, f]) => usable(a6, f)),
+    ...(DAIRY.includes(product.id) ? [] : GENERAL.filter(([, f]) => pref(a6, f) === 'like')),
+    ...(DAIRY.includes(product.id) ? [] : GENERAL.filter(([, f]) => usable(a6, f))),
   ];
   return (order[0] || product.swaps[0])[0];
 }
@@ -173,11 +175,30 @@ export function suggestIfThen(target, replacement, barrier, place, a4) {
   return { if: `I'm about to eat ${n} out of habit`, then: `I'll have a plant-based option, like ${replacement}, instead` };
 }
 
+// Every food named in the plan's text goes through these helpers, so anything marked
+// "not for me" in A6 is left out.
+const FOOD_WORDS = { tofu: 'tofu', tempeh: 'tempeh', seitan: 'seitan', lentil: 'lentils', bean: 'beans', peanut: 'peanut butter', soymilk: 'soy milk' };
+const okFoods = (a6, ids) => ids.filter((id) => pref(a6, id) !== 'dislike');
+const foodList = (a6, ids, joiner = 'and') => {
+  const words = okFoods(a6, ids).map((id) => FOOD_WORDS[id]);
+  if (words.length <= 1) return words.join('');
+  return `${words.slice(0, -1).join(', ')} ${joiner} ${words[words.length - 1]}`;
+};
+
+function factFor(reason, a6) {
+  if (reason === 'health') { const l = foodList(a6, ['bean', 'lentil', 'tofu']); return l ? `${cap(l)} bring protein along with fibre.` : 'Plant proteins bring fibre along with protein.'; }
+  if (reason === 'money') { const l = foodList(a6, ['tofu', 'lentil', 'bean', 'peanut']); return l ? `${cap(l)} are among the cheapest proteins you can buy.` : 'Many plant proteins cost less than meat.'; }
+  return FACTS[reason];
+}
+
+function secondReason(kind, a6) {
+  if (kind === 'money') { const l = foodList(a6, ['bean', 'lentil', 'tofu']); return l ? `plant proteins like ${l} usually cost less than meat.` : 'many plant proteins cost less than meat.'; }
+  return SECOND_REASON[kind];
+}
+
 const FACTS = {
   animals: 'Per serving, chicken, eggs and fish affect far more animals than beef or dairy.',
-  health: 'Beans, lentils and tofu bring protein along with fibre.',
   climate: 'Plant proteins are the climate win. Swapping beef for chicken or fish cuts carbon but raises the number of animals affected; a plant swap does both.',
-  money: 'Tofu, lentils, beans and peanut butter are among the cheapest proteins you can buy.',
   newfoods: 'A short trial is a low-stakes way to find a few new dishes you actually like.',
   faith: 'Many food traditions have long-standing plant-based dishes worth exploring.',
   someone: "Changes are easier to keep when the people close to you know what you're trying.",
@@ -185,10 +206,20 @@ const FACTS = {
 
 const SECOND_REASON = {
   animals: 'every serving you replace means fewer animals raised and killed for food.',
-  money: 'plant proteins like beans, lentils and tofu usually cost less than meat.',
 };
 
-const QUICK_MEALS = ['Chickpea curry with microwave rice', 'Tofu and frozen-veg stir-fry with noodles', 'Black bean tacos with salsa and avocado'];
+// [meal, A6 foods it relies on]. The first three the person hasn't marked "not for me" are shown.
+const QUICK_MEALS = [
+  ['Chickpea curry with microwave rice', ['chickpea']],
+  ['Tofu and frozen-veg stir-fry with noodles', ['tofu']],
+  ['Black bean tacos with salsa and avocado', ['bean']],
+  ['Canned lentil soup with crusty bread', ['lentil']],
+  ['Peanut noodles with frozen veg', ['peanut']],
+  ['Hummus and falafel wrap with salad', ['hummus', 'chickpea']],
+  ['Mushroom and spinach pasta', ['mushroom']],
+  ['Tempeh and veg rice bowl', ['tempeh']],
+];
+const quickMeals = (a6) => QUICK_MEALS.filter(([, foods]) => foods.every((f) => pref(a6, f) !== 'dislike')).slice(0, 3).map(([m]) => m);
 
 // Words that tie a dish from A5 to the product in it.
 const DISH_WORDS = {
@@ -226,7 +257,10 @@ function supportModule(barrier, target, replacement, a) {
     case 'cost':
       return {
         title: 'Keep it cheap',
-        items: ['Build meals around tofu, lentils, dried or canned beans and peanut butter.', 'Cook a big pot of lentils or beans once and use it across several meals.'],
+        items: [
+          foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut']) ? `Build meals around ${foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut'])}: they are among the cheapest proteins.` : 'Build meals around the cheapest plant proteins you like; check the price per portion, not per pack.',
+          foodList(a.a6, ['lentil', 'bean'], 'or') ? `Cook a big pot of ${foodList(a.a6, ['lentil', 'bean'], 'or')} once and use it across several meals.` : 'Cook a big batch once and use it across several meals.',
+        ],
       };
     case 'eatingout':
     case 'time':
@@ -234,7 +268,7 @@ function supportModule(barrier, target, replacement, a) {
         title: 'Make it easy when you eat out or are short on time',
         items: [
           `Write down two go-to plant-based orders at places you already use.`,
-          ...QUICK_MEALS.map((m) => `15-minute meal: ${m}.`),
+          ...quickMeals(a.a6).map((m) => `15-minute meal: ${m}.`),
         ],
       };
     case 'people':
@@ -247,8 +281,8 @@ function supportModule(barrier, target, replacement, a) {
       return {
         title: 'Look after how you feel',
         items: [
-          `Put a protein source (tofu, tempeh, beans, lentils, seitan or soy milk) on the plate at every meal where you replace ${target.name}.`,
-          'Eat enough: plant meals can be less filling at first, so add a portion of beans or whole grains.',
+          `Put a protein source${foodList(a.a6, ['tofu', 'tempeh', 'bean', 'lentil', 'seitan', 'soymilk'], 'or') ? ` (${foodList(a.a6, ['tofu', 'tempeh', 'bean', 'lentil', 'seitan', 'soymilk'], 'or')})` : ''} on the plate at every meal where you replace ${target.name}.`,
+          `Eat enough: plant meals can be less filling at first, so add a portion of ${pref(a.a6, 'bean') === 'dislike' ? 'whole grains' : 'beans or whole grains'}.`,
           'If you plan to go further than this trial, check in with a clinician or dietitian.',
         ],
       };
@@ -340,9 +374,9 @@ export function buildPlan(a, ov = {}) {
   }
   const reasons = a.b2 || [];
   if (reasons.length === 1 && reasons[0] === 'health') {
-    framing.push(`A second reason worth keeping in mind: ${SECOND_REASON[(a.b4 || 0) >= 3 ? 'animals' : 'money']}`);
+    framing.push(`A second reason worth keeping in mind: ${secondReason((a.b4 || 0) >= 3 ? 'animals' : 'money', a.a6)}`);
   }
-  if (stage === 'pre-decision' && a.b3 && FACTS[a.b3] && !(a.b3 === 'animals' && (a.b4 || 0) >= 4)) framing.push(FACTS[a.b3]);
+  if (stage === 'pre-decision' && a.b3 && factFor(a.b3, a.a6) && !(a.b3 === 'animals' && (a.b4 || 0) >= 4)) framing.push(factFor(a.b3, a.a6));
 
   const notes = [];
   if (stage === 'action' && second) notes.push(`Optional add-on: also try it with ${second.name}.`);
@@ -372,7 +406,7 @@ export function buildPlan(a, ov = {}) {
     support: {
       ...supportModule(barrier, target, replacement, a),
       secondary: (a.c3 || []).includes('cost') && barrier !== 'cost'
-        ? 'On a budget? Tofu, lentils, dried or canned beans and peanut butter are among the cheapest proteins.' : null,
+        ? (foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut']) ? `On a budget? ${cap(foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut']))} are among the cheapest proteins.` : null) : null,
     },
     framing, notes,
     steppingStone,
