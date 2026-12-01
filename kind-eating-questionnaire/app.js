@@ -1,11 +1,11 @@
 import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, suggestIfThen, topBarrier, compareA1, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
-} from './score.js?v=2026-12-01e'; // keep in step with the ?v= in index.html
+} from './score.js?v=2026-12-01f'; // keep in step with the ?v= in index.html
 
 /* ---------- state ---------- */
 
-const KEY = 'platecheck.v1';
+const KEY = 'platecheck.v1'; // from the old name; kept so saved answers survive the rename
 const blank = () => ({ answers: { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {} }, step: 0, view: 'intro', log: {}, checkins: {} });
 
 function load() {
@@ -535,24 +535,24 @@ function downloadICS(p) {
   const compact = (iso) => iso.replaceAll('-', '');
   const esc = (s) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}@platecheck`;
+  const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}@plantnight`;
   const ifThen = state.ifThen || p.ifThen;
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plate Check//EN', 'CALSCALE:GREGORIAN'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plantnight//EN', 'CALSCALE:GREGORIAN'];
   lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
     `DTSTART:${compact(start)}T190000`, `DURATION:PT5M`, `RRULE:FREQ=DAILY;COUNT=${p.days}`,
-    `SUMMARY:${esc(`Plate Check: ${p.daily.question.charAt(0).toLowerCase()}${p.daily.question.slice(1)}`)}`,
+    `SUMMARY:${esc(`Plantnight: ${p.daily.question.charAt(0).toLowerCase()}${p.daily.question.slice(1)}`)}`,
     `DESCRIPTION:${esc(`10-second daily check. If ${ifThen.if}, then ${ifThen.then}.\n${url}?checkin=daily`)}`,
     'END:VEVENT');
   for (const d of p.checkins) {
     lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${compact(addDays(start, d))}`, `DTEND;VALUE=DATE:${compact(addDays(start, d + 1))}`,
-      `SUMMARY:${esc(`Plate Check: day ${d} check-in`)}`,
+      `SUMMARY:${esc(`Plantnight: day ${d} check-in`)}`,
       `DESCRIPTION:${esc(`See how your change is going: ${url}?checkin=${d}`)}`,
       'END:VEVENT');
   }
   lines.push('END:VCALENDAR');
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
-  const link = h('a', { href: URL.createObjectURL(blob), download: 'plate-check-reminders.ics' });
+  const link = h('a', { href: URL.createObjectURL(blob), download: 'plantnight-reminders.ics' });
   document.body.append(link); link.click(); link.remove();
 }
 

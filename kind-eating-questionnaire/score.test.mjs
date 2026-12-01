@@ -1,4 +1,4 @@
-// The test cases from the Plate Check design doc. Run with: node --test kind-eating-questionnaire/score.test.mjs
+// The test cases from the Plantnight design doc (originally "Plate Check"). Run with: node --test kind-eating-questionnaire/score.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPlan, alternativeFor, menuOptions } from './score.js';
