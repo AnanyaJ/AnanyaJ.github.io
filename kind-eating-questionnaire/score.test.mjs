@@ -244,3 +244,8 @@ test('Next changes: once all nine foods are plant-based, the last steps are hidd
   assert.deepEqual(nextChange(a, changes).ov, { hidden: 'baked' });
   assert.deepEqual(nextChange(a, [...changes, { id: 'c2', ov: { hidden: 'baked' } }]).ov, { hidden: 'butter' });
 });
+
+test('Week 2: "Not really" sustainable holds the offer back, even when on track', () => {
+  assert.equal(offerDue([wk(3), wk(4, { sustain: 'no' })], 1), false);
+  assert.equal(offerDue([wk(3), wk(4, { sustain: 'tweaks' })], 1), true);
+});

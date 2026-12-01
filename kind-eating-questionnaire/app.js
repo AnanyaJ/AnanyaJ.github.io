@@ -2,7 +2,7 @@ import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, recipeFor, suggestIfThen, topBarrier, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
-} from './score.js?v=2026-12-01k'; // keep in step with the ?v= in index.html
+} from './score.js?v=2026-12-01l'; // keep in step with the ?v= in index.html
 
 /* ---------- state ---------- */
 
@@ -168,8 +168,6 @@ const STEPS = [
           radios('b3', picked, a.b3, (v) => { a.b3 = v; })),
         q('B4', 'How much do you agree: “How farm animals are treated matters to me.”', '1 = strongly disagree, 5 = strongly agree.',
           radios('b4', scale5, a.b4, (v) => { a.b4 = v; })),
-        q('B5', 'What would make a change feel worth it to you after two weeks?', null,
-          textBox('b5', a.b5, (v) => { a.b5 = v; })),
       ];
     },
   },
@@ -385,8 +383,8 @@ const VIEWS = {
       weekOf('c1') === 1 && q('', 'What has been hardest so far?', null,
         radios('ci-hard', [...BARRIERS, ['nothing', 'Nothing really']], draft.hard, (v) => { draft.hard = v; })),
 
-      weekOf('c1') === 2 && q('', 'Has it felt worth it?', a.b5 ? `At the start you said: “${a.b5}”` : null,
-        radios('ci-worth', [['yes', 'Yes'], ['partly', 'Partly'], ['no', 'No']], draft.worth, (v) => { draft.worth = v; })),
+      weekOf('c1') === 2 && q('', 'Does this feel like something you could keep doing?', null,
+        radios('ci-sustain', [['yes', 'Yes'], ['tweaks', 'With a few tweaks'], ['no', 'Not really']], draft.sustain, (v) => { draft.sustain = v; })),
 
       easeDue.length > 0 && q('', easeDue.length === 1 ? 'How easy is it to keep going?' : 'How easy is each change to keep going?', '1 = very easy, 5 = very hard.',
         grid(easeDue.map((c) => [c.id, cap(changeLabel(a, c))]), scale5, (id) => draft.changes[id]?.c2, (id, v) => set(id, 'c2', v), 'ci-ease')),
@@ -395,7 +393,7 @@ const VIEWS = {
         h('button', {
           onclick: () => {
             if (changes.some((c) => draft.changes[c.id]?.stick == null) || !(draft.more || []).length) { alert('Please answer the first two questions.'); return; }
-            state.weekly.push({ date: todayISO(), changes: Object.fromEntries(changes.map((c) => [c.id, draft.changes[c.id]])), more: draft.more, hard: draft.hard, worth: draft.worth, changedSince: !!state.pendingEvent });
+            state.weekly.push({ date: todayISO(), changes: Object.fromEntries(changes.map((c) => [c.id, draft.changes[c.id]])), more: draft.more, hard: draft.hard, sustain: draft.sustain, changedSince: !!state.pendingEvent });
             state.pendingEvent = false;
             state.ciDraft = { changes: {} };
             state.shownResult = state.weekly.length - 1;
@@ -472,6 +470,15 @@ function checkinResult(i, a, changes) {
     }
     const hw = habitWeek(entriesFor(c.id));
     if (hw != null && hw === entriesFor(c.id).indexOf(e) + 1) advice.push(`${cap(changeLabel(a, c))} is now a habit.`);
+  }
+  if (r.sustain === 'no') {
+    const c1 = changes[0], smaller = smallerOv(a, c1);
+    advice.push(h('span', {}, 'Thanks for being honest. A change only helps if you can keep it up, so it’s worth making it smaller. ',
+      smaller ? [`How about: ${buildPlan(a, smaller).dose}? `, i === state.weekly.length - 1 && h('button', { class: 'secondary', onclick: () => { setChangeOv(c1.id, smaller); logChoice({ type: 'smaller', change: c1.id, dose: buildPlan(a, smaller).dose, why: 'not sustainable' }); save(); render(); } }, 'Switch to it')]
+        : 'You can also pick a different change from your plan page with “Not for me right now”.'));
+  } else if (r.sustain === 'tweaks') {
+    advice.push(h('span', {}, 'Small tweaks often make the difference. Your if-then line and the tips on your plan page are a good place to start. ',
+      h('button', { class: 'secondary', onclick: () => { state.shownResult = null; go('results'); } }, 'Open my plan')));
   }
   const more = (r.more || []).filter((x) => x !== 'none').map((id) => byId[id]);
   if (more.length) advice.push(`You’re eating more ${listJoin(more.map((x) => x.name))} than before. Try to fill the gap with plant foods rather than other animal products.`);
