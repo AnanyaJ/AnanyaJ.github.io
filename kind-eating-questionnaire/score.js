@@ -10,26 +10,26 @@ export const FREQ = [
 
 // Impact tiers (high 10 / middle 3 / low 1) keep the published per-serving ordering from
 // Faunalytics' Animal Product Impact Scales 2026; the real gaps are much larger. Turkey's tier is an estimate.
-// swaps: [label shown in the plan, keyword matched against the A6 answer]
+// swaps: [label shown in the plan, PLANT_FOODS id it depends on]
 export const PRODUCTS = [
   { id: 'chicken', label: 'Chicken', name: 'chicken', tier: 'High', weight: 10,
-    swaps: [['tofu', 'tofu'], ['seitan', 'seitan'], ['chickpeas', 'chickpea'], ['soy curls', 'soy curl']] },
+    swaps: [['tofu', 'tofu'], ['seitan', 'seitan'], ['chickpeas', 'chickpea'], ['plant-based chicken', 'plantmeat']] },
   { id: 'turkey', label: 'Turkey', name: 'turkey', tier: 'Middle', weight: 3,
     swaps: [['seitan', 'seitan'], ['smoked tofu', 'tofu'], ['tempeh', 'tempeh']] },
   { id: 'eggs', label: 'Eggs (as a main ingredient)', name: 'eggs', tier: 'High', weight: 10,
-    swaps: [['tofu scramble', 'tofu'], ['a chickpea-flour omelette', 'chickpea'], ['silken tofu', 'silken']] },
+    swaps: [['tofu scramble', 'tofu'], ['a chickpea-flour omelette', 'chickpea'], ['silken tofu', 'tofu']] },
   { id: 'fish', label: 'Fish', name: 'fish', tier: 'High', weight: 10,
     swaps: [['marinated tofu', 'tofu'], ['chickpea "tuna"', 'chickpea'], ['tempeh', 'tempeh']] },
   { id: 'shellfish', label: 'Shrimp or other shellfish', name: 'shrimp and shellfish', tier: 'High', weight: 10,
-    swaps: [['king oyster mushrooms', 'mushroom'], ['tofu', 'tofu'], ['plant-based shrimp', 'plant-based']] },
+    swaps: [['king oyster mushrooms', 'mushroom'], ['tofu', 'tofu'], ['plant-based shrimp', 'plantmeat']] },
   { id: 'pork', label: 'Pork (incl. bacon, ham, sausage)', name: 'pork', tier: 'Middle', weight: 3,
-    swaps: [['plant-based sausage', 'sausage'], ['smoked tempeh', 'tempeh'], ['jackfruit', 'jackfruit']] },
+    swaps: [['plant-based sausage', 'plantmeat'], ['smoked tempeh', 'tempeh'], ['jackfruit', 'jackfruit']] },
   { id: 'beef', label: 'Beef', name: 'beef', tier: 'Low', weight: 1,
-    swaps: [['lentils', 'lentil'], ['beans', 'bean'], ['plant-based mince', 'mince'], ['mushrooms', 'mushroom']] },
+    swaps: [['lentils', 'lentil'], ['beans', 'bean'], ['plant-based mince', 'plantmeat'], ['mushrooms', 'mushroom']] },
   { id: 'milk', label: 'Milk or yogurt', name: 'milk and yogurt', tier: 'Low', weight: 1,
-    swaps: [['soy milk', 'soy milk'], ['oat milk', 'oat'], ['soy yogurt', 'yogurt']] },
+    swaps: [['soy milk', 'soymilk'], ['oat milk', 'oatmilk'], ['plant-based yogurt', 'plantyogurt']] },
   { id: 'cheese', label: 'Cheese', name: 'cheese', tier: 'Low', weight: 1,
-    swaps: [['hummus', 'hummus'], ['nutritional yeast', 'nutritional yeast'], ['plant-based cheese', 'cheese']] },
+    swaps: [['hummus', 'hummus'], ['nutritional yeast', 'nutyeast'], ['plant-based cheese', 'plantcheese']] },
 ];
 
 export const byId = Object.fromEntries(PRODUCTS.map((p) => [p.id, p]));
@@ -82,9 +82,19 @@ export function servings(freqIndex) {
   return freqIndex == null ? 0 : FREQ[freqIndex].mid;
 }
 
-function likedSwap(product, likedText) {
-  const t = (likedText || '').toLowerCase();
-  return product.swaps.find(([, key]) => t.includes(key)) || null;
+// A6 checklist: each food can be marked 'like' or 'dislike'; unmarked means not sure.
+export const PLANT_FOODS = [
+  ['tofu', 'Tofu'], ['tempeh', 'Tempeh'], ['seitan', 'Seitan'], ['lentil', 'Lentils'], ['bean', 'Beans'],
+  ['chickpea', 'Chickpeas'], ['hummus', 'Hummus'], ['peanut', 'Peanut butter'], ['mushroom', 'Mushrooms'],
+  ['jackfruit', 'Jackfruit'], ['plantmeat', 'Plant-based meats (burgers, sausages, nuggets…)'],
+  ['soymilk', 'Soy milk'], ['oatmilk', 'Oat milk'], ['plantyogurt', 'Plant-based yogurt'],
+  ['plantcheese', 'Plant-based cheese'], ['nutyeast', 'Nutritional yeast'],
+];
+
+const pref = (a6, food) => (a6 && typeof a6 === 'object' ? a6[food] : undefined);
+
+function likedSwap(product, a6) {
+  return product.swaps.find(([, food]) => pref(a6, food) === 'like') || null;
 }
 
 // Impact = weekly servings × weight. Ease = (6 − C2) ÷ 5; C2 is only asked for products
@@ -108,21 +118,30 @@ export function topBarrier(c3) {
   return BARRIER_ORDER.find((b) => picked.has(b)) || null;
 }
 
-// Plant proteins that work in most dishes, used when A6 names one that isn't a product-specific swap.
+// Plant proteins that work in most dishes, used after the product-specific swaps.
 const GENERAL = [['tofu', 'tofu'], ['tempeh', 'tempeh'], ['seitan', 'seitan'], ['lentils', 'lentil'], ['beans', 'bean'], ['chickpeas', 'chickpea']];
 
-// A few plant-based ideas for the target: ones the person said they like first, then
-// product-specific swaps, then general plant proteins.
-function replacementOptions(product, likedText) {
-  const t = (likedText || '').toLowerCase();
+const usable = (a6, f) => pref(a6, f) !== 'dislike';
+const labels = (xs) => [...new Set(xs.map(([label]) => label))];
+
+// Plant-based ideas to show for the target: foods marked 'like' first (product swaps, then
+// general proteins), then unmarked ones. Foods marked 'dislike' are left out.
+function replacementOptions(product, a6) {
   const all = [...product.swaps, ...GENERAL];
-  const liked = all.filter(([, key]) => t.includes(key));
-  return [...new Set([...liked, ...all].map(([label]) => label))].slice(0, 4);
+  const out = labels([...all.filter(([, f]) => pref(a6, f) === 'like'), ...all.filter(([, f]) => usable(a6, f))]);
+  return (out.length ? out : [product.swaps[0][0]]).slice(0, 4);
 }
 
-function replacementFor(product, likedText) {
-  const t = (likedText || '').toLowerCase();
-  return (likedSwap(product, likedText) || GENERAL.find(([, key]) => t.includes(key)) || product.swaps[0])[0];
+// The single swap for a specific dish: one that suits the product comes first (liked, then
+// unmarked), then a liked or unmarked general protein. Disliked foods are skipped.
+function replacementFor(product, a6) {
+  const order = [
+    ...product.swaps.filter(([, f]) => pref(a6, f) === 'like'),
+    ...product.swaps.filter(([, f]) => usable(a6, f)),
+    ...GENERAL.filter(([, f]) => pref(a6, f) === 'like'),
+    ...GENERAL.filter(([, f]) => usable(a6, f)),
+  ];
+  return (order[0] || product.swaps[0])[0];
 }
 
 function easiestMeal(mealsTicked) {
@@ -177,13 +196,13 @@ const DISH_WORDS = {
   milk: ['milk', 'yogurt', 'yoghurt', 'latte', 'smoothie', 'cereal'], cheese: ['cheese', 'pizza', 'lasagna', 'mac', 'quesadilla', 'toastie'],
 };
 
-function dishSwaps(dishes, target, replacement) {
+function dishSwaps(dishes, target, replacement, a6) {
   const out = dishes.map((d) => {
     const low = d.toLowerCase();
     const prod = PRODUCTS.find((p) => p.id === target.id && DISH_WORDS[p.id].some((w) => low.includes(w)))
       || PRODUCTS.find((p) => DISH_WORDS[p.id].some((w) => low.includes(w)));
     if (!prod) return null;
-    const swap = prod.id === target.id ? replacement : prod.swaps[0][0];
+    const swap = prod.id === target.id ? replacement : replacementFor(prod, a6);
     return `${d}: keep the same dish, swap the ${prod.name} for ${swap}.`;
   }).filter(Boolean);
   return out.length ? out : [`Pick three dishes you often make with ${target.name} and keep the same recipes, using ${replacement}.`];
@@ -197,7 +216,7 @@ function supportModule(barrier, target, replacement, a) {
       return {
         title: 'Know what to eat instead',
         items: [
-          ...dishSwaps(dishes, target, replacement),
+          ...dishSwaps(dishes, target, replacement, a.a6),
           "Plan this week's meals on day 1, so you're not deciding when you're hungry.",
           'Decide now what you will do at your most tempting moment (that is your if-then line above).',
         ],

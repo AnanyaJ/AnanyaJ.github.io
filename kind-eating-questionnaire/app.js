@@ -1,12 +1,12 @@
 import {
-  FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES,
+  FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS,
   buildPlan, suggestIfThen, topBarrier, compareA1, listJoin,
 } from './score.js';
 
 /* ---------- state ---------- */
 
 const KEY = 'platecheck.v1';
-const blank = () => ({ answers: { a1: {}, a2: {}, a3: {}, b1: {}, c1: {}, c2: {} }, step: 0, view: 'intro', log: {}, checkins: {} });
+const blank = () => ({ answers: { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {} }, step: 0, view: 'intro', log: {}, checkins: {} });
 
 function load() {
   try {
@@ -20,6 +20,7 @@ function save() {
 }
 
 let state = load();
+if (!state.answers.a6 || typeof state.answers.a6 !== 'object') state.answers.a6 = {};
 if (state.answers.d2 === 'several' || state.answers.d2 === 'days') state.answers.d2 = 'meal';
 const A = () => state.answers;
 let showErrors = false;
@@ -152,8 +153,8 @@ const STEPS = [
           radios('a4', [['me', 'Me'], ['shared', 'Shared'], ['other', 'Someone else']], a.a4, (v) => { a.a4 = v; })),
         q('A5', 'Name the 3 dishes with animal products you eat most often.', 'Separate them with commas.',
           textBox('a5', a.a5, (v) => { a.a5 = v; }, { multiline: false, placeholder: 'e.g. chicken stir-fry, omelette, tuna sandwich' })),
-        q('A6', 'Which plant-based foods or alternatives do you already eat and like?', null,
-          textBox('a6', a.a6, (v) => { a.a6 = v; }, { multiline: false, placeholder: 'e.g. tofu, lentils, oat milk' })),
+        q('A6', 'How do you feel about these plant-based foods?', 'Skip any you’re not sure about. Your plan will suggest the ones you like and leave out the ones that aren’t for you.',
+          grid(PLANT_FOODS, [['like', 'Like'], ['unsure', 'Not sure'], ['dislike', 'Not for me']], (id) => a.a6[id], (id, v) => { a.a6[id] = v; }, 'a6')),
       ];
     },
   },

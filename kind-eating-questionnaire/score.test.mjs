@@ -85,3 +85,12 @@ test('7: health-only adds a second reason; welfare framing needs B4 of 4–5', (
   assert.match(framing, /second reason/);
   assert.doesNotMatch(framing, /affect the most animals|counts for animals/);
 });
+
+// Not from the design doc: the A6 like/dislike checklist.
+test('A6: liked foods lead the ideas; disliked foods never appear; dish swaps suit the dish', () => {
+  const p = buildPlan({ ...case1, a6: { lentil: 'like', tofu: 'dislike', seitan: 'dislike' }, c3: ['dontknow'], a5: 'omelette' });
+  assert.equal(p.options[0], 'lentils');
+  assert.ok(!p.options.some((o) => /tofu|seitan/.test(o)), 'no disliked foods');
+  assert.doesNotMatch(p.replacement, /tofu|seitan/);
+  assert.match(p.support.items[0], /chickpea-flour omelette/);
+});
