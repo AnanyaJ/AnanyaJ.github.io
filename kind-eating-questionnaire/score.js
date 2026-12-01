@@ -111,6 +111,15 @@ export function topBarrier(c3) {
 // Plant proteins that work in most dishes, used when A6 names one that isn't a product-specific swap.
 const GENERAL = [['tofu', 'tofu'], ['tempeh', 'tempeh'], ['seitan', 'seitan'], ['lentils', 'lentil'], ['beans', 'bean'], ['chickpeas', 'chickpea']];
 
+// A few plant-based ideas for the target: ones the person said they like first, then
+// product-specific swaps, then general plant proteins.
+function replacementOptions(product, likedText) {
+  const t = (likedText || '').toLowerCase();
+  const all = [...product.swaps, ...GENERAL];
+  const liked = all.filter(([, key]) => t.includes(key));
+  return [...new Set([...liked, ...all].map(([label]) => label))].slice(0, 4);
+}
+
 function replacementFor(product, likedText) {
   const t = (likedText || '').toLowerCase();
   return (likedSwap(product, likedText) || GENERAL.find(([, key]) => t.includes(key)) || product.swaps[0])[0];
@@ -133,14 +142,14 @@ function biggestPlaceAway(a3) {
 
 export function suggestIfThen(target, replacement, barrier, place, a4) {
   const n = target.name;
-  if (barrier === 'cravings') return { if: `I crave ${n}`, then: `I'll have ${replacement} instead` };
+  if (barrier === 'cravings') return { if: `I crave ${n}`, then: `I'll have a plant-based option, like ${replacement}, instead` };
   if (place === 'takeout' || place === 'restaurant' || barrier === 'eatingout')
     return { if: "I'm ordering takeout or eating out", then: 'I will order the plant-based dish I picked in advance' };
   if (place === 'cafeteria') return { if: `the cafeteria's main dish has ${n}`, then: "I'll take the plant-based option, or bring lunch from home that day" };
   if (place === 'others' || a4 === 'other' || barrier === 'people')
     return { if: `someone else cooks a meal with ${n}`, then: `I'll fill up on the sides and ask for a ${n}-free portion next time` };
   if (barrier === 'time') return { if: "I'm tired and short on time", then: `I'll make a 15-minute meal with ${replacement}` };
-  return { if: `I'm about to eat ${n} out of habit`, then: `I'll have ${replacement} instead` };
+  return { if: `I'm about to eat ${n} out of habit`, then: `I'll have a plant-based option, like ${replacement}, instead` };
 }
 
 const FACTS = {
@@ -317,6 +326,7 @@ export function buildPlan(a) {
   return {
     ranking, target, second, stage, style, days, replacement, meal, barrier, place, full,
     dose, servingsReplaced, impactLine, smallerStep,
+    options: replacementOptions(target, a.a6),
     daily: style === 'meal'
       ? { question: `Was ${meal} plant-based today?`, good: 'yes' }
       : { question: `Did you eat ${n} today?`, good: 'no' },

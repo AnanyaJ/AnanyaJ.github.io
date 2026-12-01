@@ -297,12 +297,13 @@ const VIEWS = {
     }
     const ifThen = state.ifThen || p.ifThen;
     const t = p.target;
-    const headline = `For the next ${p.days} days, ${p.dose}, and eat ${p.replacement} instead.`;
+    const headline = `For the next ${p.days} days, ${p.dose}.`;
 
     return [
       h('div', { class: 'card headline' },
         h('p', { class: 'muted' }, 'Your change'),
         h('p', { class: 'big' }, headline),
+        h('p', {}, `Eat whatever plant-based food you like instead, and mix it up: ${listJoin(p.options)} are a few ideas.`),
         p.impactLine && h('p', {}, p.impactLine),
         p.notes.map((n) => h('p', {}, n))),
 
