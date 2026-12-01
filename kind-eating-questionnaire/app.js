@@ -2,9 +2,10 @@ import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, recipeFor, suggestIfThen, topBarrier, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
-} from './score.js?v=2026-12-01o'; // keep in step with the ?v= in index.html (and eatingout.js)
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash } from './backup.js?v=2026-12-01o';
-import { showEatingOut, cafeteriaEater, levelFor, pickChains, nearestByChain, cuisineTips, CUISINES } from './eatingout.js?v=2026-12-01o';
+} from './score.js?v=2026-12-01p'; // keep in step with the ?v= in index.html (and eatingout.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-01p';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash } from './backup.js?v=2026-12-01p';
+import { showEatingOut, cafeteriaEater, levelFor, pickChains, nearestByChain, cuisineTips, CUISINES } from './eatingout.js?v=2026-12-01p';
 
 /* ---------- state ---------- */
 
@@ -346,6 +347,7 @@ const VIEWS = {
         h('button', { onclick: () => downloadICS(p) }, 'Add weekly check-ins to my calendar'),
         h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in')),
 
+      aiHelp(a, p),
       keepProgress(),
       resultActions(),
     ];
@@ -616,6 +618,37 @@ function startChange(a, changes, cand, via) {
   logChoice({ type: 'next', via, ov: cand.ov });
   state.nextFlow = null; state.shownResult = null;
   save(); go('results');
+}
+
+/* ---------- copy a prompt for an AI assistant ---------- */
+
+let aiMsg = null;
+function aiPromptText(a, p) {
+  const changes = changesList(a);
+  return buildAIPrompt(a, {
+    changes: changes.map((c) => ({ label: changeLabel(a, c), since: niceDate(c.start), habit: isHabit(c.id) })),
+    ifThen: state.ifThen || p.ifThen,
+    checkins: (state.weekly || []).map((ci) => ({
+      date: niceDate(ci.date),
+      items: changes.filter((c) => ci.changes?.[c.id]).map((c) => ({ label: changeLabel(a, c), stick: ci.changes[c.id].stick })),
+      more: (ci.more || []).filter((x) => x !== 'none').map((id) => byId[id]?.name).filter(Boolean),
+    })),
+  });
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
+function aiHelp(a, p) {
+  const text = () => document.getElementById('ai-prompt')?.value ?? aiPromptText(a, p);
+  return h('div', {},
+    h('h2', {}, 'Get help from an AI assistant'),
+    h('p', {}, 'Copy a summary of your plan and answers to paste into an AI assistant you already use, such as Claude or ChatGPT. It’s a good starting point for a grocery list, meal ideas or help with a tricky moment.'),
+    h('div', { class: 'actions' },
+      h('button', { onclick: async () => { const ok = await copyText(text()); aiMsg = ok ? 'Copied. Paste it into a new chat with your assistant.' : 'Your browser didn’t allow copying. Select the text below and copy it.'; if (!ok) state.aiOpen = true; save(); render(); } }, 'Copy prompt'),
+      h('button', { class: 'linkbtn', onclick: () => { state.aiOpen = !state.aiOpen; save(); render(); } }, state.aiOpen ? 'Hide it' : 'See and edit it first')),
+    aiMsg && h('p', { role: 'status' }, aiMsg),
+    state.aiOpen && h('textarea', { id: 'ai-prompt', value: aiPromptText(a, p), style: 'min-height:16rem; margin-top:0.75rem; font-size:0.8125rem' }),
+    h('p', { class: 'muted' }, 'It includes your answers and check-ins (not your ZIP code). Nothing is sent anywhere until you paste it, and then it’s covered by that assistant’s own terms.'));
 }
 
 /* ---------- keep your progress (no account) ---------- */
