@@ -55,20 +55,22 @@ export const REASONS = [
   ['someone', 'Someone close to me'],
 ];
 
-// Listed in the order the plan prioritises them when several are ticked:
-// feeling unwell was the strongest lapse predictor, so health worries come first.
+// In the order C3 lists them.
 export const BARRIERS = [
-  ['unwell', 'Felt unwell when I tried before'],
-  ['nutrition', 'Worry about protein or nutrition'],
   ['dontknow', "Don't know what to eat instead"],
-  ['cravings', 'Cravings'],
+  ['time', 'Cooking time or skills'],
   ['cost', 'Cost'],
   ['eatingout', 'Few options where I eat out'],
-  ['time', 'Cooking time or skills'],
   ['people', 'People I live or eat with'],
+  ['nutrition', 'Worry about protein or nutrition'],
+  ['unwell', 'Felt unwell when I tried before'],
   ['standout', "Don't want to stand out"],
+  ['cravings', 'Cravings'],
 ];
-const BARRIER_ORDER = BARRIERS.map(([id]) => id);
+// When several are ticked: felt unwell, then nutrition worry, then cost, then C3's order.
+// Feeling unhealthy is the strongest lapse predictor; cost strategies were the only ones
+// that consistently protected against abandonment.
+const BARRIER_ORDER = ['unwell', 'nutrition', 'cost', ...BARRIERS.map(([id]) => id).filter((b) => !['unwell', 'nutrition', 'cost'].includes(b))];
 
 export const STAGES = [
   ['pre-decision', 'Not sure I want to change what I eat'],
@@ -242,13 +244,14 @@ export function buildPlan(a) {
   const ranking = rankProducts(a);
   if (!ranking.length) return { ranking, target: null };
 
-  const target = ranking[0];
+  const style = a.d2 === 'one' || !a.d2 ? 'one' : 'meal'; // older answers ('several', 'days') map to the meal style
+  const slot = style === 'meal' ? chooseSlot(a, ranking) : null;
+  const target = slot?.target || ranking[0];
   const second = ranking[1] || null;
   const stage = a.d1 || 'pre-action';
-  const style = a.d2 || 'one';
   const days = Number(a.d3) || 14;
   const replacement = replacementFor(target, a.a6);
-  const meal = easiestMeal(a.a2?.[target.id]);
+  const meal = slot ? slot.meal : easiestMeal(a.a2?.[target.id]);
   const barrier = topBarrier(a.c3);
   const place = biggestPlaceAway(a.a3);
   const n = target.name;
@@ -257,21 +260,31 @@ export function buildPlan(a) {
   let full = false;
   let servingsReplaced = null;
   const weeks = days / 7;
-  if (style === 'several') {
-    const highs = ranking.filter((r) => r.tier === 'High');
-    const names = (highs.length ? highs : [target]).map((r) => r.name);
-    dose = `halve your portions of ${listJoin(names)} and double the vegetables or beans on the plate`;
-    servingsReplaced = (highs.length ? highs : [target]).reduce((s, r) => s + r.servings, 0) * weeks / 2;
+  let impactLine = null;
+  let smallerStep;
+  if (style === 'meal') {
+    const perWeek = stage === 'pre-decision' ? 3 : 7;
+    dose = perWeek === 7 ? `make ${meal} plant-based every day` : `make ${meal} plant-based ${perWeek} days a week`;
+    smallerStep = perWeek === 7 ? `make ${meal} plant-based 3 days a week` : `make ${meal} plant-based 2 days a week`;
+    const counted = slot.items.filter((x) => x.r.tier === 'High').length ? slot.items.filter((x) => x.r.tier === 'High') : slot.items;
+    const parts = counted.map((x) => ({ name: x.r.name, n: Math.round((x.servings * perWeek) / 7) })).filter((x) => x.n > 0);
+    if (parts.length) {
+      impactLine = `That’s about ${parts.map((x, i) => (i === 0 ? `${x.n} serving${x.n === 1 ? '' : 's'} of ${x.name}` : `${x.n} of ${x.name}`)).join(parts.length > 2 ? ', ' : ' and ')} a week replaced with plant foods.`;
+    }
   } else if (stage === 'pre-decision') {
     dose = `replace ${n} at 3 meals`;
     servingsReplaced = 3;
+    smallerStep = `replace ${n} at 2 meals`;
   } else if (stage === 'pre-action' && !(target.c2 && target.c2 <= 2)) {
-    dose = style === 'days' ? `keep every ${meal} free of ${n}` : `skip ${n} at ${meal}`;
+    dose = `skip ${n} at ${meal}`;
+    smallerStep = `replace ${n} at 3 meals over the next two weeks`;
   } else {
     dose = `skip ${n} completely`;
     full = true;
     servingsReplaced = target.servings * weeks;
+    smallerStep = `skip ${n} at ${meal} only`;
   }
+  if (servingsReplaced) impactLine = `That’s about ${fmtN(servingsReplaced)} serving${servingsReplaced === 1 ? '' : 's'} replaced with plant foods.`;
 
   const framing = [];
   if ((a.b4 || 0) >= 4) {
@@ -292,7 +305,8 @@ export function buildPlan(a) {
   // Stepping-stone rules: a plan that does not target the highest-impact product checks
   // chicken, egg and fish servings at days 7 and 14, and offers a small step on that product at day 14.
   const topImpact = ranking.reduce((m, r) => (r.impact > m.impact ? r : m), ranking[0]);
-  const steppingStone = topImpact.id !== target.id ? topImpact : null;
+  const inPlan = slot ? slot.items.map((x) => x.r.id) : [target.id];
+  const steppingStone = inPlan.includes(topImpact.id) ? null : topImpact;
   let checkins = (a.d5 || []).map(Number);
   if (steppingStone) {
     checkins = [...new Set([...checkins, 7, 14])];
@@ -303,15 +317,42 @@ export function buildPlan(a) {
 
   return {
     ranking, target, second, stage, style, days, replacement, meal, barrier, place, full,
-    dose, servingsReplaced,
+    dose, servingsReplaced, impactLine, smallerStep,
+    daily: style === 'meal'
+      ? { question: `Was ${meal} plant-based today?`, good: 'yes' }
+      : { question: `Did you eat ${n} today?`, good: 'no' },
     ifThen: suggestIfThen(target, replacement, barrier, place, a.a4),
-    support: supportModule(barrier, target, replacement, a),
+    support: {
+      ...supportModule(barrier, target, replacement, a),
+      secondary: (a.c3 || []).includes('cost') && barrier !== 'cost'
+        ? 'On a budget? Tofu, lentils, dried or canned beans and peanut butter are among the cheapest proteins.' : null,
+    },
     framing, notes,
     steppingStone,
     steppingMeal: steppingStone ? easiestMeal(a.a2?.[steppingStone.id]) : null,
     checkins: checkins.sort((x, y) => x - y),
   };
 }
+
+// D2 "one meal plant-based": the A2 meal slot with the most High-tier servings a week.
+// A product's servings are split evenly across the meals ticked for it.
+function chooseSlot(a, ranking) {
+  const slots = MEALS.map((meal) => {
+    const items = ranking
+      .filter((r) => (a.a2?.[r.id] || []).includes(meal))
+      .map((r) => ({ r, servings: r.servings / a.a2[r.id].length }));
+    const high = items.filter((x) => x.r.tier === 'High').reduce((s, x) => s + x.servings, 0);
+    const weighted = items.reduce((s, x) => s + x.servings * x.r.weight, 0);
+    return { meal, items, high, weighted };
+  }).filter((sl) => sl.items.length);
+  if (!slots.length) return { meal: 'dinner', items: [{ r: ranking[0], servings: 0 }], target: ranking[0] };
+  slots.sort((x, y) => y.high - x.high || y.weighted - x.weighted);
+  const best = slots[0];
+  const target = [...best.items].sort((x, y) => y.servings * y.r.weight - x.servings * x.r.weight)[0].r;
+  return { ...best, target };
+}
+
+function fmtN(x) { return Number.isInteger(x) ? String(x) : x.toFixed(1); }
 
 function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 

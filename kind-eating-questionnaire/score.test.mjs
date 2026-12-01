@@ -1,0 +1,87 @@
+// The test cases from the Plate Check design doc. Run with: node --test kind-eating-questionnaire/score.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildPlan } from './score.js';
+
+// A1 frequency indexes: 0 → "0", 1 → "1–2", 2 → "3–5", 3 → "6–10", 4 → "11+"
+const scores = (p) => Object.fromEntries(p.ranking.map((r) => [r.id, Math.round(r.score * 100) / 100]));
+// Every plan must name a plant-based replacement ("plant-based X" counts as plant-based).
+function plantReplacement(p) {
+  assert.ok(p.replacement, 'plan names a replacement');
+  assert.doesNotMatch(p.replacement.replace(/plant-based \w+/gi, ''), /chicken|turkey|\beggs?\b|fish|shrimp|shellfish|pork|bacon|beef|(?<!soy |oat )\bmilk\b|cheese/i,
+    `replacement "${p.replacement}" is plant-based`);
+}
+
+const case1 = {
+  a1: { chicken: 3, pork: 2, beef: 2 },
+  a2: { chicken: ['lunch'] },
+  c2: { chicken: 4, pork: 2, beef: 2 },
+  d1: 'pre-action',
+  d2: 'one',
+};
+
+test('1: impact beats ease; pre-action with C2 of 3+ gets one meal type', () => {
+  const p = buildPlan(case1);
+  assert.deepEqual(scores(p), { chicken: 32, pork: 9.6, beef: 3.2 });
+  assert.equal(p.target.id, 'chicken');
+  assert.equal(p.dose, 'skip chicken at lunch');
+  assert.equal(p.days, 14);
+  assert.equal(p.full, false);
+  plantReplacement(p);
+});
+
+test('2: ease² for pre-decision; stepping-stone rules', () => {
+  const p = buildPlan({ a1: { chicken: 2, pork: 2 }, c2: { chicken: 4, pork: 1 }, d1: 'pre-decision', d2: 'one' });
+  assert.deepEqual(scores(p), { pork: 12, chicken: 6.4 });
+  assert.equal(p.target.id, 'pork');
+  assert.equal(p.dose, 'replace pork at 3 meals');
+  assert.equal(p.steppingStone?.id, 'chicken');
+  assert.ok(p.checkins.includes(7) && p.checkins.includes(14), 'day 7 and 14 check-ins added');
+  plantReplacement(p);
+});
+
+test('3: ease² applies only to pre-decision', () => {
+  const p = buildPlan({ a1: { chicken: 2, pork: 2 }, c2: { chicken: 4, pork: 1 }, d1: 'pre-action', d2: 'one' });
+  assert.deepEqual(scores(p), { chicken: 16, pork: 12 });
+  assert.equal(p.target.id, 'chicken');
+  assert.match(p.dose, /^skip chicken at (breakfast|lunch|dinner|snacks)$/);
+  assert.equal(p.steppingStone, null);
+  plantReplacement(p);
+});
+
+test('4: meal slot by High-tier servings; pre-decision 3 days; no portion halving', () => {
+  const p = buildPlan({ a1: { eggs: 3, chicken: 2 }, a2: { eggs: ['breakfast'], chicken: ['dinner'] }, d1: 'pre-decision', d2: 'meal' });
+  assert.equal(p.meal, 'breakfast');
+  assert.equal(p.dose, 'make breakfast plant-based 3 days a week');
+  assert.equal(p.days, 14);
+  assert.equal(p.replacement, 'tofu scramble');
+  assert.match(p.impactLine, /about 3 servings of eggs a week/);
+  assert.equal(p.daily.question, 'Was breakfast plant-based today?');
+  const text = [p.dose, p.impactLine, ...p.notes, ...p.support.items].join(' ');
+  assert.doesNotMatch(text, /halve|portion/i);
+});
+
+test('5: substitution guardrail', () => {
+  const p = buildPlan({ a1: { beef: 3, pork: 2 }, c2: { beef: 3, pork: 3 }, d1: 'action', d2: 'one' });
+  assert.deepEqual(scores(p), { pork: 7.2, beef: 4.8 });
+  assert.equal(p.target.id, 'pork');
+  assert.equal(p.dose, 'skip pork completely');
+  assert.equal(p.full, true);
+  plantReplacement(p);
+  assert.doesNotMatch(p.replacement, /chicken|fish|turkey|shrimp/i);
+});
+
+test('6: barrier priority', () => {
+  const p = buildPlan({ ...case1, c3: ['cost', 'unwell'] });
+  assert.equal(p.barrier, 'unwell');
+  assert.match(p.support.items.join(' '), /protein source/);
+  assert.match(p.support.items.join(' '), /clinician/);
+  assert.match(p.support.secondary, /cheapest proteins/);
+});
+
+test('7: health-only adds a second reason; welfare framing needs B4 of 4–5', () => {
+  const p = buildPlan({ ...case1, b2: ['health'], b4: 2 });
+  const framing = p.framing.join(' ');
+  assert.match(framing, /second reason/);
+  assert.doesNotMatch(framing, /affect the most animals|counts for animals/);
+});

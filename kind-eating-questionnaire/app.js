@@ -20,6 +20,7 @@ function save() {
 }
 
 let state = load();
+if (state.answers.d2 === 'several' || state.answers.d2 === 'days') state.answers.d2 = 'meal';
 const A = () => state.answers;
 let showErrors = false;
 
@@ -224,7 +225,7 @@ const STEPS = [
         q('D1', 'Which best describes you right now?', null,
           radios('d1', STAGES, a.d1, (v) => { a.d1 = v; }, { stack: true }), e.D1),
         q('D2', 'Which kind of change suits you best?', null,
-          radios('d2', [['one', 'Cut one food completely'], ['several', 'Eat a bit less of several'], ['days', 'Set meals that are plant-based']], a.d2, (v) => { a.d2 = v; }, { stack: true })),
+          radios('d2', [['one', 'Cut one food completely'], ['meal', 'Make one meal of the day plant-based']], a.d2, (v) => { a.d2 = v; }, { stack: true })),
         q('D3', 'How long a first try sounds doable?', null,
           radios('d3', [[7, '1 week'], [14, '2 weeks'], [30, '1 month']], a.d3, (v) => { a.d3 = v; })),
         q('D4', 'Anything in the next 2 weeks that changes your routine?', 'Travel, holidays, a move, a new job…', [
@@ -298,15 +299,13 @@ const VIEWS = {
     }
     const ifThen = state.ifThen || p.ifThen;
     const t = p.target;
-    const headline = p.style === 'several'
-      ? `For the next ${p.days} days, ${p.dose}.`
-      : `For the next ${p.days} days, ${p.dose}, and eat ${p.replacement} instead.`;
+    const headline = `For the next ${p.days} days, ${p.dose}, and eat ${p.replacement} instead.`;
 
     return [
       h('div', { class: 'card headline' },
         h('p', { class: 'muted' }, 'Your change'),
         h('p', { class: 'big' }, headline),
-        p.servingsReplaced ? h('p', {}, `That’s about ${fmt(p.servingsReplaced)} serving${p.servingsReplaced === 1 ? '' : 's'} replaced with plant foods.`) : null,
+        p.impactLine && h('p', {}, p.impactLine),
         p.notes.map((n) => h('p', {}, n))),
 
       h('div', { class: 'card' },
@@ -320,6 +319,7 @@ const VIEWS = {
 
       h('h2', {}, p.support.title),
       h('ul', { class: 'plain' }, p.support.items.map((i) => h('li', {}, i))),
+      p.support.secondary && h('p', { class: 'muted' }, p.support.secondary),
 
       h('h2', {}, `Why ${t.name}`),
       p.framing.map((f) => h('p', {}, f)),
@@ -355,7 +355,7 @@ const VIEWS = {
     const today = todayISO();
     const entry = state.log[today] || {};
     const logged = Object.entries(state.log).filter(([d]) => d >= (state.startDate || today));
-    const without = logged.filter(([, v]) => v.ate === 'no').length;
+    const good = logged.filter(([, v]) => v.ate === p.daily.good).length;
     const elapsed = daysBetween(state.startDate || today, today);
     state.ciDay ??= [7, 14, 30, 66].filter((d) => d <= Math.max(elapsed, 7)).pop();
     const day = state.ciDay;
@@ -366,13 +366,13 @@ const VIEWS = {
       h('p', { class: 'muted' }, `Your change: ${p.dose}, for ${p.days} days from ${niceDate(state.startDate || today)}.`),
 
       h('h2', {}, `Daily check · ${niceDate(today)}`),
-      q('', `Did you eat ${t.name} today?`, null,
-        radios('log-ate', [['no', 'No'], ['yes', 'Yes']], entry.ate, (v) => { state.log[today] = { ...(state.log[today] || {}), ate: v }; })),
+      q('', p.daily.question, null,
+        radios('log-ate', [['yes', 'Yes'], ['no', 'No']], entry.ate, (v) => { state.log[today] = { ...(state.log[today] || {}), ate: v }; })),
       h('div', {},
         h('label', { for: 'log-instead', class: 'muted' }, 'What did you eat instead?'),
         textBox('log-instead', entry.instead, (v) => { state.log[today] = { ...(state.log[today] || {}), instead: v }; }, { multiline: false })),
-      entry.ate === 'yes' && h('p', {}, 'That’s fine. A slip is a non-event: the plan restarts at your next meal.'),
-      logged.length > 0 && h('p', { class: 'muted' }, `${logged.length} day${logged.length === 1 ? '' : 's'} logged, ${without} without ${t.name}.`),
+      entry.ate && entry.ate !== p.daily.good && h('p', {}, 'That’s fine. A slip is a non-event: the plan restarts at your next meal.'),
+      logged.length > 0 && h('p', { class: 'muted' }, `${logged.length} day${logged.length === 1 ? '' : 's'} logged, ${good} on plan.`),
 
       h('h2', {}, 'Scheduled check-in'),
       radios('ciday', [7, 14, 30, 66].map((d) => [d, `Day ${d}`]), day, (v) => { state.ciDay = Number(v); }),
@@ -410,7 +410,7 @@ function checkinResult(day, r, a, p) {
   const cmp = compareA1(a.a1, r.a1, t.id);
   const advice = [];
   if (cmp.targetDown) advice.push(`You’re eating ${t.name} less than when you started. Nice work.`);
-  else advice.push(`You’re eating ${t.name} about as often as before. That’s common. Try a smaller step: ${p.full ? `skip ${t.name} at ${p.meal} only` : `replace ${t.name} at 3 meals over the next two weeks`}.`);
+  else advice.push(`You’re eating ${t.name} about as often as before. That’s common. Try a smaller step: ${p.smallerStep}.`);
   if (cmp.increases.length) advice.push(`Watch out: you’re eating more ${listJoin(cmp.increases.map((x) => x.name))} than before. Make sure the replacement is plant-based.`);
   else if (p.steppingStone && (day === 7 || day === 14)) advice.push('Good: you’re not eating more chicken, eggs or fish than before.');
 
@@ -485,7 +485,7 @@ function downloadICS(p) {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plate Check//EN', 'CALSCALE:GREGORIAN'];
   lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
     `DTSTART:${compact(start)}T190000`, `DURATION:PT5M`, `RRULE:FREQ=DAILY;COUNT=${p.days}`,
-    `SUMMARY:${esc(`Plate Check: did you eat ${p.target.name} today?`)}`,
+    `SUMMARY:${esc(`Plate Check: ${p.daily.question.charAt(0).toLowerCase()}${p.daily.question.slice(1)}`)}`,
     `DESCRIPTION:${esc(`10-second daily check. If ${ifThen.if}, then ${ifThen.then}.\n${url}?checkin=daily`)}`,
     'END:VEVENT');
   for (const d of p.checkins) {
