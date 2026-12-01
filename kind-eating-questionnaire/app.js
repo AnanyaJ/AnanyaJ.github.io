@@ -2,7 +2,7 @@ import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, recipeFor, suggestIfThen, topBarrier, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
-} from './score.js?v=2026-12-01l'; // keep in step with the ?v= in index.html
+} from './score.js?v=2026-12-01m'; // keep in step with the ?v= in index.html
 
 /* ---------- state ---------- */
 
@@ -352,7 +352,7 @@ const VIEWS = {
     draft.changes ??= {};
     const targets = new Set(changes.map((c) => planFor(a, c)?.target?.id).filter(Boolean));
     const others = PRODUCTS.filter((x) => !targets.has(x.id)).sort((x, y) => y.weight - x.weight);
-    const easeDue = changes.filter((c) => weekOf(c.id) >= askEaseFromWeek && !isHabit(c.id));
+    const easeDue = changes.filter((c) => weekOf(c.id) >= askEaseFromWeek); // habits too: offers need every change's ease
     const shown = state.shownResult != null ? state.weekly[state.shownResult] : null;
     const set = (cid, k, v) => { draft.changes[cid] = { ...(draft.changes[cid] || {}), [k]: v }; };
 
@@ -468,6 +468,7 @@ function checkinResult(i, a, changes) {
         smaller ? [`A smaller step might help: ${buildPlan(a, smaller).dose}. `,
           i === state.weekly.length - 1 && h('button', { class: 'secondary', onclick: () => { setChangeOv(c.id, smaller); logChoice({ type: 'smaller', change: c.id, dose: buildPlan(a, smaller).dose }); save(); render(); } }, 'Switch to it')] : null));
     }
+    if (e.c2 != null && e.c2 >= 4 && e.stick >= 3) advice.push(`${changes.length > 1 ? cap(changeLabel(a, c)) : 'It'} still feels hard, so there’s no rush to add anything new. Give it a few more weeks.`);
     const hw = habitWeek(entriesFor(c.id));
     if (hw != null && hw === entriesFor(c.id).indexOf(e) + 1) advice.push(`${cap(changeLabel(a, c))} is now a habit.`);
   }

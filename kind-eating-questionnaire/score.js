@@ -578,7 +578,8 @@ export const HIDDEN = [
 
 const onTrack = (ci) => Object.values(ci.changes || {}).every((c) => c.stick >= ON_TRACK);
 const noMore = (ci) => !(ci.more || []).some((x) => x !== 'none');
-const sustainable = (ci) => ci.sustain !== 'no'; // "Not really" at the week-2 check-in holds offers back
+const sustainable = (ci) => ci.sustain !== 'no';
+const nothingHard = (ci) => Object.values(ci.changes || {}).every((c) => c.c2 != null && c.c2 <= 3); // ease 3 or lower // "Not really" at the week-2 check-in holds offers back
 
 // Whether to ask "Ready to add another change?" at check-in i (0-based).
 export function offerDue(checkins, i) {
@@ -587,19 +588,19 @@ export function offerDue(checkins, i) {
   if (checkins.slice(0, i).some((c) => c.offer === 'happy')) return false;
   const lastNotYet = checkins.slice(0, i).map((c, j) => (c.offer === 'notyet' ? j : -1)).filter((j) => j >= 0).pop();
   if (lastNotYet != null && i < lastNotYet + 2) return false;
-  return onTrack(now) && onTrack(prev) && noMore(now) && noMore(prev) && sustainable(now) && sustainable(prev) && !now.changedSince && !prev.changedSince;
+  return onTrack(now) && onTrack(prev) && noMore(now) && noMore(prev) && sustainable(now) && sustainable(prev) && nothingHard(now) && !now.changedSince && !prev.changedSince;
 }
 
 // The 1-based week of a change at each of its check-ins, and the week it became a habit (or null):
-// C2 is asked from week 6; a habit = C2 of 1-2 and on track three weeks in a row, no earlier than week 8.
+// C2 is asked from week 2; a habit = C2 of 1-2 and on track three weeks in a row, no earlier than week 6.
 export function habitWeek(entries) {
-  for (let k = 8; k <= entries.length; k += 1) {
+  for (let k = 6; k <= entries.length; k += 1) {
     const last3 = entries.slice(k - 3, k);
     if (last3.every((e) => e && e.stick >= ON_TRACK && e.c2 != null && e.c2 <= 2)) return k;
   }
   return null;
 }
-export const askEaseFromWeek = 6;
+export const askEaseFromWeek = 2;
 
 // Weekly servings each change replaces, per food.
 function replaced(a, change) {

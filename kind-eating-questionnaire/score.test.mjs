@@ -170,7 +170,7 @@ test('Recipes: every linked recipe is rated 4.7+ stars from 40+ ratings', () => 
 });
 
 /* Next changes (design doc cases 16-23). A check-in: { changes: { id: { stick, c2 } }, more, changedSince, offer }. */
-const wk = (stick, extra = {}) => ({ changes: { c1: { stick } }, more: ['none'], ...extra });
+const wk = (stick, extra = {}, c2 = 3) => ({ changes: { c1: { stick, c2 } }, more: ['none'], ...extra });
 
 test('16: two on-track weeks trigger the offer', () => {
   assert.equal(offerDue([wk(3), wk(4)], 1), true);
@@ -214,14 +214,17 @@ test('21: a stepping stone leads to the food it stood in for; no ease²', () => 
   assert.equal(buildPlan(a, next.ov).dose.startsWith('skip chicken at'), true);
 });
 
-test('22: a habit after three easy, on-track weeks, no earlier than week 8', () => {
-  const e = Array.from({ length: 8 }, (_, i) => ({ stick: 3, c2: i >= 5 ? 2 : undefined }));
-  assert.equal(habitWeek(e), 8);
-  assert.equal(habitWeek(e.slice(0, 7)), null);
+test('22: a habit after three easy, on-track weeks, no earlier than week 6', () => {
+  const c2 = { 2: 3, 3: 3, 4: 2, 5: 2, 6: 2 };
+  const e = Array.from({ length: 6 }, (_, i) => ({ stick: 3, c2: c2[i + 1] }));
+  assert.equal(habitWeek(e), 6);
+  assert.equal(habitWeek(e.slice(0, 5)), null);
+  // easy from week 2 still waits until week 6
+  assert.equal(habitWeek(Array.from({ length: 6 }, (_, i) => ({ stick: 3, c2: i ? 2 : undefined }))), 6);
 });
 
 test('23: the three easy weeks must be in a row', () => {
-  const c2 = { 6: 2, 7: 2, 8: 3, 9: 2, 10: 2, 11: 2 };
+  const c2 = { 2: 3, 3: 3, 4: 3, 5: 3, 6: 2, 7: 2, 8: 3, 9: 2, 10: 2, 11: 2 };
   const e = Array.from({ length: 11 }, (_, i) => ({ stick: 3, c2: c2[i + 1] }));
   assert.equal(habitWeek(e.slice(0, 8)), null);
   assert.equal(habitWeek(e), 11);
@@ -248,4 +251,11 @@ test('Next changes: once all nine foods are plant-based, the last steps are hidd
 test('Week 2: "Not really" sustainable holds the offer back, even when on track', () => {
   assert.equal(offerDue([wk(3), wk(4, { sustain: 'no' })], 1), false);
   assert.equal(offerDue([wk(3), wk(4, { sustain: 'tweaks' })], 1), true);
+});
+
+test('25: a change that still feels hard (ease 4) holds back the offer', () => {
+  const cis = [wk(3, {}, null), wk(4, {}, 4), wk(4, {}, 3)];
+  assert.equal(offerDue(cis, 1), false);
+  assert.equal(offerDue(cis, 2), true);
+  assert.equal(offerDue([wk(3, {}, null), wk(4, {}, null)], 1), false, 'ease must be known at the latest check-in');
 });
