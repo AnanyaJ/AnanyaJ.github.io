@@ -1,0 +1,509 @@
+import {
+  FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES,
+  buildPlan, suggestIfThen, topBarrier, compareA1, listJoin,
+} from './score.js';
+
+/* ---------- state ---------- */
+
+const KEY = 'platecheck.v1';
+const blank = () => ({ answers: { a1: {}, a2: {}, a3: {}, b1: {}, c1: {}, c2: {} }, step: 0, view: 'intro', log: {}, checkins: {} });
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && s.answers) return { ...blank(), ...s };
+  } catch { /* storage unavailable */ }
+  return blank();
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ }
+}
+
+let state = load();
+const A = () => state.answers;
+let showErrors = false;
+
+/* ---------- DOM helpers ---------- */
+
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k in el && k !== 'list') el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+const view = document.getElementById('view');
+
+function render() {
+  const focusId = document.activeElement?.id;
+  view.replaceChildren(...[VIEWS[state.view]()].flat(Infinity).filter((x) => x != null && x !== false));
+  if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+}
+
+function go(v, step) {
+  state.view = v;
+  if (step != null) state.step = step;
+  showErrors = false;
+  save();
+  render();
+  window.scrollTo({ top: document.getElementById('view').offsetTop - 24 });
+}
+
+/* radio chips; value stored via set(value) */
+function radios(name, options, current, set, { stack = false, label } = {}) {
+  return h('div', { class: `choices${stack ? ' stack' : ''}`, role: 'radiogroup', 'aria-label': label },
+    options.map(([value, text], i) => h('label', { class: 'chip' },
+      h('input', {
+        type: 'radio', name, id: `${name}-${i}`, value: String(value),
+        checked: current != null && String(current) === String(value),
+        onchange: () => { set(value); save(); render(); },
+      }),
+      h('span', {}, text))));
+}
+
+function checks(name, options, current, set, { stack = false } = {}) {
+  const cur = new Set(current || []);
+  return h('div', { class: `choices${stack ? ' stack' : ''}` },
+    options.map(([value, text], i) => h('label', { class: 'chip' },
+      h('input', {
+        type: 'checkbox', name, id: `${name}-${i}`, value: String(value), checked: cur.has(value),
+        onchange: (e) => {
+          if (e.target.checked) cur.add(value); else cur.delete(value);
+          set([...options.map(([v]) => v).filter((v) => cur.has(v))]);
+          save(); render();
+        },
+      }),
+      h('span', {}, text))));
+}
+
+function textBox(id, current, set, { multiline = true, placeholder } = {}) {
+  return h(multiline ? 'textarea' : 'input', {
+    id, type: multiline ? null : 'text', value: current || '', placeholder,
+    oninput: (e) => { set(e.target.value); save(); },
+  });
+}
+
+function q(code, prompt, hint, body, error) {
+  return h('fieldset', { class: `q${error ? ' invalid' : ''}`, id: code ? `q-${code}` : null },
+    h('legend', {}, code ? `${code}. ${prompt}` : prompt),
+    hint && h('p', { class: 'hint' }, hint),
+    body,
+    error && h('p', { class: 'error' }, error));
+}
+
+function grid(rows, options, get, set, name) {
+  return h('table', { class: 'grid' }, h('tbody', {},
+    rows.map(([id, label]) => h('tr', {},
+      h('th', { class: 'rowlabel', scope: 'row' }, label),
+      h('td', {}, radios(`${name}-${id}`, options, get(id), (v) => set(id, v), { label }))))));
+}
+
+const scale5 = [1, 2, 3, 4, 5].map((n) => [n, String(n)]);
+const freqOpts = FREQ.map((f, i) => [i, f.label]);
+const frequent = () => PRODUCTS.filter((p) => (A().a1[p.id] ?? -1) >= 2);
+
+/* ---------- questionnaire sections ---------- */
+
+const STEPS = [
+  {
+    title: 'What you eat now',
+    intro: 'A rough picture of what you eat, where, and in which dishes.',
+    errors(a) {
+      const e = {};
+      if (PRODUCTS.some((p) => a.a1[p.id] == null)) e.A1 = 'Pick a number for every row (0 is fine).';
+      return e;
+    },
+    render(a, e) {
+      const freq = frequent();
+      const total = PLACES.reduce((s, [k]) => s + (a.a3[k] || 0), 0);
+      return [
+        q('A1', 'In a typical week, how many times do you eat each of these?', null,
+          grid(PRODUCTS.map((p) => [p.id, p.label]), freqOpts, (id) => a.a1[id], (id, v) => { a.a1[id] = v; }, 'a1'), e.A1),
+        freq.length > 0 && q('A2', 'At which meals do you usually eat these?', 'For the products you eat 3+ times a week.',
+          h('table', { class: 'grid' }, h('tbody', {}, freq.map((p) => h('tr', {},
+            h('th', { class: 'rowlabel', scope: 'row' }, p.label),
+            h('td', {}, checks(`a2-${p.id}`, MEALS.map((m) => [m, m]), a.a2[p.id], (v) => { a.a2[p.id] = v; }))))))),
+        q('A3', 'Roughly what share of your meals are…', 'Move the sliders; they are scaled to 100% for you.',
+          h('div', {},
+            PLACES.map(([k, label]) => h('div', { class: 'slider' },
+              h('label', { for: `a3-${k}` }, label),
+              h('input', {
+                type: 'range', id: `a3-${k}`, min: 0, max: 100, step: 5, value: a.a3[k] || 0,
+                oninput: (ev) => {
+                  a.a3[k] = Number(ev.target.value); save();
+                  const t = PLACES.reduce((s, [kk]) => s + (a.a3[kk] || 0), 0);
+                  document.querySelectorAll('.slider output').forEach((o, i) => {
+                    o.textContent = t ? `${Math.round(((a.a3[PLACES[i][0]] || 0) / t) * 100)}%` : '–';
+                  });
+                },
+              }),
+              h('output', { for: `a3-${k}` }, total ? `${Math.round(((a.a3[k] || 0) / total) * 100)}%` : '–'))))),
+        q('A4', 'Who decides what is cooked at home?', null,
+          radios('a4', [['me', 'Me'], ['shared', 'Shared'], ['other', 'Someone else']], a.a4, (v) => { a.a4 = v; })),
+        q('A5', 'Name the 3 dishes with animal products you eat most often.', 'Separate them with commas.',
+          textBox('a5', a.a5, (v) => { a.a5 = v; }, { multiline: false, placeholder: 'e.g. chicken stir-fry, omelette, tuna sandwich' })),
+        q('A6', 'Which plant-based foods or alternatives do you already eat and like?', null,
+          textBox('a6', a.a6, (v) => { a.a6 = v; }, { multiline: false, placeholder: 'e.g. tofu, lentils, oat milk' })),
+      ];
+    },
+  },
+  {
+    title: 'Why you might change',
+    intro: 'Which reasons carry weight for you, so the plan speaks to them.',
+    errors() { return {}; },
+    render(a) {
+      const motives = [['taste', 'Taste'], ['price', 'Price'], ['convenience', 'Convenience'], ['health', 'Health'],
+        ['weight', 'Weight control'], ['mood', 'Mood'], ['familiarity', 'Familiarity'], ['natural', 'Natural ingredients'],
+        ['ethics', 'Ethics (how the food was produced)']];
+      const picked = REASONS.filter(([k]) => (a.b2 || []).includes(k));
+      return [
+        q('B1', 'When you choose what to eat on a typical day, how important is…', '1 = not at all, 5 = very.',
+          grid(motives, scale5, (id) => a.b1[id], (id, v) => { a.b1[id] = v; }, 'b1')),
+        q('B2', 'If you ate fewer animal products, which reasons would matter to you?', 'Tick all that apply.',
+          checks('b2', REASONS, a.b2, (v) => {
+            a.b2 = v;
+            if (v.length === 1) a.b3 = v[0];
+            else if (!v.includes(a.b3)) a.b3 = undefined;
+          })),
+        picked.length > 1 && q('B3', 'Which one of those reasons matters most?', null,
+          radios('b3', picked, a.b3, (v) => { a.b3 = v; })),
+        q('B4', 'How much do you agree: “How farm animals are treated matters to me.”', '1 = strongly disagree, 5 = strongly agree.',
+          radios('b4', scale5, a.b4, (v) => { a.b4 = v; })),
+        q('B5', 'What would make a change feel worth it to you after two weeks?', null,
+          textBox('b5', a.b5, (v) => { a.b5 = v; })),
+      ];
+    },
+  },
+  {
+    title: 'What gets in the way',
+    intro: 'What would make a change hard, so the plan can get ahead of it.',
+    errors(a) {
+      const e = {};
+      if (frequent().some((p) => a.c2[p.id] == null)) e.C2 = 'Rate each product.';
+      return e;
+    },
+    render(a, e) {
+      const freq = frequent();
+      const statements = [['a', 'Meals without meat feel less enjoyable'], ['b', 'I feel good when I picture a meal with meat'],
+        ['c', 'Eating meat is natural and my choice to make'], ['d', "I'd struggle to feel full or healthy without it"]];
+      return [
+        q('C1', 'How much do you agree?', '1 = strongly disagree, 5 = strongly agree.',
+          grid(statements, scale5, (id) => a.c1[id], (id, v) => { a.c1[id] = v; }, 'c1')),
+        freq.length > 0 && q('C2', 'How hard would it be to skip each of these for two weeks?', '1 = very easy, 5 = very hard. For the products you eat 3+ times a week.',
+          grid(freq.map((p) => [p.id, p.label]), scale5, (id) => a.c2[id], (id, v) => { a.c2[id] = v; }, 'c2'), e.C2),
+        q('C3', 'Which of these would get in the way?', 'Tick all that apply.',
+          checks('c3', BARRIERS, a.c3, (v) => { a.c3 = v; })),
+        q('C4', 'Have you tried eating fewer animal products before?', null, [
+          radios('c4', [['never', 'Never'], ['stuck', 'Yes, and it stuck'], ['partly', 'Partly stuck'], ['gaveup', 'Gave up']], a.c4, (v) => { a.c4 = v; }),
+          (a.c4 === 'gaveup' || a.c4 === 'partly') && h('div', { style: 'margin-top:0.5rem' },
+            h('label', { for: 'c4why', class: 'muted' }, 'What got in the way?'),
+            textBox('c4why', a.c4why, (v) => { a.c4why = v; }, { multiline: false })),
+        ]),
+      ];
+    },
+  },
+  {
+    title: 'Readiness and style',
+    intro: 'How big the first step should be, and what shape suits you.',
+    errors(a) {
+      const e = {};
+      if (!a.d1) e.D1 = 'Pick the one that fits best.';
+      return e;
+    },
+    render(a, e) {
+      return [
+        q('D1', 'Which best describes you right now?', null,
+          radios('d1', STAGES, a.d1, (v) => { a.d1 = v; }, { stack: true }), e.D1),
+        q('D2', 'Which kind of change suits you best?', null,
+          radios('d2', [['one', 'Cut one food completely'], ['several', 'Eat a bit less of several'], ['days', 'Set meals that are plant-based']], a.d2, (v) => { a.d2 = v; }, { stack: true })),
+        q('D3', 'How long a first try sounds doable?', null,
+          radios('d3', [[7, '1 week'], [14, '2 weeks'], [30, '1 month']], a.d3, (v) => { a.d3 = v; })),
+        q('D4', 'Anything in the next 2 weeks that changes your routine?', 'Travel, holidays, a move, a new job…', [
+          radios('d4', [['yes', 'Yes'], ['no', 'No']], a.d4, (v) => { a.d4 = v; }),
+          a.d4 === 'yes' && h('div', { style: 'margin-top:0.5rem' },
+            h('label', { for: 'd4what', class: 'muted' }, 'What is it?'),
+            textBox('d4what', a.d4what, (v) => { a.d4what = v; }, { multiline: false, placeholder: 'e.g. a trip next week' })),
+        ]),
+        q('D5', 'Want check-ins to see how it’s going?', 'Tick any. You can add them to your calendar at the end.',
+          checks('d5', [[7, 'Day 7'], [14, 'Day 14'], [30, 'Day 30'], [66, 'Day 66']], a.d5, (v) => { a.d5 = v; })),
+      ];
+    },
+  },
+];
+
+/* ---------- views ---------- */
+
+const VIEWS = {
+  intro() {
+    const has = !!state.plannedAt;
+    return [
+      h('p', {}, 'Four short sections, about 25 questions, roughly 6 minutes. At the end you get one change to try, ranked by how much it helps animals and how easy it will be for you, plus a plan to make it last.'),
+      h('p', { class: 'muted' }, 'Your answers are saved only in this browser.'),
+      h('div', { class: 'actions' },
+        has
+          ? [h('button', { onclick: () => go('results') }, 'See your plan'),
+            h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in'),
+            h('button', { class: 'secondary', onclick: startOver }, 'Start over')]
+          : h('button', { onclick: () => go('step', 0) }, state.answers.a1 && Object.keys(state.answers.a1).length ? 'Continue' : 'Start')),
+    ];
+  },
+
+  step() {
+    const i = state.step;
+    const s = STEPS[i];
+    const a = A();
+    const e = showErrors ? s.errors(a) : {};
+    return [
+      h('div', { class: 'progress', 'aria-hidden': 'true' }, STEPS.map((_, j) => h('span', { class: j <= i ? 'done' : '' }))),
+      h('p', { class: 'step-label' }, `Part ${i + 1} of ${STEPS.length}`),
+      h('h2', { style: 'margin-top:0' }, s.title),
+      h('p', { class: 'muted' }, s.intro),
+      s.render(a, e),
+      h('div', { class: 'actions' },
+        h('button', { class: 'secondary', onclick: () => (i === 0 ? go('intro') : go('step', i - 1)) }, 'Back'),
+        h('button', {
+          onclick: () => {
+            const errs = s.errors(a);
+            if (Object.keys(errs).length) {
+              showErrors = true; render();
+              document.getElementById(`q-${Object.keys(errs)[0]}`)?.scrollIntoView({ block: 'start' });
+              return;
+            }
+            if (i < STEPS.length - 1) go('step', i + 1);
+            else { state.plannedAt = todayISO(); state.startDate ??= todayISO(); state.ifThen = null; go('results'); }
+          },
+        }, i < STEPS.length - 1 ? 'Next' : 'See my plan')),
+    ];
+  },
+
+  results() {
+    const a = A();
+    const p = buildPlan(a);
+    if (!p.target) {
+      return [
+        h('div', { class: 'card headline' },
+          h('p', { class: 'big' }, 'You don’t eat any of the listed animal products.'),
+          h('p', {}, 'There is nothing to swap here. If you want to help further, sharing a dish you love with someone who still eats these is a good next step.')),
+        resultActions(),
+      ];
+    }
+    const ifThen = state.ifThen || p.ifThen;
+    const t = p.target;
+    const headline = p.style === 'several'
+      ? `For the next ${p.days} days, ${p.dose}.`
+      : `For the next ${p.days} days, ${p.dose}, and eat ${p.replacement} instead.`;
+
+    return [
+      h('div', { class: 'card headline' },
+        h('p', { class: 'muted' }, 'Your change'),
+        h('p', { class: 'big' }, headline),
+        p.servingsReplaced ? h('p', {}, `That’s about ${fmt(p.servingsReplaced)} serving${p.servingsReplaced === 1 ? '' : 's'} replaced with plant foods.`) : null,
+        p.notes.map((n) => h('p', {}, n))),
+
+      h('div', { class: 'card' },
+        h('p', { class: 'muted' }, 'Your if-then plan (edit it so it fits)'),
+        h('div', { class: 'ifthen' },
+          h('label', { for: 'if' }, 'If'),
+          h('input', { id: 'if', type: 'text', value: ifThen.if, oninput: (e) => { state.ifThen = { ...ifThen, if: e.target.value }; save(); } })),
+        h('div', { class: 'ifthen' },
+          h('label', { for: 'then' }, 'then'),
+          h('input', { id: 'then', type: 'text', value: ifThen.then, oninput: (e) => { state.ifThen = { ...(state.ifThen || ifThen), then: e.target.value }; save(); } }))),
+
+      h('h2', {}, p.support.title),
+      h('ul', { class: 'plain' }, p.support.items.map((i) => h('li', {}, i))),
+
+      h('h2', {}, `Why ${t.name}`),
+      p.framing.map((f) => h('p', {}, f)),
+      h('p', {}, `Each product is scored by how often you eat it × how much each serving affects animals × how easy you said it would be to change. ${t.label} came out on top.`),
+      h('div', { class: 'scroll' }, h('table', { class: 'table' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Product'), h('th', { class: 'num' }, 'Per week'), h('th', {}, 'Impact tier'), h('th', { class: 'num' }, 'Ease'), h('th', { class: 'num' }, 'Score'))),
+        h('tbody', {}, p.ranking.map((r) => h('tr', { class: r.id === t.id ? 'target' : '' },
+          h('td', {}, r.label), h('td', { class: 'num' }, FREQ[a.a1[r.id]].label), h('td', {}, r.tier),
+          h('td', { class: 'num' }, r.ease.toFixed(1)), h('td', { class: 'num' }, fmt(r.score))))))),
+      h('p', { class: 'muted' }, 'Whatever you cut, replace it with plant foods. Swapping beef or pork for chicken or fish raises the number of animals affected.'),
+
+      h('h2', {}, 'Making it last'),
+      h('p', {}, `A ${p.days}-day trial is a start, not a habit. A daily 10-second check keeps you on track, and slips don’t matter: just pick it up again at the next meal.`),
+      h('div', { class: 'ifthen', style: 'grid-template-columns: 7rem 12rem' },
+        h('label', { for: 'start' }, 'Start date'),
+        h('input', { id: 'start', type: 'date', value: state.startDate || todayISO(), onchange: (e) => { state.startDate = e.target.value; save(); render(); } })),
+      p.checkins.length
+        ? h('ul', { class: 'plain' }, p.checkins.map((d) => h('li', {}, `Day ${d} check-in: ${niceDate(addDays(state.startDate, d))}`)))
+        : h('p', { class: 'muted' }, 'You didn’t pick any check-ins. Day 14 and day 66 are the most useful.'),
+      h('div', { class: 'actions' },
+        h('button', { onclick: () => downloadICS(p) }, 'Add reminders to my calendar'),
+        h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Daily check & check-ins')),
+
+      resultActions(),
+    ];
+  },
+
+  checkin() {
+    const a = A();
+    const p = buildPlan(a);
+    if (!p.target) return [h('p', {}, 'There is no plan to check in on yet.'), resultActions()];
+    const t = p.target;
+    const today = todayISO();
+    const entry = state.log[today] || {};
+    const logged = Object.entries(state.log).filter(([d]) => d >= (state.startDate || today));
+    const without = logged.filter(([, v]) => v.ate === 'no').length;
+    const elapsed = daysBetween(state.startDate || today, today);
+    state.ciDay ??= [7, 14, 30, 66].filter((d) => d <= Math.max(elapsed, 7)).pop();
+    const day = state.ciDay;
+    const draft = (state.ciDraft ??= { a1: {} });
+    const result = state.checkins[day];
+
+    return [
+      h('p', { class: 'muted' }, `Your change: ${p.dose}, for ${p.days} days from ${niceDate(state.startDate || today)}.`),
+
+      h('h2', {}, `Daily check · ${niceDate(today)}`),
+      q('', `Did you eat ${t.name} today?`, null,
+        radios('log-ate', [['no', 'No'], ['yes', 'Yes']], entry.ate, (v) => { state.log[today] = { ...(state.log[today] || {}), ate: v }; })),
+      h('div', {},
+        h('label', { for: 'log-instead', class: 'muted' }, 'What did you eat instead?'),
+        textBox('log-instead', entry.instead, (v) => { state.log[today] = { ...(state.log[today] || {}), instead: v }; }, { multiline: false })),
+      entry.ate === 'yes' && h('p', {}, 'That’s fine. A slip is a non-event: the plan restarts at your next meal.'),
+      logged.length > 0 && h('p', { class: 'muted' }, `${logged.length} day${logged.length === 1 ? '' : 's'} logged, ${without} without ${t.name}.`),
+
+      h('h2', {}, 'Scheduled check-in'),
+      radios('ciday', [7, 14, 30, 66].map((d) => [d, `Day ${d}`]), day, (v) => { state.ciDay = Number(v); }),
+
+      q('', `In the past week, how many times did you eat each of these?`, null,
+        grid(PRODUCTS.map((pp) => [pp.id, pp.label]), freqOpts, (id) => draft.a1[id], (id, v) => { draft.a1[id] = v; }, 'ci-a1')),
+
+      day === 7 && q('', 'What has been hardest so far?', null,
+        radios('ci-hard', BARRIERS, draft.hard, (v) => { draft.hard = v; }, { stack: false })),
+
+      day === 14 && q('', 'Has it felt worth it?', a.b5 ? `At the start you said this would make it worth it: “${a.b5}”` : null,
+        radios('ci-worth', [['yes', 'Yes'], ['partly', 'Partly'], ['no', 'No']], draft.worth, (v) => { draft.worth = v; })),
+
+      day === 66 && q('', `How hard would it be to keep skipping ${t.name} now?`, '1 = very easy, 5 = very hard.',
+        radios('ci-c2', scale5, draft.c2, (v) => { draft.c2 = v; })),
+
+      h('div', { class: 'actions' },
+        h('button', {
+          onclick: () => {
+            if (PRODUCTS.some((pp) => draft.a1[pp.id] == null)) { alert('Pick a number for every row (0 is fine).'); return; }
+            state.checkins[day] = { date: today, ...draft };
+            state.ciDraft = { a1: {} };
+            save(); render();
+          },
+        }, 'Save check-in')),
+
+      result && checkinResult(day, result, a, p),
+      resultActions(),
+    ];
+  },
+};
+
+function checkinResult(day, r, a, p) {
+  const t = p.target;
+  const cmp = compareA1(a.a1, r.a1, t.id);
+  const advice = [];
+  if (cmp.targetDown) advice.push(`You’re eating ${t.name} less than when you started. Nice work.`);
+  else advice.push(`You’re eating ${t.name} about as often as before. That’s common. Try a smaller step: ${p.full ? `skip ${t.name} at ${p.meal} only` : `replace ${t.name} at 3 meals over the next two weeks`}.`);
+  if (cmp.increases.length) advice.push(`Watch out: you’re eating more ${listJoin(cmp.increases.map((x) => x.name))} than before. Make sure the replacement is plant-based.`);
+
+  if (day === 7 && r.hard) {
+    const ifThen = suggestIfThen(t, p.replacement, r.hard, null, a.a4);
+    advice.push(h('span', {}, `New if-then plan for what’s been hardest: “If ${ifThen.if}, then ${ifThen.then}.” `,
+      h('button', { class: 'secondary', onclick: () => { state.ifThen = ifThen; save(); go('results'); } }, 'Use this')));
+  }
+  if (day === 14) {
+    const choice = !cmp.targetDown || r.worth === 'no' ? 'adjust' : 'keep';
+    advice.push(choice === 'keep'
+      ? `Suggestion: keep going with the same plan.${p.second ? ` If it feels easy, expand it by adding ${p.second.name}.` : ''}`
+      : 'Suggestion: adjust to a smaller step and try another two weeks.');
+  }
+  if (day === 66 && r.c2) {
+    advice.push(r.c2 <= 2 && cmp.targetDown
+      ? `This looks like a habit now.${p.second ? ` Ready for the next one? ${p.second.label} is next on your list.` : ''}`
+      : 'Not automatic yet, and that’s normal: for some people new habits take months. Keep the same cue: same meal, same swap.');
+  }
+
+  return h('div', { class: 'card' },
+    h('p', { class: 'muted' }, `Day ${day} check-in · ${niceDate(r.date)}`),
+    advice.map((x) => h('p', {}, x)),
+    h('div', { class: 'scroll' }, h('table', { class: 'table' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Product'), h('th', { class: 'num' }, 'At start'), h('th', { class: 'num' }, 'Now'))),
+      h('tbody', {}, cmp.rows.filter((x) => x.before || x.now).map((x) => h('tr', { class: x.id === t.id ? 'target' : '' },
+        h('td', {}, byId[x.id].label),
+        h('td', { class: 'num' }, x.before != null ? FREQ[x.before].label : '–'),
+        h('td', { class: `num${cmp.increases.includes(x) ? ' warn' : ''}` }, x.now != null ? FREQ[x.now].label : '–')))))));
+}
+
+function resultActions() {
+  return h('div', { class: 'actions', style: 'margin-top:2.5rem' },
+    state.view !== 'results' && state.plannedAt && h('button', { class: 'secondary', onclick: () => go('results') }, 'Back to my plan'),
+    h('button', { class: 'secondary', onclick: () => go('step', 0) }, 'Edit my answers'),
+    h('button', { class: 'secondary', onclick: startOver }, 'Start over'));
+}
+
+function startOver() {
+  if (!confirm('Clear your answers and start again?')) return;
+  state = blank();
+  save();
+  history.replaceState(null, '', location.pathname);
+  go('step', 0);
+}
+
+/* ---------- dates & calendar ---------- */
+
+function todayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function parseISO(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
+function addDays(iso, n) {
+  const d = parseISO(iso || todayISO()); d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function daysBetween(a, b) { return Math.round((parseISO(b) - parseISO(a)) / 864e5); }
+function niceDate(iso) { return parseISO(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); }
+function fmt(x) { return Number.isInteger(x) ? String(x) : x.toFixed(1); }
+
+function downloadICS(p) {
+  const start = state.startDate || todayISO();
+  const url = location.origin + location.pathname;
+  const compact = (iso) => iso.replaceAll('-', '');
+  const esc = (s) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}@platecheck`;
+  const ifThen = state.ifThen || p.ifThen;
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plate Check//EN', 'CALSCALE:GREGORIAN'];
+  lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
+    `DTSTART:${compact(start)}T190000`, `DURATION:PT5M`, `RRULE:FREQ=DAILY;COUNT=${p.days}`,
+    `SUMMARY:${esc(`Plate Check: did you eat ${p.target.name} today?`)}`,
+    `DESCRIPTION:${esc(`10-second daily check. If ${ifThen.if}, then ${ifThen.then}.\n${url}?checkin=daily`)}`,
+    'END:VEVENT');
+  for (const d of p.checkins) {
+    lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${compact(addDays(start, d))}`, `DTEND;VALUE=DATE:${compact(addDays(start, d + 1))}`,
+      `SUMMARY:${esc(`Plate Check: day ${d} check-in`)}`,
+      `DESCRIPTION:${esc(`See how your change is going: ${url}?checkin=${d}`)}`,
+      'END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+  const link = h('a', { href: URL.createObjectURL(blob), download: 'plate-check-reminders.ics' });
+  document.body.append(link); link.click(); link.remove();
+}
+
+/* ---------- boot ---------- */
+
+const ciParam = new URLSearchParams(location.search).get('checkin');
+if (ciParam != null && state.plannedAt) {
+  state.view = 'checkin';
+  if ([7, 14, 30, 66].includes(Number(ciParam))) state.ciDay = Number(ciParam);
+}
+if (state.view === 'step' || !VIEWS[state.view]) state.view = state.plannedAt ? state.view : 'intro';
+render();

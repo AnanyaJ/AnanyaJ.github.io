@@ -3,39 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kind eating questionnaire</title>
+  <title>Plate Check</title>
+  <meta name="description" content="A six-minute questionnaire that finds one change to what you eat that helps animals most, and a plan to make it last.">
   <!-- Unlisted for now: keep search engines out. Remove this line when it goes public. -->
   <meta name="robots" content="noindex, nofollow">
-  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
 </head>
 <body>
   <main>
-    <header>
-      <h1>Kind eating questionnaire</h1>
+    <header class="masthead">
+      <h1>Plate Check</h1>
+      <p class="muted">One change to what you eat that helps animals most, and a plan to make it last.</p>
     </header>
 
-    <section>
-      <h2>About</h2>
-      <p>
-        <!-- TODO: a sentence or two on what this questionnaire is for. -->
-        Coming soon.
-      </p>
-    </section>
+    <div id="view" aria-live="polite">
+      <noscript><p>Plate Check needs JavaScript to work.</p></noscript>
+    </div>
 
-    <section>
-      <h2>Questions</h2>
-      <ol>
-        <!--
-          TODO: one <li> per question, e.g.
-
-          <li>
-            <p>How many meals a week do you cook at home?</p>
-          </li>
-        -->
+    <section class="about" id="about">
+      <h2>How this works</h2>
+      <ul>
+        <li>Products are ranked by how many animals each serving affects, not by volume or carbon. Per serving, chicken, egg and fish products affect the most [1].</li>
+        <li>The questions follow the COM-B model of behaviour change, which says a change needs capability, opportunity and motivation [2]. How ready you are sets the size of the first step [3].</li>
+        <li>Your plan includes an if-then line. People who already intended to cut back on meat cut back more after making if-then plans than after getting information alone [4].</li>
+        <li>The daily check is there because, in a 2022 UK trial, participants rated daily tracking as the most useful part of the programme [5].</li>
+        <li>Honest expectations: across 41 randomized studies, efforts to reduce meat eating had small effects on average [6]. New habits took 66 days on average to become automatic [7], which is why the check-ins run that long.</li>
+        <li>The per-serving weights are provisional. They keep the published ordering but not the full size of the gaps between products.</li>
+      </ul>
+      <p class="muted">Your answers stay in this browser. Nothing is sent anywhere.</p>
+      <h2>References</h2>
+      <ol class="refs">
+        <li>Faunalytics (2026). <a href="https://faunalytics.org/animal-product-impact-scales-2026-updated-u-s-estimates-and-the-u-k-s-first-animal-product-impact-data/">Animal Product Impact Scales 2026</a>.</li>
+        <li>Graça, Godinho &amp; Truninger (2019). <a href="https://ciencia.iscte-iul.pt/publications/reducing-meat-consumption-and-following-plant-based-diets-current-evidence-and-future-directions-to/63126?lang=en">Reducing meat consumption and following plant-based diets</a>. Trends in Food Science &amp; Technology.</li>
+        <li>Whittle, Nash, Haggar &amp; Whitmarsh (2024). <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11578820">The inclusion of habits in the stage model of self-regulated behavior change</a>. Frontiers in Psychology.</li>
+        <li>Loy, Wieber, Gollwitzer &amp; Oettingen (2016). <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4850472">Supporting sustainable food consumption</a>. Frontiers in Psychology 7:607.</li>
+        <li>Frie, Stewart, Piernas, Cook &amp; Jebb (2022). <a href="https://link.springer.com/article/10.1007/s00394-022-02828-9">Randomized trial of an online self-regulation intervention to reduce meat consumption</a>. European Journal of Nutrition 61(5).</li>
+        <li>Green, Smith &amp; Mathur (2025). <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12376840/">Meaningfully reducing consumption of meat and animal products is an unsolved problem: a meta-analysis</a>.</li>
+        <li>Lally et al. (2010), summarized in <a href="https://bps.org.uk/research-digest/how-form-habit">How to form a habit</a>. BPS Research Digest.</li>
       </ol>
     </section>
 
-    <footer>Ananya Jain</footer>
+    <footer><a href="../">Ananya Jain</a></footer>
   </main>
 </body>
 </html>
