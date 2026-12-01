@@ -2,8 +2,9 @@ import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, recipeFor, suggestIfThen, topBarrier, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
-} from './score.js?v=2026-12-01n'; // keep in step with the ?v= in index.html (and eatingout.js)
-import { showEatingOut, cafeteriaEater, levelFor, pickChains, nearestByChain, cuisineTips, CUISINES } from './eatingout.js?v=2026-12-01n';
+} from './score.js?v=2026-12-01o'; // keep in step with the ?v= in index.html (and eatingout.js)
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash } from './backup.js?v=2026-12-01o';
+import { showEatingOut, cafeteriaEater, levelFor, pickChains, nearestByChain, cuisineTips, CUISINES } from './eatingout.js?v=2026-12-01o';
 
 /* ---------- state ---------- */
 
@@ -48,9 +49,13 @@ function h(tag, props, ...kids) {
 
 const view = document.getElementById('view');
 
+let flash = null; // a one-time message shown at the top, e.g. after restoring
+
 function render() {
   const focusId = document.activeElement?.id;
-  view.replaceChildren(...[VIEWS[state.view]()].flat(Infinity).filter((x) => x != null && x !== false));
+  const notice = flash && h('div', { class: 'card headline', role: 'status' }, h('p', { style: 'margin:0' }, flash));
+  flash = null;
+  view.replaceChildren(...[notice, VIEWS[state.view]()].flat(Infinity).filter((x) => x != null && x !== false));
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
 }
 
@@ -233,6 +238,7 @@ const VIEWS = {
     return [
       h('p', {}, 'About 20 questions in four short parts, around six minutes. At the end you’ll get one change to try for two weeks, chosen to do the most for animals while still fitting your life.'),
       h('p', { class: 'muted' }, 'Your answers stay on this device. Nothing is sent anywhere.'),
+      h('p', { class: 'muted' }, 'Saved your progress before? Open your progress link, or ', restoreFilePicker('restore from a backup file'), '.'),
       h('div', { class: 'actions' },
         has
           ? [h('button', { onclick: () => go('results') }, 'See your plan'),
@@ -340,6 +346,7 @@ const VIEWS = {
         h('button', { onclick: () => downloadICS(p) }, 'Add weekly check-ins to my calendar'),
         h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in')),
 
+      keepProgress(),
       resultActions(),
     ];
   },
@@ -364,6 +371,7 @@ const VIEWS = {
         h('h2', { style: 'margin-top:0' }, `Week ${state.shownResult + 1} check-in`),
         checkinResult(state.shownResult, a, changes),
         nextChangePanel(a, changes),
+        h('p', { class: 'muted' }, 'Your progress has changed. Save a fresh link so you don’t lose this week: ', h('button', { class: 'linkbtn', onclick: copyLink }, 'copy my progress link'), '.'),
         h('div', { class: 'actions' }, h('button', { class: 'secondary', onclick: () => { state.shownResult = null; go('results'); } }, 'Back to my plan')),
       ];
     }
@@ -610,6 +618,71 @@ function startChange(a, changes, cand, via) {
   save(); go('results');
 }
 
+/* ---------- keep your progress (no account) ---------- */
+
+// Everything lives in this browser. A progress link carries it after "#restore=", which browsers
+// never send to a server, so the link works like a backup only the person holds.
+async function progressLink() {
+  const data = backupData(state);
+  state.lastBackup = data.savedAt; save();
+  return restoreLink(location.origin + location.pathname, await encodeBackup(data));
+}
+let keepMsg = null; // shown next to the progress buttons after copying
+async function copyLink() {
+  const link = await progressLink();
+  try { await navigator.clipboard.writeText(link); keepMsg = 'Copied. Keep it somewhere safe, like a note or an email to yourself.'; state.showLink = null; }
+  catch { state.showLink = link; keepMsg = 'Copy the link below and keep it somewhere safe.'; }
+  render();
+}
+async function emailLink() {
+  const link = await progressLink();
+  location.href = `mailto:?subject=${encodeURIComponent('My Plantnight progress')}&body=${encodeURIComponent(`Open this link to pick up where I left off:\n\n${link}`)}`;
+}
+function downloadBackup() {
+  const data = backupData(state);
+  state.lastBackup = data.savedAt; save();
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+  const link = h('a', { href: URL.createObjectURL(blob), download: `plantnight-backup-${todayISO()}.json` });
+  document.body.append(link); link.click(); link.remove();
+  render();
+}
+function applyBackup(data) {
+  const when = niceDate(data.savedAt.slice(0, 10));
+  if (state.plannedAt && state.lastBackup !== data.savedAt && !confirm(`Replace the progress on this device with your saved progress from ${when}?`)) return false;
+  const { v, savedAt, ...rest } = data;
+  state = { ...blank(), ...rest, lastBackup: savedAt, view: rest.plannedAt ? 'results' : 'intro' };
+  save();
+  flash = `Welcome back. Your progress from ${when} is restored.`;
+  return true;
+}
+function restoreFilePicker(label) {
+  const input = h('input', {
+    type: 'file', accept: '.json,application/json', style: 'display:none',
+    onchange: async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try { if (applyBackup(checkBackup(JSON.parse(await file.text())))) { history.replaceState(null, '', location.pathname); } }
+      catch { flash = 'That file isn’t a Plantnight backup this page can read.'; }
+      render();
+    },
+  });
+  return h('span', {}, input, h('button', { class: 'linkbtn', onclick: () => input.click() }, label));
+}
+function keepProgress() {
+  return h('div', {},
+    h('h2', {}, 'Keep your progress'),
+    h('p', {}, 'Your answers and check-ins are saved in this browser only. To keep them if you switch devices or clear your browser, save a progress link. Opening it anywhere brings everything back.'),
+    h('div', { class: 'actions' },
+      h('button', { onclick: copyLink }, 'Copy my progress link'),
+      h('button', { class: 'secondary', onclick: emailLink }, 'Email it to myself'),
+      h('button', { class: 'secondary', onclick: downloadBackup }, 'Download a backup file')),
+    keepMsg && h('p', { role: 'status' }, keepMsg),
+    state.showLink && h('input', { id: 'progress-link', type: 'text', readonly: true, value: state.showLink, onfocus: (e) => e.target.select(), style: 'margin-top:0.75rem' }),
+    h('p', { class: 'muted' },
+      state.lastBackup ? `Last saved ${niceDate(state.lastBackup.slice(0, 10))}. Save again after a check-in so the link stays up to date. ` : 'Save again after each check-in so the link stays up to date. ',
+      'The link holds your answers, so keep it private. Or ', restoreFilePicker('restore from a backup file'), '.'));
+}
+
 /* ---------- eating out near you ---------- */
 
 // Location data ships with the page (data/, built monthly from All the Places and the Census):
@@ -817,4 +890,15 @@ if (ciParam != null && state.plannedAt) {
   state.shownResult = null;
 }
 if (state.view === 'step' || !VIEWS[state.view]) state.view = state.plannedAt ? state.view : 'intro';
-render();
+// Restore from a progress link, on load or when one is pasted into a tab that's already open.
+function restoreFromHash() {
+  const code = codeFromHash(location.hash);
+  if (!code) return false;
+  decodeBackup(code)
+    .then((data) => { applyBackup(data); })
+    .catch(() => { flash = 'That progress link didn’t work. It may have been cut short when it was copied.'; })
+    .finally(() => { history.replaceState(null, '', location.pathname + location.search); window.scrollTo({ top: 0 }); render(); });
+  return true;
+}
+window.addEventListener('hashchange', restoreFromHash);
+if (!restoreFromHash()) render();

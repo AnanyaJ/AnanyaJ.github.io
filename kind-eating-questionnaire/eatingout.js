@@ -1,6 +1,6 @@
 // Plantnight "Eating out near you": curated chain orders, the by-cuisine guide and the rules that pick
 // what to show. Pure functions, no DOM; locations come from data/ (built by tools/build_eating_out.py).
-import { remainingServings, servings, PRODUCTS } from './score.js?v=2026-12-01n';
+import { remainingServings, servings, PRODUCTS } from './score.js?v=2026-12-01o';
 
 // Orders were checked against each chain's own guide on the date given. `contains` lists animal
 // foods in the order as asked for: 'cheese', 'milk', or 'dairy' (some dairy, unspecified).
