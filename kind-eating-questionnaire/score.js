@@ -171,7 +171,7 @@ export function suggestIfThen(target, replacement, barrier, place, a4) {
   if (place === 'cafeteria') return { if: `the cafeteria's main dish has ${n}`, then: "I'll take the plant-based option, or bring lunch from home that day" };
   if (place === 'others' || a4 === 'other' || barrier === 'people')
     return { if: `someone else cooks a meal with ${n}`, then: `I'll fill up on the sides and ask for a ${n}-free portion next time` };
-  if (barrier === 'time') return { if: "I'm tired and short on time", then: `I'll make a 15-minute meal with ${replacement}` };
+  if (barrier === 'time') return { if: "I'm tired and short on time", then: `I'll make a quick meal with ${replacement}` };
   return { if: `I'm about to eat ${n} out of habit`, then: `I'll have ${replacement} or another plant-based option` };
 }
 
@@ -440,10 +440,8 @@ export function buildPlan(a, ov = {}) {
   const topImpact = ranking.reduce((m, r) => (r.impact > m.impact ? r : m), ranking[0]);
   const inPlan = slot ? slot.items.map((x) => x.r.id) : [target.id];
   const steppingStone = inPlan.includes(topImpact.id) ? null : topImpact;
-  let checkins = (a.d5 || []).map(Number);
   if (steppingStone) {
-    checkins = [...new Set([...checkins, 7, 14])];
-    notes.push(`This is a first step. ${cap(topImpact.name)} makes the biggest difference in what you eat, so at day 14 we’ll suggest a small step with it too.`);
+    notes.push(`This is a first step. ${cap(topImpact.name)} makes the biggest difference in what you eat, so once this is going well, the next change will be a small step with it.`);
     notes.push('Going slowly is fine. People who change gradually are just as likely to stick with it.');
   }
   if (a.d4 === 'yes') notes.push(a.d4what ? `You mentioned ${a.d4what} coming up, so it might be easier to start after that.` : 'You mentioned a change to your routine coming up, so it might be easier to start after that.');
@@ -464,7 +462,7 @@ export function buildPlan(a, ov = {}) {
     slotFor: slot && picked ? picked : null, // meal plan built around a food picked from the menu or an alternative
     mealKnown: !slot || !String(slot.meal).startsWith('the meal'),
     steppingMeal: steppingStone ? easiestMeal(a.a2?.[steppingStone.id]) : null,
-    checkins: checkins.sort((x, y) => x - y),
+    slotItems: slot ? slot.items.map((x) => ({ id: x.r.id, servings: x.servings })) : null,
   };
 }
 
@@ -561,4 +559,145 @@ export function compareA1(before, now, targetId) {
   const targetSame = !!t && t.now != null && t.now >= t.before;
   const increases = rows.filter((r) => r.id !== targetId && r.now != null && r.before != null && r.now > r.before);
   return { rows, targetDown, targetSame, increases };
+}
+
+/* ---------- Weekly check-ins, habits and next changes ---------- */
+
+// A change: { id, ov, stepFor? } where ov is a buildPlan override ({ style, targetId, level })
+// or { hidden: key } for the last steps (animal products inside other foods).
+// A weekly check-in: { changes: { [changeId]: { stick, c2? } }, more: [ids] | ['none'],
+//   changedSince: bool (a change was added, made smaller or swapped since the last check-in),
+//   offer?: 'yes' | 'notyet' | 'happy' }.
+
+export const ON_TRACK = 3; // "mostly" or "all the way"
+export const HIDDEN = [
+  ['baked', 'eggs and dairy in baked goods'],
+  ['butter', 'butter'],
+  ['gelatin', 'gelatin'],
+];
+
+const onTrack = (ci) => Object.values(ci.changes || {}).every((c) => c.stick >= ON_TRACK);
+const noMore = (ci) => !(ci.more || []).some((x) => x !== 'none');
+
+// Whether to ask "Ready to add another change?" at check-in i (0-based).
+export function offerDue(checkins, i) {
+  const now = checkins[i], prev = checkins[i - 1];
+  if (!now || !prev) return false;
+  if (checkins.slice(0, i).some((c) => c.offer === 'happy')) return false;
+  const lastNotYet = checkins.slice(0, i).map((c, j) => (c.offer === 'notyet' ? j : -1)).filter((j) => j >= 0).pop();
+  if (lastNotYet != null && i < lastNotYet + 2) return false;
+  return onTrack(now) && onTrack(prev) && noMore(now) && noMore(prev) && !now.changedSince && !prev.changedSince;
+}
+
+// The 1-based week of a change at each of its check-ins, and the week it became a habit (or null):
+// C2 is asked from week 6; a habit = C2 of 1-2 and on track three weeks in a row, no earlier than week 8.
+export function habitWeek(entries) {
+  for (let k = 8; k <= entries.length; k += 1) {
+    const last3 = entries.slice(k - 3, k);
+    if (last3.every((e) => e && e.stick >= ON_TRACK && e.c2 != null && e.c2 <= 2)) return k;
+  }
+  return null;
+}
+export const askEaseFromWeek = 6;
+
+// Weekly servings each change replaces, per food.
+function replaced(a, change) {
+  if (change.ov?.hidden) return {};
+  const p = buildPlan(a, change.ov || {});
+  if (!p.target) return {};
+  if (p.style === 'meal') {
+    const perWeek = p.level === '3days' ? 3 : 7;
+    return Object.fromEntries((p.slotItems || []).map((x) => [x.id, (x.servings * perWeek) / 7]));
+  }
+  const t = p.target;
+  if (p.level === 'full') return { [t.id]: t.servings };
+  if (p.level === 'mealtype') return { [t.id]: t.servings / ((a.a2?.[t.id] || []).length || 3) };
+  return { [t.id]: Math.min(t.servings, 1.5) }; // 3 meals over two weeks
+}
+
+// Each food's weekly servings once the active changes are taken off.
+export function remainingServings(a, changes) {
+  const base = Object.fromEntries(PRODUCTS.map((p) => [p.id, servings(a.a1?.[p.id])]));
+  for (const c of changes) {
+    for (const [id, s] of Object.entries(replaced(a, c))) base[id] = Math.max(0, base[id] - s);
+  }
+  return base;
+}
+
+// "4 of 9 foods": foods never eaten, or now cut fully, count as plant-based.
+export function progress(a, changes) {
+  const fullyCut = new Set(changes.filter((c) => !c.ov?.hidden).map((c) => buildPlan(a, c.ov || {}))
+    .filter((p) => p.target && p.style === 'one' && p.level === 'full').map((p) => p.target.id));
+  const rem = remainingServings(a, changes);
+  const done = PRODUCTS.filter((p) => fullyCut.has(p.id) || rem[p.id] <= 0).length;
+  return { done, total: PRODUCTS.length };
+}
+
+const TIER_ORDER = ['High', 'Middle', 'Low'];
+
+// Candidates for the next change, best first. c2new: C2 re-asked for the top 3 remaining foods.
+// Each candidate: { ov, food, added, score, stepUp, changeId? }.
+export function nextCandidates(a, changes, c2new = {}) {
+  const style = a.d2 === 'meal' ? 'meal' : 'one';
+  const rem = remainingServings(a, changes);
+  const a2 = { ...a, d1: 'action', c2: { ...(a.c2 || {}), ...c2new } }; // no ease² from here on
+  const ranking = rankProducts(a2);
+  const easeOf = (id) => { const c = c2new[id] ?? a.c2?.[id]; return c ? (6 - c) / 5 : 0.6; };
+  const byFood = Object.fromEntries(ranking.map((r) => [r.id, r]));
+  const out = [];
+
+  // Step-ups on earlier changes: three -> one meal type -> full; 3 days a week -> every day.
+  for (const c of changes) {
+    if (c.ov?.hidden) continue;
+    const p = buildPlan(a, c.ov || {});
+    if (!p.target) continue;
+    const f = p.target;
+    if (p.style === 'meal' && p.level === '3days') {
+      const added = (p.slotItems || []).reduce((s, x) => s + (x.servings * 4) / 7 * byId[x.id].weight, 0);
+      out.push({ ov: { ...c.ov, style: 'meal', targetId: f.id, level: 'daily' }, food: f, added, score: added * easeOf(f.id), stepUp: true, changeId: c.id });
+    } else if (p.style === 'one' && p.level !== 'full' && rem[f.id] > 0) {
+      const level = p.level === 'three' ? 'mealtype' : 'full';
+      const mealServ = f.servings / ((a.a2?.[f.id] || []).length || 3);
+      const added = (level === 'full' ? rem[f.id] : Math.max(0, mealServ - 1.5)) * f.weight;
+      out.push({ ov: { style: 'one', targetId: f.id, level }, food: f, added, score: added * easeOf(f.id), stepUp: true, changeId: c.id });
+    }
+  }
+  // New foods: anything with servings left that no change targets yet.
+  const targeted = new Set(changes.map((c) => c.ov?.targetId).filter(Boolean));
+  for (const f of ranking) {
+    if (targeted.has(f.id) || !(rem[f.id] > 0)) continue;
+    const c2 = c2new[f.id] ?? a.c2?.[f.id];
+    const level = style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype');
+    const mealServ = f.servings / ((a.a2?.[f.id] || []).length || 3);
+    const added = (style === 'meal' || level === 'mealtype' ? Math.min(rem[f.id], mealServ) : rem[f.id]) * f.weight;
+    out.push({ ov: { style, targetId: f.id, level }, food: f, added, score: added * easeOf(f.id), stepUp: false });
+  }
+  // Work through High-tier foods first, then Middle, then Low.
+  const tiers = out.map((x) => TIER_ORDER.indexOf(x.food.tier));
+  const best = tiers.length ? Math.min(...tiers) : 0;
+  return out.filter((x) => TIER_ORDER.indexOf(x.food.tier) === best)
+    .sort((x, y) => y.score - x.score || (y.stepUp - x.stepUp));
+}
+
+// The next change to offer, or null when nothing is left.
+export function nextChange(a, changes, c2new = {}) {
+  // A stepping stone leads to the higher-impact food it stood in for.
+  const targeted = new Set(changes.map((c) => c.ov?.targetId).filter(Boolean));
+  const stone = changes.find((c) => c.stepFor && !targeted.has(c.stepFor));
+  if (stone) {
+    const c2 = c2new[stone.stepFor] ?? a.c2?.[stone.stepFor];
+    const style = a.d2 === 'meal' ? 'meal' : 'one';
+    return { ov: { style, targetId: stone.stepFor, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') }, stepUp: false };
+  }
+  const list = nextCandidates(a, changes, c2new);
+  if (list.length) return list[0];
+  const done = new Set(changes.map((c) => c.ov?.hidden).filter(Boolean));
+  const hidden = HIDDEN.find(([k]) => !done.has(k));
+  return hidden ? { ov: { hidden: hidden[0] }, stepUp: false } : null;
+}
+
+// Foods to re-ask C2 for before picking the next change: the top 3 with servings left.
+export function reaskFoods(a, changes) {
+  const rem = remainingServings(a, changes);
+  return rankProducts({ ...a, d1: 'action' }).filter((r) => rem[r.id] > 0).slice(0, 3);
 }

@@ -1,7 +1,7 @@
 // The test cases from the Plantnight design doc (originally "Plate Check"). Run with: node --test kind-eating-questionnaire/score.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPlan, alternativeFor, menuOptions, recipeFor, RATINGS, ALL_RECIPE_URLS } from './score.js';
+import { buildPlan, alternativeFor, menuOptions, recipeFor, RATINGS, ALL_RECIPE_URLS, offerDue, habitWeek, nextChange, nextCandidates, progress } from './score.js';
 
 // A1 frequency indexes: 0 → "0", 1 → "1–2", 2 → "3–5", 3 → "6–10", 4 → "11+"
 const scores = (p) => Object.fromEntries(p.ranking.map((r) => [r.id, Math.round(r.score * 100) / 100]));
@@ -36,7 +36,6 @@ test('2: ease² for pre-decision; stepping-stone rules', () => {
   assert.equal(p.target.id, 'pork');
   assert.equal(p.dose, 'replace pork at 3 meals');
   assert.equal(p.steppingStone?.id, 'chicken');
-  assert.ok(p.checkins.includes(7) && p.checkins.includes(14), 'day 7 and 14 check-ins added');
   plantReplacement(p);
 });
 
@@ -103,7 +102,6 @@ test("10: \"not for me\" → don't want to give it up: next-ranked food; steppin
   assert.equal(p.target.id, 'pork');
   assert.equal(p.dose, 'skip pork completely');
   assert.equal(p.steppingStone?.id, 'chicken');
-  assert.ok(p.checkins.includes(7) && p.checkins.includes(14));
   plantReplacement(p);
 });
 
@@ -169,4 +167,80 @@ test('Recipes: every linked recipe is rated 4.7+ stars from 40+ ratings', () => 
     assert.ok(r, `no rating recorded for ${url}`);
     assert.ok(r[0] >= 4.7 && r[1] >= 40, `${url} is rated ${r[0]} from ${r[1]}`);
   }
+});
+
+/* Next changes (design doc cases 16-23). A check-in: { changes: { id: { stick, c2 } }, more, changedSince, offer }. */
+const wk = (stick, extra = {}) => ({ changes: { c1: { stick } }, more: ['none'], ...extra });
+
+test('16: two on-track weeks trigger the offer', () => {
+  assert.equal(offerDue([wk(3), wk(4)], 1), true);
+  assert.equal(offerDue([wk(3)], 0), false);
+});
+
+test('17: eating more of another product blocks the offer', () => {
+  assert.equal(offerDue([wk(3), wk(4, { more: ['eggs'] })], 1), false);
+});
+
+test('18: an offer only comes after a slip is worked through', () => {
+  const cis = [wk(2), wk(3), wk(3)];
+  assert.equal(offerDue(cis, 1), false);
+  assert.equal(offerDue(cis, 2), true);
+});
+
+test('19: "Not yet" waits two weekly check-ins', () => {
+  const cis = [wk(3), wk(4, { offer: 'notyet' }), wk(4), wk(4)];
+  assert.equal(offerDue(cis, 1), true);
+  assert.equal(offerDue(cis, 2), false);
+  assert.equal(offerDue(cis, 3), true);
+});
+
+test('20: "I\'m happy where I am" stops offers', () => {
+  const cis = [wk(3), wk(4, { offer: 'happy' }), wk(4), wk(4), wk(4)];
+  assert.equal(offerDue(cis, 3), false);
+  assert.equal(offerDue(cis, 4), false);
+});
+
+test('20b: a change added, made smaller or swapped restarts the two weeks', () => {
+  assert.equal(offerDue([wk(3, { changedSince: true }), wk(4)], 1), false);
+  assert.equal(offerDue([wk(3, { changedSince: true }), wk(4), wk(4)], 2), true);
+});
+
+test('21: a stepping stone leads to the food it stood in for; no ease²', () => {
+  const a = { a1: { chicken: 2, pork: 2 }, c2: { chicken: 4, pork: 1 }, d1: 'pre-decision', d2: 'one' };
+  const first = buildPlan(a);
+  assert.equal(first.target.id, 'pork');
+  const next = nextChange(a, [{ id: 'c1', ov: {}, stepFor: first.steppingStone.id }], { chicken: 4 });
+  assert.deepEqual(next.ov, { style: 'one', targetId: 'chicken', level: 'mealtype' });
+  assert.equal(buildPlan(a, next.ov).dose.startsWith('skip chicken at'), true);
+});
+
+test('22: a habit after three easy, on-track weeks, no earlier than week 8', () => {
+  const e = Array.from({ length: 8 }, (_, i) => ({ stick: 3, c2: i >= 5 ? 2 : undefined }));
+  assert.equal(habitWeek(e), 8);
+  assert.equal(habitWeek(e.slice(0, 7)), null);
+});
+
+test('23: the three easy weeks must be in a row', () => {
+  const c2 = { 6: 2, 7: 2, 8: 3, 9: 2, 10: 2, 11: 2 };
+  const e = Array.from({ length: 11 }, (_, i) => ({ stick: 3, c2: c2[i + 1] }));
+  assert.equal(habitWeek(e.slice(0, 8)), null);
+  assert.equal(habitWeek(e), 11);
+});
+
+test('Next changes: High tier first, step-ups count only what they add, progress counts plant-based foods', () => {
+  const a = { a1: { chicken: 3, eggs: 2, beef: 3 }, a2: { chicken: ['lunch', 'dinner'] }, c2: { chicken: 4, eggs: 2, beef: 1 }, d1: 'pre-action', d2: 'one' };
+  const changes = [{ id: 'c1', ov: {} }]; // chicken at lunch
+  const list = nextCandidates(a, changes, { chicken: 2, eggs: 2 });
+  assert.ok(list.every((x) => x.food.tier === 'High'), 'beef waits until High-tier foods are done');
+  assert.ok(list.some((x) => x.stepUp && x.food.id === 'chicken'));
+  const all = [{ id: 'c1', ov: { style: 'one', targetId: 'chicken', level: 'full' } }, { id: 'c2', ov: { style: 'one', targetId: 'eggs', level: 'full' } }];
+  assert.equal(nextCandidates(a, all)[0].food.id, 'beef');
+  assert.equal(progress(a, all).done, 8); // 6 never eaten + chicken + eggs
+});
+
+test('Next changes: once all nine foods are plant-based, the last steps are hidden animal products', () => {
+  const a = { a1: { chicken: 2 }, c2: { chicken: 1 }, d1: 'action', d2: 'one' };
+  const changes = [{ id: 'c1', ov: { style: 'one', targetId: 'chicken', level: 'full' } }];
+  assert.deepEqual(nextChange(a, changes).ov, { hidden: 'baked' });
+  assert.deepEqual(nextChange(a, [...changes, { id: 'c2', ov: { hidden: 'baked' } }]).ov, { hidden: 'butter' });
 });

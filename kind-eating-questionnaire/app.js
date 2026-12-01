@@ -1,7 +1,8 @@
 import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, recipeFor, suggestIfThen, topBarrier, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
-} from './score.js?v=2026-12-01j'; // keep in step with the ?v= in index.html
+  CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
+} from './score.js?v=2026-12-01k'; // keep in step with the ?v= in index.html
 
 /* ---------- state ---------- */
 
@@ -220,8 +221,6 @@ const STEPS = [
             h('label', { for: 'd4what', class: 'muted' }, 'What is it?'),
             textBox('d4what', a.d4what, (v) => { a.d4what = v; }, { multiline: false, placeholder: 'e.g. a trip next week' })),
         ]),
-        q('D4', 'Want check-ins to see how it’s going?', 'Tick any. You can add them to your calendar at the end.',
-          checks('d5', [[7, 'Day 7'], [14, 'Day 14'], [30, 'Day 30'], [66, 'Day 66']], a.d5, (v) => { a.d5 = v; })),
       ];
     },
   },
@@ -328,16 +327,16 @@ const VIEWS = {
       h('p', { class: 'muted' }, 'Chicken, eggs, fish and shellfish are high impact; pork and turkey are middle; beef and dairy are low. That follows published rankings of how many animals each serving affects (turkey isn’t ranked on its own, so its tier is a best guess). The scores just put your options in order. They aren’t a count of animals.'),
       h('p', { class: 'muted' }, 'One thing to avoid: swapping beef or pork for chicken or fish. It can feel like progress, but it means more animals, not fewer.'),
 
+      yourChanges(a),
+
       h('h2', {}, 'Making it last'),
-      h('p', {}, 'Two weeks won’t make a habit on its own, so there are a few check-ins to see how it’s going. If you slip, just carry on at the next meal.'),
+      h('p', {}, 'Two weeks won’t make a habit on its own, so there’s a short check-in every week. If you slip, just carry on at the next meal.'),
       h('div', { class: 'ifthen', style: 'grid-template-columns: 7rem 12rem' },
         h('label', { for: 'start' }, 'Start date'),
         h('input', { id: 'start', type: 'date', value: state.startDate || todayISO(), onchange: (e) => { state.startDate = e.target.value; save(); render(); } })),
-      p.checkins.length
-        ? h('ul', { class: 'plain' }, p.checkins.map((d) => h('li', {}, `Day ${d} check-in: ${niceDate(addDays(state.startDate, d))}`)))
-        : h('p', { class: 'muted' }, 'You didn’t choose any check-ins. If you add some, day 14 and day 66 are the most useful.'),
+      h('p', { class: 'muted' }, `First check-in: ${niceDate(addDays(state.startDate || todayISO(), 7))}, then every week after.`),
       h('div', { class: 'actions' },
-        p.checkins.length > 0 && h('button', { onclick: () => downloadICS(p) }, 'Add check-ins to my calendar'),
+        h('button', { onclick: () => downloadICS(p) }, 'Add weekly check-ins to my calendar'),
         h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in')),
 
       resultActions(),
@@ -346,52 +345,64 @@ const VIEWS = {
 
   checkin() {
     const a = A();
-    const p = buildPlan(a, state.override || {});
-    if (!p.target) return [h('p', {}, 'There is no plan to check in on yet.'), resultActions()];
-    const t = p.target;
-    const today = todayISO();
-    const elapsed = daysBetween(state.startDate || today, today);
-    state.ciDay ??= [7, 14, 30, 66].filter((d) => d <= Math.max(elapsed, 7)).pop();
-    const day = state.ciDay;
-    const draft = (state.ciDraft ??= {});
-    const result = state.checkins[day];
-    const others = othersFor(p);
-    const extra = { 7: 1, 14: 1, 30: 0, 66: 1 }[day];
+    const first = buildPlan(a, state.override || {});
+    if (!first.target) return [h('p', {}, 'There is no plan to check in on yet.'), resultActions()];
+    state.weekly ??= [];
+    const changes = changesList(a);
+    const n = state.weekly.length + 1;
+    const draft = (state.ciDraft ??= { changes: {} });
+    draft.changes ??= {};
+    const targets = new Set(changes.map((c) => planFor(a, c)?.target?.id).filter(Boolean));
+    const others = PRODUCTS.filter((x) => !targets.has(x.id)).sort((x, y) => y.weight - x.weight);
+    const easeDue = changes.filter((c) => weekOf(c.id) >= askEaseFromWeek && !isHabit(c.id));
+    const shown = state.shownResult != null ? state.weekly[state.shownResult] : null;
+    const set = (cid, k, v) => { draft.changes[cid] = { ...(draft.changes[cid] || {}), [k]: v }; };
+
+    if (shown) {
+      return [
+        h('h2', { style: 'margin-top:0' }, `Week ${state.shownResult + 1} check-in`),
+        checkinResult(state.shownResult, a, changes),
+        nextChangePanel(a, changes),
+        h('div', { class: 'actions' }, h('button', { class: 'secondary', onclick: () => { state.shownResult = null; go('results'); } }, 'Back to my plan')),
+      ];
+    }
 
     return [
-      h('h2', { style: 'margin-top:0' }, `Day ${day} check-in`),
-      h('p', { class: 'muted' }, `Your change: ${p.dose}, from ${niceDate(state.startDate || today)}. ${2 + extra} quick questions.`),
-      h('p', { class: 'muted', style: 'margin-bottom:0.25rem' }, 'Not the right day?'),
-      radios('ciday', [7, 14, 30, 66].map((d) => [d, `Day ${d}`]), day, (v) => { state.ciDay = Number(v); }),
+      h('h2', { style: 'margin-top:0' }, `Week ${n} check-in`),
+      h('p', { class: 'muted' }, 'A few quick questions about the past week.'),
 
-      q('', 'How well did you stick to your plan this past week?', `Your plan: ${p.dose}.`,
-        radios('ci-stick', STICK, draft.stick, (v) => { draft.stick = v; }, { stack: true })),
+      changes.length === 1
+        ? q('', 'How well did you stick to your plan this past week?', `Your plan: ${changeLabel(a, changes[0])}.`,
+          radios('ci-stick-c1', STICK, draft.changes.c1?.stick, (v) => set('c1', 'stick', v), { stack: true }))
+        : q('', 'How well did each change go this past week?', null,
+          grid(changes.map((c) => [c.id, cap(changeLabel(a, c))]), STICK, (id) => draft.changes[id]?.stick, (id, v) => set(id, 'stick', v), 'ci-stick')),
 
       q('', 'Have you been eating more of any of these since you started?', 'Tick any, or “No”.',
         checks('ci-more', [...others.map((o) => [o.id, o.label]), ['none', 'No']], draft.more, (v) => {
           draft.more = v.includes('none') && !(draft.more || []).includes('none') ? ['none'] : v.filter((x) => x !== 'none');
         })),
 
-      day === 7 && q('', 'What has been hardest so far?', null,
+      weekOf('c1') === 1 && q('', 'What has been hardest so far?', null,
         radios('ci-hard', [...BARRIERS, ['nothing', 'Nothing really']], draft.hard, (v) => { draft.hard = v; })),
 
-      day === 14 && q('', 'Has it felt worth it?', a.b5 ? `At the start you said: “${a.b5}”` : null,
+      weekOf('c1') === 2 && q('', 'Has it felt worth it?', a.b5 ? `At the start you said: “${a.b5}”` : null,
         radios('ci-worth', [['yes', 'Yes'], ['partly', 'Partly'], ['no', 'No']], draft.worth, (v) => { draft.worth = v; })),
 
-      day === 66 && q('', 'How easy is it to keep going now?', '1 = very easy, 5 = very hard.',
-        radios('ci-c2', scale5, draft.c2, (v) => { draft.c2 = v; })),
+      easeDue.length > 0 && q('', easeDue.length === 1 ? 'How easy is it to keep going?' : 'How easy is each change to keep going?', '1 = very easy, 5 = very hard.',
+        grid(easeDue.map((c) => [c.id, cap(changeLabel(a, c))]), scale5, (id) => draft.changes[id]?.c2, (id, v) => set(id, 'c2', v), 'ci-ease')),
 
       h('div', { class: 'actions' },
         h('button', {
           onclick: () => {
-            if (draft.stick == null || !(draft.more || []).length) { alert('Please answer the first two questions.'); return; }
-            state.checkins[day] = { date: today, ...draft };
-            state.ciDraft = {};
-            save(); render();
+            if (changes.some((c) => draft.changes[c.id]?.stick == null) || !(draft.more || []).length) { alert('Please answer the first two questions.'); return; }
+            state.weekly.push({ date: todayISO(), changes: Object.fromEntries(changes.map((c) => [c.id, draft.changes[c.id]])), more: draft.more, hard: draft.hard, worth: draft.worth, changedSince: !!state.pendingEvent });
+            state.pendingEvent = false;
+            state.ciDraft = { changes: {} };
+            state.shownResult = state.weekly.length - 1;
+            state.nextFlow = null;
+            save(); render(); window.scrollTo({ top: 0 });
           },
         }, 'See how it’s going')),
-
-      result && checkinResult(day, result, a, p),
       resultActions(),
     ];
   },
@@ -400,44 +411,192 @@ const VIEWS = {
 // How well they stuck to the plan this past week, best first.
 const STICK = [[4, 'All the way'], [3, 'Mostly'], [2, 'About half the time'], [1, 'A little'], [0, 'Not at all']];
 
-// Animal products to ask about at check-ins: everything the plan doesn't already cover, so a
-// shift toward chicken, eggs or fish shows up (high-impact ones first).
-function othersFor(p) {
-  return PRODUCTS.filter((x) => x.id !== p.target.id).sort((x, y) => y.weight - x.weight);
+/* ---------- changes over time ---------- */
+
+// The first change is the plan from the questionnaire; later ones are added at weekly check-ins.
+function changesList(a) {
+  const first = buildPlan(a, state.override || {});
+  return [{ id: 'c1', ov: state.override || {}, start: state.startDate || todayISO(), stepFor: first.steppingStone?.id || null }, ...(state.extra || [])];
+}
+const HIDDEN_TIPS = {
+  baked: 'Plenty of bakeries and supermarkets sell vegan cakes and cookies, and flax eggs and plant milk work in most home baking.',
+  butter: 'Olive oil or a plant-based butter works in almost everything.',
+  gelatin: 'Gelatin turns up in gummy sweets, marshmallows and some desserts; look for versions made with agar or pectin.',
+};
+function planFor(a, c) { return c.ov?.hidden ? null : buildPlan(a, c.ov || {}); }
+function changeLabel(a, c) {
+  if (c.ov?.hidden) return `skip ${HIDDEN.find(([k]) => k === c.ov.hidden)[1]}`;
+  return planFor(a, c).dose;
+}
+function entriesFor(cid) { return (state.weekly || []).filter((ci) => ci.changes?.[cid]).map((ci) => ci.changes[cid]); }
+function weekOf(cid) { return entriesFor(cid).length + 1; }
+function isHabit(cid) { return habitWeek(entriesFor(cid)) != null; }
+function setChangeOv(cid, ov) {
+  if (cid === 'c1') { state.override = ov; state.ifThen = null; } else state.extra = (state.extra || []).map((c) => (c.id === cid ? { ...c, ov } : c));
+  state.pendingEvent = true;
+}
+function smallerOv(a, c) {
+  const p = planFor(a, c);
+  if (!p) return null;
+  const levels = p.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
+  const i = levels.indexOf(p.level);
+  return i > 0 ? { style: p.style, targetId: p.target.id, level: levels[i - 1] } : null;
 }
 
-function checkinResult(day, r, a, p) {
-  const t = p.target;
-  const on = r.stick >= 3;
-  const more = (r.more || []).filter((x) => x !== 'none').map((id) => byId[id]);
+function yourChanges(a) {
+  const changes = changesList(a);
+  if (changes.length === 1 && !(state.weekly || []).length) return null;
+  const prog = progress(a, changes);
+  return h('div', {},
+    h('h2', {}, 'Your changes'),
+    h('ul', { class: 'plain' }, changes.map((c) => h('li', {},
+      cap(changeLabel(a, c)),
+      h('span', { class: 'muted' }, ` · since ${niceDate(c.start)}${isHabit(c.id) ? ' · now a habit' : ''}`)))),
+    h('p', { class: 'muted' }, `${prog.done} of ${prog.total} foods are now fully plant-based for you.`));
+}
+
+function checkinResult(i, a, changes) {
+  const r = state.weekly[i];
+  const first = buildPlan(a, state.override || {});
   const advice = [];
-  advice.push(on
-    ? (r.stick === 4 ? 'You stuck with it all the way this week.' : 'You’ve mostly stuck with it this week.')
-    : r.stick === 2
-      ? 'You’re about halfway there, which still counts.'
-      : `It hasn’t really happened yet, and that’s common. It might help to try a smaller step: ${p.smallerStep}.`);
+  for (const c of changes) {
+    const e = r.changes?.[c.id];
+    if (!e) continue;
+    const name = changes.length > 1 ? `${cap(changeLabel(a, c))}: ` : '';
+    if (e.stick >= 3) advice.push(cap(`${name}${e.stick === 4 ? 'you stuck with it all the way this week.' : 'you mostly stuck with it this week.'}`));
+    else {
+      const smaller = smallerOv(a, c);
+      advice.push(h('span', {}, cap(`${name}${e.stick === 2 ? 'about halfway there, which still counts.' : 'it hasn’t really happened yet, and that’s common.'} `),
+        smaller ? [`A smaller step might help: ${buildPlan(a, smaller).dose}. `,
+          i === state.weekly.length - 1 && h('button', { class: 'secondary', onclick: () => { setChangeOv(c.id, smaller); logChoice({ type: 'smaller', change: c.id, dose: buildPlan(a, smaller).dose }); save(); render(); } }, 'Switch to it')] : null));
+    }
+    const hw = habitWeek(entriesFor(c.id));
+    if (hw != null && hw === entriesFor(c.id).indexOf(e) + 1) advice.push(`${cap(changeLabel(a, c))} is now a habit.`);
+  }
+  const more = (r.more || []).filter((x) => x !== 'none').map((id) => byId[id]);
   if (more.length) advice.push(`You’re eating more ${listJoin(more.map((x) => x.name))} than before. Try to fill the gap with plant foods rather than other animal products.`);
-  else if (p.steppingStone && (day === 7 || day === 14)) advice.push('And you’re not eating more chicken, eggs or fish to make up for it.');
-  if (day === 7 && r.hard && r.hard !== 'nothing') {
-    const ifThen = suggestIfThen(t, p.replacement, r.hard, null, a.a4);
+  else if (first.steppingStone && entriesFor('c1').length <= 2) advice.push('And you’re not eating more chicken, eggs or fish to make up for it.');
+  if (r.hard && r.hard !== 'nothing') {
+    const ifThen = suggestIfThen(first.target, first.replacement, r.hard, null, a.a4);
     advice.push(h('span', {}, `A new plan for the hard part: “If ${ifThen.if}, then ${ifThen.then}.” `,
-      h('button', { class: 'secondary', onclick: () => { state.ifThen = ifThen; save(); go('results'); } }, 'Use this')));
-  }
-  if (day === 14) {
-    advice.push(on && r.worth !== 'no'
-      ? (p.steppingStone
-        ? `Keep going, and try skipping ${p.steppingStone.name} at ${p.steppingMeal} too.`
-        : `Keep going as you are.${p.second ? ` If it feels easy, you could add ${p.second.name}.` : ''}`)
-      : 'Try a smaller step for another two weeks.');
-  }
-  if (day === 66 && r.c2) {
-    advice.push(r.c2 <= 2 && on
-      ? `This seems to have stuck.${p.second ? ` If you want a next step, ${p.second.name} is next on your list.` : ''}`
-      : 'It’s not automatic yet, which is normal. Habits can take a few months, and sticking with the same meal and the same swap helps.');
+      h('button', { class: 'secondary', onclick: () => { state.ifThen = ifThen; save(); state.shownResult = null; go('results'); } }, 'Use this')));
   }
   return h('div', { class: 'card' },
-    h('p', { class: 'muted' }, `Day ${day} check-in · ${niceDate(r.date)}`),
+    h('p', { class: 'muted' }, niceDate(r.date)),
     advice.map((x) => h('p', {}, x)));
+}
+
+/* ---------- next changes ---------- */
+
+// Offered at a weekly check-in after two on-track weeks; the person sets the pace.
+function nextChangePanel(a, changes) {
+  const i = state.shownResult;
+  const r = state.weekly[i];
+  const happy = state.weekly.slice(0, i + 1).some((c) => c.offer === 'happy');
+  const flow = state.nextFlow;
+  if (!flow) {
+    if (r.offer == null && offerDue(state.weekly, i)) {
+      const answer = (v) => { r.offer = v; if (v === 'yes') state.nextFlow = { stage: 'ease', c2new: {} }; logChoice({ type: 'offer', answer: v }); save(); render(); };
+      return h('div', { class: 'card headline' },
+        h('p', { class: 'big', style: 'margin-top:0' }, 'You’ve stuck with this for two weeks. Ready to add another change?'),
+        h('div', { class: 'actions', style: 'margin-top:0.5rem' },
+          h('button', { onclick: () => answer('yes') }, 'Yes'),
+          h('button', { class: 'secondary', onclick: () => answer('notyet') }, 'Not yet'),
+          h('button', { class: 'secondary', onclick: () => answer('happy') }, 'I’m happy where I am')));
+    }
+    if (happy) return h('p', {}, h('button', { class: 'linkbtn', onclick: () => { state.nextFlow = { stage: 'ease', c2new: {} }; save(); render(); } }, 'Add a change'));
+    return null;
+  }
+
+  if (flow.stage === 'ease') {
+    const foods = reaskFoods(a, changes);
+    if (!foods.length) { flow.stage = 'show'; return nextChangePanel(a, changes); }
+    return h('div', { class: 'card' },
+      q('', 'How hard would it be to skip each of these for two weeks now?', '1 = very easy, 5 = very hard. Things often feel easier after a success.',
+        grid(foods.map((f) => [f.id, f.label]), scale5, (id) => flow.c2new[id], (id, v) => { flow.c2new[id] = v; }, 'nx-c2')),
+      h('div', { class: 'actions' },
+        h('button', { onclick: () => { if (foods.some((f) => flow.c2new[f.id] == null)) { alert('Rate each one.'); return; } flow.stage = 'show'; save(); render(); } }, 'Show me the next change')));
+  }
+
+  if (flow.stage === 'menu') {
+    const options = nextCandidates(a, changes, flow.c2new).filter((x, k, xs) => xs.findIndex((y) => y.food.id === x.food.id) === k).slice(0, 3);
+    return h('div', { class: 'card headline' },
+      h('p', { class: 'big', style: 'margin-top:0' }, 'Pick the change you’d like to try'),
+      options.map(({ food }) => h('div', { style: 'margin:0.75rem 0' },
+        h('p', { class: 'muted', style: 'margin:0 0 0.25rem' }, food.label),
+        h('div', { class: 'actions', style: 'margin-top:0' },
+          ['one', 'meal'].map((style) => {
+            const c2 = flow.c2new[food.id] ?? a.c2?.[food.id];
+            const ov = { style, targetId: food.id, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') };
+            return h('button', { class: 'secondary', onclick: () => startChange(a, changes, { ov }, 'menu') }, cap(buildPlan(a, ov).dose));
+          })))));
+  }
+
+  // stage 'show'
+  const cand = flow.cand || nextChange(a, changes, flow.c2new);
+  if (!cand) {
+    return h('div', { class: 'card headline' }, h('p', { class: 'big', style: 'margin-top:0' }, 'There’s nothing left to change. Everything on the list is plant-based for you now.'));
+  }
+  flow.cand = cand;
+  const hidden = cand.ov.hidden;
+  const p = hidden ? null : buildPlan(a, cand.ov);
+  const rejectBox = flow.rejectOpen && h('div', { style: 'margin-top:1rem' },
+    h('p', {}, h('strong', {}, 'What’s the main reason?')),
+    radios('nx-reject', REJECT_REASONS, flow.reason, (v) => { flow.reason = v; }),
+    h('div', { class: 'actions', style: 'margin-top:0.75rem' },
+      h('button', {
+        disabled: !flow.reason,
+        onclick: () => {
+          logChoice({ type: 'reject-next', reason: flow.reason, dose: hidden ? hidden : p.dose });
+          flow.rejects = (flow.rejects || 0) + 1; flow.rejectOpen = false;
+          const alt = flow.rejects === 1 && !hidden ? nextAlternative(a, changes, flow, cand, flow.reason) : null;
+          if (alt) { flow.cand = alt; flow.altShown = true; } else flow.stage = 'menu';
+          save(); render();
+        },
+      }, 'Show me another option'),
+      h('button', { class: 'linkbtn', onclick: () => { flow.rejectOpen = false; save(); render(); } }, 'Cancel')));
+  return h('div', { class: 'card headline' },
+    h('p', { class: 'muted' }, cand.stepUp ? 'Your next step' : 'Your next change'),
+    h('p', { class: 'big' }, `For the next 14 days, ${hidden ? changeLabel(a, cand) : p.dose}.`),
+    hidden ? h('p', {}, HIDDEN_TIPS[hidden]) : h('p', {}, 'Have whatever you like in its place. A few ideas: ', joinNodes(p.options.map((o) => (recipeFor(o, a.a6) ? h('a', { href: recipeFor(o, a.a6), target: '_blank', rel: 'noopener' }, o) : o))), '.'),
+    cand.stepUp && h('p', { class: 'muted' }, 'This builds on a change you’re already making.'),
+    h('div', { class: 'actions' },
+      h('button', { onclick: () => startChange(a, changes, cand, flow.altShown ? 'alternative' : 'offer') }, 'Start this change')),
+    !flow.rejectOpen && h('p', { style: 'margin-top:1rem' },
+      flow.altShown && h('span', { class: 'muted' }, 'How about this instead? '),
+      h('button', { class: 'linkbtn', onclick: () => { flow.rejectOpen = true; flow.reason = null; save(); render(); } }, 'Not for me right now')),
+    rejectBox);
+}
+
+// One alternative for a next change, picked by the reason (as for the first plan).
+function nextAlternative(a, changes, flow, cand, reason) {
+  const p = buildPlan(a, cand.ov);
+  if (reason === 'routine') {
+    const style = p.style === 'meal' ? 'one' : 'meal';
+    const c2 = flow.c2new[p.target.id] ?? a.c2?.[p.target.id];
+    return { ov: { style, targetId: p.target.id, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') } };
+  }
+  if (reason === 'hard') {
+    const levels = p.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
+    const k = levels.indexOf(p.level);
+    if (k > 0) return { ...cand, ov: { ...cand.ov, level: levels[k - 1] } };
+  }
+  const other = nextCandidates(a, changes, flow.c2new).find((x) => x.food.id !== p.target.id);
+  return other || null;
+}
+
+function startChange(a, changes, cand, via) {
+  const top = nextChange(a, changes, state.nextFlow?.c2new || {});
+  if (cand.changeId) setChangeOv(cand.changeId, cand.ov);
+  else {
+    const id = `c${(state.extra || []).length + 2}`;
+    const stepFor = top && !top.ov.hidden && !cand.ov.hidden && top.ov.targetId !== cand.ov.targetId ? top.ov.targetId : null;
+    state.extra = [...(state.extra || []), { id, ov: cand.ov, start: todayISO(), stepFor }];
+    state.pendingEvent = true;
+  }
+  logChoice({ type: 'next', via, ov: cand.ov });
+  state.nextFlow = null; state.shownResult = null;
+  save(); go('results');
 }
 
 /* ---------- "Not for me right now" ---------- */
@@ -446,6 +605,7 @@ function checkinResult(day, r, a, p) {
 // the next shows a menu of the top 3 foods in both styles. Every reason and pick is logged
 // (in this browser only, like everything else).
 function resetChoice() {
+  state.nextFlow = null;
   state.override = null; state.rejects = 0; state.menu = false; state.rejectOpen = false; state.rejectReason = null; state.altShown = false;
 }
 
@@ -554,13 +714,11 @@ function downloadICS(p) {
   const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}@plantnight`;
   const ifThen = state.ifThen || p.ifThen;
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plantnight//EN', 'CALSCALE:GREGORIAN'];
-  for (const d of p.checkins) {
-    lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${compact(addDays(start, d))}`, `DTEND;VALUE=DATE:${compact(addDays(start, d + 1))}`,
-      `SUMMARY:${esc(`Plantnight: day ${d} check-in`)}`,
-      `DESCRIPTION:${esc(`See how your change is going: ${url}?checkin=${d}\nYour plan for tricky moments: if ${ifThen.if}, then ${ifThen.then}.`)}`,
-      'END:VEVENT');
-  }
+  lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${compact(addDays(start, 7))}`, `DTEND;VALUE=DATE:${compact(addDays(start, 8))}`, 'RRULE:FREQ=WEEKLY',
+    `SUMMARY:${esc('Plantnight: weekly check-in')}`,
+    `DESCRIPTION:${esc(`A few quick questions on how your change is going: ${url}?checkin\nYour plan for tricky moments: if ${ifThen.if}, then ${ifThen.then}.`)}`,
+    'END:VEVENT');
   lines.push('END:VCALENDAR');
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
   const link = h('a', { href: URL.createObjectURL(blob), download: 'plantnight-reminders.ics' });
@@ -572,7 +730,7 @@ function downloadICS(p) {
 const ciParam = new URLSearchParams(location.search).get('checkin');
 if (ciParam != null && state.plannedAt) {
   state.view = 'checkin';
-  if ([7, 14, 30, 66].includes(Number(ciParam))) state.ciDay = Number(ciParam);
+  state.shownResult = null;
 }
 if (state.view === 'step' || !VIEWS[state.view]) state.view = state.plannedAt ? state.view : 'intro';
 render();
