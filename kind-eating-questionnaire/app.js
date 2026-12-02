@@ -2,9 +2,9 @@ import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, recipeFor, suggestIfThen, topBarrier, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
-} from './score.js?v=2026-12-01q'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-01q';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash } from './backup.js?v=2026-12-01q';
+} from './score.js?v=2026-12-01r'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-01r';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash } from './backup.js?v=2026-12-01r';
 
 /* ---------- state ---------- */
 
@@ -626,6 +626,8 @@ function aiPromptText(a, p) {
   return buildAIPrompt(a, {
     changes: changes.map((c) => ({ label: changeLabel(a, c), since: niceDate(c.start), habit: isHabit(c.id) })),
     ifThen: state.ifThen || p.ifThen,
+    style: p.style,
+    meal: p.style === 'meal' ? p.meal : null,
     checkins: (state.weekly || []).map((ci) => ({
       date: niceDate(ci.date),
       items: changes.filter((c) => ci.changes?.[c.id]).map((c) => ({ label: changeLabel(a, c), stick: ci.changes[c.id].stick })),

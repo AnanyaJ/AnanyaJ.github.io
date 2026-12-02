@@ -1,7 +1,7 @@
 // Copy prompt for an AI assistant. Run with: node --test kind-eating-questionnaire/aiprompt.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildAIPrompt } from './aiprompt.js';
+import { buildAIPrompt, helpRequests } from './aiprompt.js';
 
 const a = {
   a1: { chicken: 3, eggs: 2 }, a2: { chicken: ['lunch', 'dinner'] }, a3: { home: 4, takeout: 2, restaurant: 0 }, a4: 'shared',
@@ -37,8 +37,41 @@ test('leaves out empty sections', () => {
   assert.ok(t.includes('now a habit'));
 });
 
-test('asks about eating out for people who eat out a lot', () => {
-  assert.ok(!buildAIPrompt(a, ctx).includes('What to order when I eat out'));
-  assert.ok(buildAIPrompt({ ...a, a3: { restaurant: 3 } }, ctx).includes('What to order when I eat out or get takeout.'));
-  assert.ok(buildAIPrompt({ ...a, c3: ['eatingout'] }, ctx).includes('What to order when I eat out'));
+
+const reqs = (answers, extra = {}) => helpRequests(answers, { ...ctx, checkins: [], ...extra }).join(' | ');
+
+test('home cooks get a grocery list, worded for their barrier', () => {
+  assert.match(reqs({ a3: { home: 4 }, a4: 'me' }), /grocery list and three easy meals/);
+  assert.match(reqs({ a3: { home: 4 }, a4: 'me', c3: ['cost'] }), /budget-friendly grocery list/);
+  assert.match(reqs({ a3: { home: 4 }, a4: 'me', c3: ['time'] }), /batch-cooking plan/);
+});
+
+test('people who eat out, use a cafeteria or have someone else cook get help with that, not a grocery list', () => {
+  const out = reqs({ a3: { home: 0, takeout: 4, restaurant: 3 } });
+  assert.match(out, /What to order at the kinds of places I eat out/);
+  assert.doesNotMatch(out, /grocery list/);
+  assert.match(reqs({ a3: { cafeteria: 3 } }), /work or school cafeteria/);
+  const other = reqs({ a3: { home: 4 }, a4: 'other' });
+  assert.match(other, /bring this up with the person who cooks/);
+  assert.doesNotMatch(other, /grocery list/);
+});
+
+test('how it is going comes first: a slip, then eating more of something else', () => {
+  const r = helpRequests({ a3: { home: 4 }, a4: 'me' }, { ...ctx, checkins: [{ date: 'x', items: [{ label: 'y', stick: 1 }], more: ['fish'] }] });
+  assert.match(r[0], /didn’t go to plan/);
+  assert.match(r[1], /eating more fish/);
+});
+
+test('the plan shapes the asks: meal ideas for a one-meal plan, a first dish for people trying it out', () => {
+  assert.match(reqs({}, { style: 'meal', meal: 'breakfast' }), /plant-based breakfast ideas/);
+  assert.doesNotMatch(reqs({}, { style: 'meal', meal: 'the meal where you usually have pork' }), /the meal where/);
+  assert.match(reqs({ d1: 'pre-decision' }), /One easy, tasty dish to try first/);
+});
+
+test('barriers add specific asks; never more than five; at least three', () => {
+  assert.match(reqs({ c3: ['nutrition'] }), /enough protein/);
+  assert.match(reqs({ c3: ['people', 'standout'] }), /friends or family.*Low-key/);
+  const many = helpRequests({ a3: { home: 4, takeout: 3, cafeteria: 3 }, a4: 'me', a5: 'x', c3: ['cost', 'nutrition', 'cravings', 'people'] }, { ...ctx, style: 'meal', meal: 'lunch' });
+  assert.equal(many.length, 5);
+  assert.ok(helpRequests({}, { ...ctx, checkins: [] }).length >= 3);
 });
