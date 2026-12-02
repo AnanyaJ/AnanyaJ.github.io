@@ -2,10 +2,9 @@ import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, recipeFor, suggestIfThen, topBarrier, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
-} from './score.js?v=2026-12-01p'; // keep in step with the ?v= in index.html (and eatingout.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-01p';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash } from './backup.js?v=2026-12-01p';
-import { showEatingOut, cafeteriaEater, levelFor, pickChains, nearestByChain, cuisineTips, CUISINES } from './eatingout.js?v=2026-12-01p';
+} from './score.js?v=2026-12-01q'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-01q';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash } from './backup.js?v=2026-12-01q';
 
 /* ---------- state ---------- */
 
@@ -316,7 +315,7 @@ const VIEWS = {
       h('ul', { class: 'plain' }, p.support.items.map((i) => h('li', {}, withLinks(i)))),
       p.support.secondary && h('p', { class: 'muted' }, p.support.secondary),
 
-      eatingOut(a),
+      aiHelp(a, p),
 
       h('h2', {}, `Why ${p.style === 'meal' ? (p.mealKnown ? p.meal : 'this meal') : t.name}`),
       p.style === 'meal' && p.slotFor && h('p', {}, p.mealKnown
@@ -347,7 +346,6 @@ const VIEWS = {
         h('button', { onclick: () => downloadICS(p) }, 'Add weekly check-ins to my calendar'),
         h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in')),
 
-      aiHelp(a, p),
       keepProgress(),
       resultActions(),
     ];
@@ -648,7 +646,7 @@ function aiHelp(a, p) {
       h('button', { class: 'linkbtn', onclick: () => { state.aiOpen = !state.aiOpen; save(); render(); } }, state.aiOpen ? 'Hide it' : 'See and edit it first')),
     aiMsg && h('p', { role: 'status' }, aiMsg),
     state.aiOpen && h('textarea', { id: 'ai-prompt', value: aiPromptText(a, p), style: 'min-height:16rem; margin-top:0.75rem; font-size:0.8125rem' }),
-    h('p', { class: 'muted' }, 'It includes your answers and check-ins (not your ZIP code). Nothing is sent anywhere until you paste it, and then it’s covered by that assistant’s own terms.'));
+    h('p', { class: 'muted' }, 'It includes your answers and check-ins. Nothing is sent anywhere until you paste it, and then it’s covered by that assistant’s own terms.'));
 }
 
 /* ---------- keep your progress (no account) ---------- */
@@ -714,79 +712,6 @@ function keepProgress() {
     h('p', { class: 'muted' },
       state.lastBackup ? `Last saved ${niceDate(state.lastBackup.slice(0, 10))}. Save again after a check-in so the link stays up to date. ` : 'Save again after each check-in so the link stays up to date. ',
       'The link holds your answers, so keep it private. Or ', restoreFilePicker('restore from a backup file'), '.'));
-}
-
-/* ---------- eating out near you ---------- */
-
-// Location data ships with the page (data/, built monthly from All the Places and the Census):
-// the ZIP is only used to read the site's own files and never leaves the device.
-let chainCounts = null;
-const nearbyCache = {};
-async function loadCounts() {
-  if (chainCounts) return;
-  try { chainCounts = await (await fetch('data/chain_counts.json')).json(); } catch { chainCounts = {}; }
-  render();
-}
-async function loadNearby(zip) {
-  if (nearbyCache[zip]) return;
-  nearbyCache[zip] = { loading: true };
-  try {
-    const p = zip.slice(0, 3);
-    const zips = await (await fetch(`data/zips/${p}.json`)).json();
-    const pt = zips[zip];
-    if (!pt) { nearbyCache[zip] = { error: 'We couldn’t find that ZIP code.' }; render(); return; }
-    let places = {};
-    try { places = await (await fetch(`data/places/${p}.json`)).json(); } catch { places = {}; }
-    nearbyCache[zip] = { nearby: nearestByChain(pt, places) };
-  } catch {
-    nearbyCache[zip] = { error: 'We couldn’t find that ZIP code.' };
-  }
-  render();
-}
-
-function eatingOut(a) {
-  if (!showEatingOut(a)) return null;
-  const eo = (state.eo ??= { view: 'quick', zip: '', cuisine: null });
-  const changes = changesList(a);
-  const level = levelFor(a, changes);
-  if (!chainCounts) loadCounts();
-  const zipOk = /^\d{5}$/.test(eo.zip || '');
-  if (zipOk && !nearbyCache[eo.zip]) loadNearby(eo.zip);
-  const near = zipOk ? nearbyCache[eo.zip] : null;
-  const nearby = near?.nearby || null;
-  const picks = pickChains(eo.view, a, changes, nearby, chainCounts || {});
-  const chainCard = ({ chain, miles, orders }) => h('div', { class: 'card' },
-    h('p', { style: 'margin-top:0' }, h('strong', {}, chain.name), h('span', { class: 'muted' }, miles != null ? ` · ${miles < 0.1 ? 'under 0.1' : miles.toFixed(1)} mi` : '')),
-    h('ul', { class: 'plain' }, orders.map((o) => h('li', {},
-      h('strong', {}, o.name), o.ask !== 'as it comes' ? ` (${o.ask})` : '',
-      o.matchesDish ? h('span', { class: 'muted' }, ' · like a dish you often have') : ''))),
-    h('p', { class: 'muted', style: 'margin-bottom:0' }, 'Menus change, so check before ordering: ',
-      h('a', { href: chain.guide, target: '_blank', rel: 'noopener' }, chain.guideLabel), '.'));
-
-  const levelNote = level === 'plant' ? 'Every order here is fully plant-based.' : 'Every order here is vegetarian: no meat or fish.';
-  return h('div', {},
-    h('h2', {}, 'Eating out near you'),
-    h('p', {}, `A few orders that fit your plan, so it works away from home too. ${levelNote}`),
-    radios('eo-view', [['quick', 'Quick bite'], ['sitdown', 'Sit-down']], eo.view, (v) => { eo.view = v; }),
-    h('div', { class: 'ifthen', style: 'grid-template-columns: 7rem 8rem; margin-top:0.75rem' },
-      h('label', { for: 'eo-zip' }, 'ZIP code'),
-      h('input', { id: 'eo-zip', type: 'text', inputmode: 'numeric', maxlength: 5, value: eo.zip || '', placeholder: 'optional',
-        oninput: (e) => { eo.zip = e.target.value.replace(/\D/g, '').slice(0, 5); save(); if (eo.zip.length === 5 || !eo.zip) render(); } })),
-    h('p', { class: 'muted', style: 'margin-top:0' }, near?.error || (zipOk ? 'Places within about 3 miles. Your ZIP stays on this device.' : 'Add a ZIP to see places near you. It stays on this device.')),
-    near?.loading ? h('p', { class: 'muted' }, 'Looking nearby…') : [
-      picks.map(chainCard),
-      !picks.length && h('p', { class: 'muted' }, eo.view === 'sitdown'
-        ? (zipOk ? 'None of the sit-down chains we’ve checked are within about 3 miles.' : 'Add a ZIP to see sit-down chains near you.')
-        : (zipOk ? 'None of the chains we’ve checked are within about 3 miles.' : 'No chains to suggest right now.')),
-    ],
-    eo.view === 'sitdown' && h('div', {},
-      h('h3', {}, 'What to order by cuisine'),
-      radios('eo-cuisine', CUISINES.map((c) => [c.id, c.name]), eo.cuisine, (v) => { eo.cuisine = v; }),
-      eo.cuisine && (() => { const t = cuisineTips(eo.cuisine, level); return h('div', { class: 'card' },
-        h('p', { style: 'margin-top:0' }, h('strong', {}, 'Usually a good fit: '), listJoin(t.dishes.map((d) => d.charAt(0).toLowerCase() + d.slice(1))), '.'),
-        t.ask.length > 0 && h('p', { style: 'margin-bottom:0' }, h('strong', {}, 'Worth asking about: '), listJoin(t.ask), '.')); })()),
-    h('p', {}, 'For independent places, ', h('a', { href: 'https://www.happycow.net/', target: '_blank', rel: 'noopener' }, 'HappyCow'), ' lists vegan and vegetarian-friendly restaurants near you.'),
-    cafeteriaEater(a) && h('p', {}, h('strong', {}, 'At the cafeteria: '), 'ask what the plant-based option is that day. If there isn’t one, then have the sides or bring lunch from home.'));
 }
 
 /* ---------- "Not for me right now" ---------- */

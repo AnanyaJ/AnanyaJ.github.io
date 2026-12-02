@@ -10,17 +10,15 @@ const state = {
   extra: [{ id: 'c2', ov: { style: 'one', targetId: 'eggs', level: 'full' }, start: '2026-12-15', stepFor: null }],
   weekly: Array.from({ length: 12 }, (_, i) => ({ date: `2026-12-${String(8 + i).padStart(2, '0')}`, changes: { c1: { stick: 3, c2: 2 }, c2: { stick: 4, c2: 3 } }, more: ['none'], changedSince: false })),
   choiceLog: [{ at: '2026-12-01T10:00:00Z', type: 'reject', reason: 'hard' }],
-  eo: { view: 'sitdown', zip: '94110', cuisine: 'thai' },
 };
 
-test('a backup keeps progress and leaves out screen state and the ZIP code', () => {
+test('a backup keeps progress and leaves out screen state', () => {
   const d = backupData(state, '2026-12-20T12:00:00Z');
   assert.equal(d.v, BACKUP_VERSION);
   assert.deepEqual(d.answers, state.answers);
   assert.deepEqual(d.weekly, state.weekly);
   assert.deepEqual(d.extra, state.extra);
   for (const k of ['view', 'step', 'shownResult', 'ciDraft', 'nextFlow']) assert.ok(!(k in d), k);
-  assert.deepEqual(d.eo, { view: 'sitdown', cuisine: 'thai' });
 });
 
 test('a progress link round-trips and stays short enough to share', async () => {

@@ -30,10 +30,15 @@ test('sets ground rules: plant-based swaps only, keep the dose, no medical advic
   assert.match(t, /doctor or dietitian/);
 });
 
-test('leaves out empty sections and never includes a ZIP code', () => {
+test('leaves out empty sections', () => {
   const t = buildAIPrompt({ a1: { beef: 2 } }, { changes: [{ label: 'skip beef completely', since: 'Mon', habit: true }], ifThen: null, checkins: [] });
   assert.ok(!t.includes('## Recent check-ins'));
   assert.ok(!t.includes('## My plan for tricky moments'));
   assert.ok(t.includes('now a habit'));
-  assert.doesNotMatch(buildAIPrompt({ ...a, eo: { zip: '94110' } }, ctx), /94110/);
+});
+
+test('asks about eating out for people who eat out a lot', () => {
+  assert.ok(!buildAIPrompt(a, ctx).includes('What to order when I eat out'));
+  assert.ok(buildAIPrompt({ ...a, a3: { restaurant: 3 } }, ctx).includes('What to order when I eat out or get takeout.'));
+  assert.ok(buildAIPrompt({ ...a, c3: ['eatingout'] }, ctx).includes('What to order when I eat out'));
 });

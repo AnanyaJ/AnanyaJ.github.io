@@ -4,13 +4,12 @@
 export const BACKUP_VERSION = 1;
 
 // What a backup keeps: the answers and everything that follows from them. Screen state (which view
-// is open, half-filled forms) and the ZIP code are left out.
+// is open, half-filled forms) is left out.
 const KEEP = ['answers', 'plannedAt', 'startDate', 'override', 'ifThen', 'extra', 'weekly', 'pendingEvent', 'choiceLog', 'rejects', 'altShown'];
 
 export function backupData(state, savedAt = new Date().toISOString()) {
   const out = { v: BACKUP_VERSION, savedAt };
   for (const k of KEEP) if (state[k] !== undefined) out[k] = state[k];
-  if (state.eo) out.eo = { view: state.eo.view, cuisine: state.eo.cuisine };
   return out;
 }
 

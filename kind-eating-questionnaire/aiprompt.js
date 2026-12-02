@@ -1,6 +1,6 @@
 // "Copy prompt for an AI assistant": a plain-text summary of someone's plan and answers, plus ground
 // rules and a few starter requests, to paste into whichever assistant they use. Pure function, no DOM.
-import { PRODUCTS, FREQ, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, listJoin } from './score.js?v=2026-12-01p';
+import { PRODUCTS, FREQ, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, listJoin } from './score.js?v=2026-12-01q';
 
 const STICK_WORDS = { 4: 'all the way', 3: 'mostly', 2: 'about half the time', 1: 'a little', 0: 'not at all' };
 const label = (list, id) => (list.find(([k]) => k === id) || [])[1];
@@ -57,6 +57,7 @@ export function buildAIPrompt(a, ctx) {
     '- A grocery list for this week.',
     '- Three easy meals that fit my changes, using foods I like.',
     a.a5 && '- Plant-based versions of the dishes I eat most.',
+    (['restaurant', 'takeout', 'cafeteria'].some((k) => (a.a3?.[k] ?? 0) >= 3) || (a.c3 || []).includes('eatingout')) && '- What to order when I eat out or get takeout.',
     '- What to do in my trickiest moment.',
   ]);
   return L.join('\n');
