@@ -303,3 +303,17 @@ test('check_in feedback matches the web page (shared checkinFeedback)', async ()
   const web = checkinFeedback(state, 0).map((x) => x.text);
   for (const t of web) assert.ok(ci.feedback.includes(t), `missing: ${t}`);
 });
+
+test('rate limit: over the per-IP limit gets 429 with Retry-After, keyed by CF-Connecting-IP', async () => {
+  const seen = [];
+  let allowed = 1;
+  const env = { PER_IP: { limit: async ({ key }) => { seen.push(key); return { success: allowed-- > 0 }; } } };
+  const req = () => new Request('http://x/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', 'CF-Connecting-IP': '203.0.113.7' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) });
+  assert.equal((await worker.fetch(req(), env)).status, 200);
+  const r = await worker.fetch(req(), env);
+  assert.equal(r.status, 429);
+  assert.equal(r.headers.get('Retry-After'), '60');
+  assert.deepEqual(seen, ['203.0.113.7', '203.0.113.7']);
+  // without the binding (tests, local runs) nothing is limited
+  assert.equal((await worker.fetch(req())).status, 200);
+});

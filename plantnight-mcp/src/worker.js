@@ -91,7 +91,7 @@ Browser version: https://ananyaj.github.io/kind-eating-questionnaire/
 `;
 
 export default {
-  async fetch(request) {
+  async fetch(request, env = {}) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (url.pathname === '/' || url.pathname === '/privacy') {
@@ -102,6 +102,12 @@ export default {
     if (request.method === 'DELETE') return new Response(null, { status: 405, headers: { Allow: 'POST, OPTIONS', ...CORS } });
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST, OPTIONS', ...CORS } });
 
+    // Per-IP rate limit (wrangler.toml [[ratelimits]] PER_IP). Approximate and per Cloudflare location;
+    // the address is only used as the counter key, never stored or logged.
+    if (env.PER_IP) {
+      const { success } = await env.PER_IP.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+      if (!success) return new Response(JSON.stringify(rpcError(null, -32000, 'Too many requests. Please wait a minute and try again.')), { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '60', ...CORS } });
+    }
     if (Number(request.headers.get('Content-Length') || 0) > MAX_BODY) return json(rpcError(null, -32600, 'Request too large'), 413);
     const raw = await request.text();
     if (raw.length > MAX_BODY) return json(rpcError(null, -32600, 'Request too large'), 413);
