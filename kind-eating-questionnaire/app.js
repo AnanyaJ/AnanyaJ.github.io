@@ -240,7 +240,11 @@ const VIEWS = {
     return [
       h('p', {}, 'About 20 questions in four short parts, around six minutes. At the end you’ll get one change to try for two weeks, chosen to do the most for animals while still fitting your life.'),
       h('p', { class: 'muted' }, 'Your answers stay on this device. Nothing is sent anywhere.'),
-      h('p', { class: 'muted' }, 'Saved your progress before? Open your progress link, or ', restoreFilePicker('restore from a backup file'), '.'),
+      h('p', { class: 'muted' }, 'Saved your progress before, or started in Claude? Open your progress link, ', restoreFilePicker('restore from a backup file'), ', or paste your plan code:'),
+      h('div', { class: 'ifthen', style: 'grid-template-columns: 1fr auto' },
+        h('input', { id: 'paste-code', type: 'text', placeholder: 'Plan code' }),
+        h('button', { class: 'secondary', onclick: openPastedCode }, 'Open it')),
+      claudeMsg && h('p', { role: 'status' }, claudeMsg),
       h('div', { class: 'actions' },
         has
           ? [h('button', { onclick: () => go('results') }, 'See your plan'),
@@ -645,6 +649,38 @@ function restoreFilePicker(label) {
   });
   return h('span', {}, input, h('button', { class: 'linkbtn', onclick: () => input.click() }, label));
 }
+// The Plantnight MCP connector's address (plantnight-mcp/ in this repo), once it's deployed.
+const CONNECTOR_URL = '';
+
+let claudeMsg = null;
+async function copyForClaude() {
+  const data = backupData(state);
+  state.lastBackup = data.savedAt; save();
+  const code = await encodeBackup(data);
+  const ok = await copyText(`Continue my Plantnight plan. My plan code: ${code}`);
+  claudeMsg = ok ? 'Copied. Paste it into a chat in Claude with the Plantnight connector turned on.' : 'Your browser didn’t allow copying. Use “Copy my progress link” below instead: Claude accepts that too.';
+  render();
+}
+async function openPastedCode() {
+  const raw = (document.getElementById('paste-code')?.value || '').trim();
+  const code = raw.includes('#restore=') ? codeFromHash(raw.slice(raw.indexOf('#restore='))) : (raw.match(/[01][A-Za-z0-9_-]{20,}/) || [])[0];
+  if (!code) { claudeMsg = 'That doesn’t look like a plan code. It starts with 1 and is a long run of letters and numbers.'; render(); return; }
+  try { if (applyBackup(await decodeBackup(code))) { claudeMsg = null; window.scrollTo({ top: 0 }); } }
+  catch { claudeMsg = 'That plan code didn’t work. It may have been cut short when it was copied.'; }
+  render();
+}
+function continueInClaude() {
+  return h('div', {},
+    h('h3', {}, 'Continue in Claude'),
+    h('p', {}, 'Plantnight also works as a connector in Claude, so you can do your check-ins and next changes in a chat. Copy your plan and paste it in to pick up where you left off.',
+      CONNECTOR_URL ? [' To set it up, add a custom connector in Claude with this address: ', h('code', {}, CONNECTOR_URL), '.'] : ''),
+    h('div', { class: 'actions' }, h('button', { class: 'secondary', onclick: copyForClaude }, 'Copy for Claude')),
+    claudeMsg && h('p', { role: 'status' }, claudeMsg),
+    h('div', { class: 'ifthen', style: 'grid-template-columns: 1fr auto; margin-top:0.75rem' },
+      h('input', { id: 'paste-code', type: 'text', placeholder: 'Have a plan code from Claude? Paste it here' }),
+      h('button', { class: 'secondary', onclick: openPastedCode }, 'Open it')));
+}
+
 function keepProgress() {
   return h('div', {},
     h('h2', {}, 'Keep your progress'),
@@ -657,7 +693,8 @@ function keepProgress() {
     state.showLink && h('input', { id: 'progress-link', type: 'text', readonly: true, value: state.showLink, onfocus: (e) => e.target.select(), style: 'margin-top:0.75rem' }),
     h('p', { class: 'muted' },
       state.lastBackup ? `Last saved ${niceDate(state.lastBackup.slice(0, 10))}. Save again after a check-in so the link stays up to date. ` : 'Save again after each check-in so the link stays up to date. ',
-      'The link holds your answers, so keep it private. Or ', restoreFilePicker('restore from a backup file'), '.'));
+      'The link holds your answers, so keep it private. Or ', restoreFilePicker('restore from a backup file'), '.'),
+    continueInClaude());
 }
 
 /* ---------- "Not for me right now" ---------- */
