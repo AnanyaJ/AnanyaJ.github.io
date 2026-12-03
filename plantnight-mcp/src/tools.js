@@ -5,6 +5,8 @@ import {
   buildPlan, alternativeFor, menuOptions, suggestIfThen, recipeFor, listJoin,
   CUT_LEVELS, MEAL_LEVELS, REJECT_REASONS, HIDDEN, ON_TRACK, offerDue, habitWeek, askEaseFromWeek,
   remainingServings, progress as foodsProgress, nextCandidates, nextChange, reaskFoods,
+  changesList, planFor, changeLabel, entriesFor, weekOf, isHabit, setChangeOv, smallerOv,
+  nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
 } from '../../kind-eating-questionnaire/score.js';
 import { backupData, encodeBackup, decodeBackup, restoreLink } from '../../kind-eating-questionnaire/backup.js';
 import { QUESTIONNAIRE, ASKING_TIPS, MOTIVES, C1_STATEMENTS, WEB_URL, TIERS_TEXT, METHOD_TEXT, cite } from './content.js';
@@ -134,32 +136,8 @@ export function normalizeAnswers(raw) {
   return { answers: a, notes };
 }
 
-/* ---------- changes (mirrors app.js) ---------- */
+/* ---------- changes: the rules are shared with the web page in score.js ---------- */
 
-function changesList(state) {
-  const a = state.answers;
-  const first = buildPlan(a, state.override || {});
-  return [{ id: 'c1', ov: state.override || {}, start: state.startDate, stepFor: first.steppingStone?.id || null }, ...(state.extra || [])];
-}
-const planFor = (a, c) => (c.ov?.hidden ? null : buildPlan(a, c.ov || {}));
-function changeLabel(a, c) {
-  if (c.ov?.hidden) return `skip ${label(HIDDEN, c.ov.hidden)}`;
-  return planFor(a, c).dose;
-}
-const entriesFor = (state, cid) => state.weekly.filter((ci) => ci.changes?.[cid]).map((ci) => ci.changes[cid]);
-const weekOf = (state, cid) => entriesFor(state, cid).length + 1;
-const isHabit = (state, cid) => habitWeek(entriesFor(state, cid)) != null;
-function setChangeOv(state, cid, ov) {
-  if (cid === 'c1') { state.override = ov; state.ifThen = null; } else state.extra = state.extra.map((c) => (c.id === cid ? { ...c, ov } : c));
-  state.pendingEvent = true;
-}
-function smallerOv(a, c) {
-  const p = planFor(a, c);
-  if (!p) return null;
-  const levels = p.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
-  const i = levels.indexOf(p.level);
-  return i > 0 ? { style: p.style, targetId: p.target.id, level: levels[i - 1] } : null;
-}
 const ideas = (a, p) => p.options.map((o) => ({ idea: o, recipe: recipeFor(o, a.a6) || null }));
 const ideaText = (xs) => listJoin(xs.map((x) => (x.recipe ? `${x.idea} (${x.recipe})` : x.idea)));
 
@@ -378,39 +356,15 @@ export async function checkIn(args) {
   state.weekly.push(rec);
   state.pendingEvent = false;
 
-  // Feedback, as on the browser version's check-in result.
+  // Feedback: the same items and wording as the web page's check-in result (checkinFeedback in score.js).
   const i = state.weekly.length - 1;
-  const first = buildPlan(a, state.override || {});
-  const feedback = [];
-  const smallerSteps = [];
-  const habits = [];
-  for (const c of changes) {
-    const e = entry[c.id];
-    const name = changes.length > 1 ? `${cap(changeLabel(a, c))}: ` : '';
-    if (e.stick >= ON_TRACK) feedback.push(cap(`${name}${e.stick === 4 ? 'you stuck with it all the way this week.' : 'you mostly stuck with it this week.'}`));
-    else {
-      const smaller = smallerOv(a, c);
-      feedback.push(cap(`${name}${e.stick === 2 ? 'about halfway there, which still counts.' : 'it hasn’t really happened yet, and that’s common.'}`) + (smaller ? ` A smaller step might help: ${buildPlan(a, smaller).dose}.` : ''));
-      if (smaller) smallerSteps.push({ change_id: c.id, dose: buildPlan(a, smaller).dose, how: `adjust_plan with smaller: "${c.id}"` });
-    }
-    if (e.c2 != null && e.c2 >= 4 && e.stick >= ON_TRACK) feedback.push(`${changes.length > 1 ? cap(changeLabel(a, c)) : 'It'} still feels hard, so there’s no rush to add anything new. Give it a few more weeks.`);
-    const all = entriesFor(state, c.id);
-    if (habitWeek(all) === all.length) { feedback.push(`${cap(changeLabel(a, c))} is now a habit.`); habits.push(c.id); }
-  }
-  if (rec.sustain === 'no') {
-    const smaller = smallerOv(a, changes[0]);
-    feedback.push(`Thanks for being honest. A change only helps if you can keep it up, so it’s worth making it smaller. ${smaller ? `How about: ${buildPlan(a, smaller).dose}?` : 'A different change might suit better (adjust_plan with a reason).'}`);
-    if (smaller && !smallerSteps.some((s) => s.change_id === 'c1')) smallerSteps.push({ change_id: 'c1', dose: buildPlan(a, smaller).dose, how: 'adjust_plan with smaller: "c1"' });
-  } else if (rec.sustain === 'tweaks') feedback.push('Small tweaks often make the difference. The if-then line and the tips in the plan are a good place to start.');
-  const moreFoods = more.filter((x) => x !== 'none').map((id) => byId[id]);
-  if (moreFoods.length) feedback.push(`You’re eating more ${listJoin(moreFoods.map((x) => x.name))} than before. Try to fill the gap with plant foods rather than other animal products.`);
-  else if (first.steppingStone && entriesFor(state, 'c1').length <= 2) feedback.push('And you’re not eating more chicken, eggs or fish to make up for it.');
-  let newIfThen = null;
-  if (rec.hard && rec.hard !== 'nothing') {
-    const it = suggestIfThen(first.target, first.replacement, rec.hard, null, a.a4);
-    newIfThen = { if: it.if, then: it.then, how: 'adjust_plan with if_then' };
-    feedback.push(`A new plan for the hard part: “If ${it.if}, then ${it.then}.”`);
-  }
+  const items = checkinFeedback(state, i);
+  const feedback = items.map((it) => (it.kind === 'sustain' && !it.smaller && !it.openPlan ? `${it.text} A different change might suit better (adjust_plan with a reason).` : it.text));
+  const smallerSteps = items.filter((it) => it.smaller).map((it) => ({ change_id: it.smaller.changeId, dose: it.smaller.dose, how: `adjust_plan with smaller: "${it.smaller.changeId}"` }))
+    .filter((x, k, xs) => xs.findIndex((y) => y.change_id === x.change_id) === k);
+  const habits = items.filter((it) => it.kind === 'habit').map((it) => it.changeId);
+  const ifThenItem = items.find((it) => it.ifThen);
+  const newIfThen = ifThenItem ? { ...ifThenItem.ifThen, how: 'adjust_plan with if_then' } : null;
   const happy = state.weekly.some((c) => c.offer === 'happy');
   const offer = offerDue(state.weekly, i);
   if (offer) feedback.push('They’ve stuck with this for two weeks. Ask: “Ready to add another change?” (yes / not yet / I’m happy where I am), then call next_change with their answer.');
@@ -506,34 +460,9 @@ function showMenu(state, a, changes, flow) {
     ['Let them pick the change they’d like to try, then call next_change with action "menu_pick" and menu_pick:',
       ...menu.map((m) => `- ${m.label}: ${m.choices.map((c) => `${c.dose} (${JSON.stringify(c.menu_pick)})`).join(' or ')}`)]);
 }
-// One alternative for a next change, picked by the reason (mirrors app.js).
-function nextAlternative(a, changes, flow, cand, reason) {
-  const p = buildPlan(a, cand.ov);
-  if (reason === 'routine') {
-    const style = p.style === 'meal' ? 'one' : 'meal';
-    const c2 = flow.c2new[p.target.id] ?? a.c2?.[p.target.id];
-    return { ov: { style, targetId: p.target.id, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') } };
-  }
-  if (reason === 'hard') {
-    const levels = p.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
-    const k = levels.indexOf(p.level);
-    if (k > 0) return { ...cand, ov: { ...cand.ov, level: levels[k - 1] } };
-  }
-  return nextCandidates(a, changes, flow.c2new).find((x) => x.food.id !== p.target.id) || null;
-}
+const nextAlternative = (a, changes, flow, cand, reason) => sharedNextAlternative(a, changes, flow.c2new, cand, reason);
 function startChange(state, changes, cand, via) {
-  const a = state.answers;
-  const top = nextChange(a, changes, state.mcpNext?.c2new || {});
-  let label2;
-  if (cand.changeId) { setChangeOv(state, cand.changeId, cand.ov); label2 = changeLabel(a, { ov: cand.ov }); }
-  else {
-    const id = `c${state.extra.length + 2}`;
-    const stepFor = top && !top.ov.hidden && !cand.ov.hidden && top.ov.targetId !== cand.ov.targetId ? top.ov.targetId : null;
-    const today = todayUTC();
-    state.extra = [...state.extra, { id, ov: cand.ov, start: today, stepFor }];
-    state.pendingEvent = true;
-    label2 = changeLabel(a, { ov: cand.ov });
-  }
+  const label2 = sharedStartChange(state, cand, todayUTC(), state.mcpNext?.c2new || {});
   logChoice(state, { type: 'next', via, ov: cand.ov });
   state.mcpNext = null;
   return finish(state, { status: 'started', change: label2 },

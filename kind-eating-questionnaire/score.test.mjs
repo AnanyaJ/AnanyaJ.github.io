@@ -259,3 +259,29 @@ test('25: a change that still feels hard (ease 4) holds back the offer', () => {
   assert.equal(offerDue(cis, 2), true);
   assert.equal(offerDue([wk(3, {}, null), wk(4, {}, null)], 1), false, 'ease must be known at the latest check-in');
 });
+
+/* Shared state helpers (used by both the web page and the MCP connector). */
+import { checkinFeedback, changesList, startChange, smallerOv } from './score.js';
+
+test('checkinFeedback: slips offer a smaller step, ease 4 says it still feels hard, sustain and hardest add their lines', () => {
+  const state = { answers: case1, startDate: '2026-12-01', override: null, extra: [],
+    weekly: [{ date: '2026-12-08', changes: { c1: { stick: 1 } }, more: ['fish'], hard: 'cravings' }, { date: '2026-12-15', changes: { c1: { stick: 3, c2: 4 } }, more: ['none'], sustain: 'tweaks' }] };
+  const w1 = checkinFeedback(state, 0);
+  assert.deepEqual(w1.map((x) => x.kind), ['stick', 'more', 'ifThen']);
+  assert.equal(w1[0].smaller.dose, 'replace chicken at 3 meals');
+  assert.match(w1[1].text, /eating more fish/);
+  const w2 = checkinFeedback(state, 1);
+  assert.deepEqual(w2.map((x) => x.kind), ['stick', 'hard', 'sustain']);
+  assert.ok(w2[2].openPlan);
+});
+
+test('startChange: a pick that is not the top candidate becomes a stepping stone to it', () => {
+  const state = { answers: { ...case1, a1: { chicken: 3, eggs: 2, pork: 2 }, c2: { chicken: 4, eggs: 2, pork: 2 } }, startDate: '2026-12-01', override: null, extra: [], weekly: [] };
+  const label = startChange(state, { ov: { style: 'one', targetId: 'pork', level: 'full' } }, '2026-12-15');
+  assert.equal(label, 'skip pork completely');
+  assert.equal(state.extra[0].id, 'c2');
+  assert.ok(state.extra[0].stepFor, 'stepping stone recorded');
+  assert.equal(state.pendingEvent, true);
+  assert.equal(changesList(state).length, 2);
+  assert.equal(smallerOv(state.answers, changesList(state)[1]).level, 'mealtype');
+});

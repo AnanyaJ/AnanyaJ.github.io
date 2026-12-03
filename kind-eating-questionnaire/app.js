@@ -2,9 +2,11 @@ import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
   buildPlan, recipeFor, suggestIfThen, topBarrier, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
-} from './score.js?v=2026-12-01r'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-01r';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash } from './backup.js?v=2026-12-01r';
+  changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
+  setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
+} from './score.js?v=2026-12-03a'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-03a';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash } from './backup.js?v=2026-12-03a';
 
 /* ---------- state ---------- */
 
@@ -369,7 +371,7 @@ const VIEWS = {
     if (shown) {
       return [
         h('h2', { style: 'margin-top:0' }, `Week ${state.shownResult + 1} check-in`),
-        checkinResult(state.shownResult, a, changes),
+        checkinResult(state.shownResult),
         nextChangePanel(a, changes),
         h('p', { class: 'muted' }, 'Your progress has changed. Save a fresh link so you don’t lose this week: ', h('button', { class: 'linkbtn', onclick: copyLink }, 'copy my progress link'), '.'),
         h('div', { class: 'actions' }, h('button', { class: 'secondary', onclick: () => { state.shownResult = null; go('results'); } }, 'Back to my plan')),
@@ -423,34 +425,17 @@ const STICK = [[4, 'All the way'], [3, 'Mostly'], [2, 'About half the time'], [1
 /* ---------- changes over time ---------- */
 
 // The first change is the plan from the questionnaire; later ones are added at weekly check-ins.
-function changesList(a) {
-  const first = buildPlan(a, state.override || {});
-  return [{ id: 'c1', ov: state.override || {}, start: state.startDate || todayISO(), stepFor: first.steppingStone?.id || null }, ...(state.extra || [])];
-}
+// The rules live in score.js (shared with the MCP connector); these wrap them with this page's state.
+function changesList() { return sharedChangesList(state, todayISO()); }
 const HIDDEN_TIPS = {
   baked: 'Plenty of bakeries and supermarkets sell vegan cakes and cookies, and flax eggs and plant milk work in most home baking.',
   butter: 'Olive oil or a plant-based butter works in almost everything.',
   gelatin: 'Gelatin turns up in gummy sweets, marshmallows and some desserts; look for versions made with agar or pectin.',
 };
-function planFor(a, c) { return c.ov?.hidden ? null : buildPlan(a, c.ov || {}); }
-function changeLabel(a, c) {
-  if (c.ov?.hidden) return `skip ${HIDDEN.find(([k]) => k === c.ov.hidden)[1]}`;
-  return planFor(a, c).dose;
-}
-function entriesFor(cid) { return (state.weekly || []).filter((ci) => ci.changes?.[cid]).map((ci) => ci.changes[cid]); }
+function entriesFor(cid) { return sharedEntriesFor(state, cid); }
 function weekOf(cid) { return entriesFor(cid).length + 1; }
-function isHabit(cid) { return habitWeek(entriesFor(cid)) != null; }
-function setChangeOv(cid, ov) {
-  if (cid === 'c1') { state.override = ov; state.ifThen = null; } else state.extra = (state.extra || []).map((c) => (c.id === cid ? { ...c, ov } : c));
-  state.pendingEvent = true;
-}
-function smallerOv(a, c) {
-  const p = planFor(a, c);
-  if (!p) return null;
-  const levels = p.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
-  const i = levels.indexOf(p.level);
-  return i > 0 ? { style: p.style, targetId: p.target.id, level: levels[i - 1] } : null;
-}
+function isHabit(cid) { return sharedIsHabit(state, cid); }
+function setChangeOv(cid, ov) { sharedSetChangeOv(state, cid, ov); }
 
 function yourChanges(a) {
   const changes = changesList(a);
@@ -464,45 +449,25 @@ function yourChanges(a) {
     h('p', { class: 'muted' }, `${prog.done} of ${prog.total} foods are now fully plant-based for you.`));
 }
 
-function checkinResult(i, a, changes) {
+function checkinResult(i) {
   const r = state.weekly[i];
-  const first = buildPlan(a, state.override || {});
-  const advice = [];
-  for (const c of changes) {
-    const e = r.changes?.[c.id];
-    if (!e) continue;
-    const name = changes.length > 1 ? `${cap(changeLabel(a, c))}: ` : '';
-    if (e.stick >= 3) advice.push(cap(`${name}${e.stick === 4 ? 'you stuck with it all the way this week.' : 'you mostly stuck with it this week.'}`));
-    else {
-      const smaller = smallerOv(a, c);
-      advice.push(h('span', {}, cap(`${name}${e.stick === 2 ? 'about halfway there, which still counts.' : 'it hasn’t really happened yet, and that’s common.'} `),
-        smaller ? [`A smaller step might help: ${buildPlan(a, smaller).dose}. `,
-          i === state.weekly.length - 1 && h('button', { class: 'secondary', onclick: () => { setChangeOv(c.id, smaller); logChoice({ type: 'smaller', change: c.id, dose: buildPlan(a, smaller).dose }); save(); render(); } }, 'Switch to it')] : null));
+  const latest = i === state.weekly.length - 1;
+  const items = checkinFeedback(state, i, todayISO()).map((it) => {
+    if (it.smaller) {
+      return h('span', {}, `${it.text} `, latest && h('button', { class: 'secondary', onclick: () => {
+        setChangeOv(it.smaller.changeId, it.smaller.ov);
+        logChoice({ type: 'smaller', change: it.smaller.changeId, dose: it.smaller.dose, ...(it.kind === 'sustain' ? { why: 'not sustainable' } : {}) });
+        save(); render();
+      } }, 'Switch to it'));
     }
-    if (e.c2 != null && e.c2 >= 4 && e.stick >= 3) advice.push(`${changes.length > 1 ? cap(changeLabel(a, c)) : 'It'} still feels hard, so there’s no rush to add anything new. Give it a few more weeks.`);
-    const hw = habitWeek(entriesFor(c.id));
-    if (hw != null && hw === entriesFor(c.id).indexOf(e) + 1) advice.push(`${cap(changeLabel(a, c))} is now a habit.`);
-  }
-  if (r.sustain === 'no') {
-    const c1 = changes[0], smaller = smallerOv(a, c1);
-    advice.push(h('span', {}, 'Thanks for being honest. A change only helps if you can keep it up, so it’s worth making it smaller. ',
-      smaller ? [`How about: ${buildPlan(a, smaller).dose}? `, i === state.weekly.length - 1 && h('button', { class: 'secondary', onclick: () => { setChangeOv(c1.id, smaller); logChoice({ type: 'smaller', change: c1.id, dose: buildPlan(a, smaller).dose, why: 'not sustainable' }); save(); render(); } }, 'Switch to it')]
-        : 'You can also pick a different change from your plan page with “Not for me right now”.'));
-  } else if (r.sustain === 'tweaks') {
-    advice.push(h('span', {}, 'Small tweaks often make the difference. Your if-then line and the tips on your plan page are a good place to start. ',
-      h('button', { class: 'secondary', onclick: () => { state.shownResult = null; go('results'); } }, 'Open my plan')));
-  }
-  const more = (r.more || []).filter((x) => x !== 'none').map((id) => byId[id]);
-  if (more.length) advice.push(`You’re eating more ${listJoin(more.map((x) => x.name))} than before. Try to fill the gap with plant foods rather than other animal products.`);
-  else if (first.steppingStone && entriesFor('c1').length <= 2) advice.push('And you’re not eating more chicken, eggs or fish to make up for it.');
-  if (r.hard && r.hard !== 'nothing') {
-    const ifThen = suggestIfThen(first.target, first.replacement, r.hard, null, a.a4);
-    advice.push(h('span', {}, `A new plan for the hard part: “If ${ifThen.if}, then ${ifThen.then}.” `,
-      h('button', { class: 'secondary', onclick: () => { state.ifThen = ifThen; save(); state.shownResult = null; go('results'); } }, 'Use this')));
-  }
+    if (it.kind === 'sustain' && !it.openPlan && !it.smaller) return `${it.text} You can also pick a different change from your plan page with “Not for me right now”.`;
+    if (it.openPlan) return h('span', {}, `${it.text} `, h('button', { class: 'secondary', onclick: () => { state.shownResult = null; go('results'); } }, 'Open my plan'));
+    if (it.ifThen) return h('span', {}, `${it.text} `, h('button', { class: 'secondary', onclick: () => { state.ifThen = it.ifThen; save(); state.shownResult = null; go('results'); } }, 'Use this'));
+    return it.text;
+  });
   return h('div', { class: 'card' },
     h('p', { class: 'muted' }, niceDate(r.date)),
-    advice.map((x) => h('p', {}, x)));
+    items.map((x) => h('p', {}, x)));
 }
 
 /* ---------- next changes ---------- */
@@ -588,31 +553,10 @@ function nextChangePanel(a, changes) {
 }
 
 // One alternative for a next change, picked by the reason (as for the first plan).
-function nextAlternative(a, changes, flow, cand, reason) {
-  const p = buildPlan(a, cand.ov);
-  if (reason === 'routine') {
-    const style = p.style === 'meal' ? 'one' : 'meal';
-    const c2 = flow.c2new[p.target.id] ?? a.c2?.[p.target.id];
-    return { ov: { style, targetId: p.target.id, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') } };
-  }
-  if (reason === 'hard') {
-    const levels = p.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
-    const k = levels.indexOf(p.level);
-    if (k > 0) return { ...cand, ov: { ...cand.ov, level: levels[k - 1] } };
-  }
-  const other = nextCandidates(a, changes, flow.c2new).find((x) => x.food.id !== p.target.id);
-  return other || null;
-}
+function nextAlternative(a, changes, flow, cand, reason) { return sharedNextAlternative(a, changes, flow.c2new, cand, reason); }
 
 function startChange(a, changes, cand, via) {
-  const top = nextChange(a, changes, state.nextFlow?.c2new || {});
-  if (cand.changeId) setChangeOv(cand.changeId, cand.ov);
-  else {
-    const id = `c${(state.extra || []).length + 2}`;
-    const stepFor = top && !top.ov.hidden && !cand.ov.hidden && top.ov.targetId !== cand.ov.targetId ? top.ov.targetId : null;
-    state.extra = [...(state.extra || []), { id, ov: cand.ov, start: todayISO(), stepFor }];
-    state.pendingEvent = true;
-  }
+  sharedStartChange(state, cand, todayISO(), state.nextFlow?.c2new || {});
   logChoice({ type: 'next', via, ov: cand.ov });
   state.nextFlow = null; state.shownResult = null;
   save(); go('results');

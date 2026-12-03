@@ -703,3 +703,114 @@ export function reaskFoods(a, changes) {
   const rem = remainingServings(a, changes);
   return rankProducts({ ...a, d1: 'action' }).filter((r) => rem[r.id] > 0).slice(0, 3);
 }
+
+/* ---------- progress state helpers (shared by the web page and the MCP connector) ---------- */
+
+// The saved state: { answers, startDate, override (first change's ov), extra (later changes),
+// weekly (check-ins), pendingEvent, ifThen, choiceLog, ... }. These read or update it; neither
+// surface keeps its own copy of these rules.
+
+const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// Every active change, the first plan first.
+export function changesList(state, today) {
+  const first = buildPlan(state.answers, state.override || {});
+  return [{ id: 'c1', ov: state.override || {}, start: state.startDate || today, stepFor: first.steppingStone?.id || null }, ...(state.extra || [])];
+}
+export const planFor = (a, c) => (c.ov?.hidden ? null : buildPlan(a, c.ov || {}));
+export function changeLabel(a, c) {
+  if (c.ov?.hidden) return `skip ${HIDDEN.find(([k]) => k === c.ov.hidden)[1]}`;
+  return planFor(a, c).dose;
+}
+// A change's check-in entries, up to check-in `upTo` (0-based, inclusive; default all).
+export function entriesFor(state, cid, upTo = Infinity) {
+  return (state.weekly || []).slice(0, upTo + 1).filter((ci) => ci.changes?.[cid]).map((ci) => ci.changes[cid]);
+}
+export const weekOf = (state, cid) => entriesFor(state, cid).length + 1;
+export const isHabit = (state, cid) => habitWeek(entriesFor(state, cid)) != null;
+
+// Switch a change to a new override; counts as "added, made smaller or swapped".
+export function setChangeOv(state, cid, ov) {
+  if (cid === 'c1') { state.override = ov; state.ifThen = null; } else state.extra = (state.extra || []).map((c) => (c.id === cid ? { ...c, ov } : c));
+  state.pendingEvent = true;
+}
+// One dose step smaller for a change, or null at the smallest dose.
+export function smallerOv(a, c) {
+  const p = planFor(a, c);
+  if (!p) return null;
+  const levels = p.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
+  const i = levels.indexOf(p.level);
+  return i > 0 ? { style: p.style, targetId: p.target.id, level: levels[i - 1] } : null;
+}
+
+// One alternative for a proposed next change, picked by the "not for me" reason.
+export function nextAlternative(a, changes, c2new, cand, reason) {
+  const p = buildPlan(a, cand.ov);
+  if (reason === 'routine') {
+    const style = p.style === 'meal' ? 'one' : 'meal';
+    const c2 = c2new[p.target.id] ?? a.c2?.[p.target.id];
+    return { ov: { style, targetId: p.target.id, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') } };
+  }
+  if (reason === 'hard') {
+    const levels = p.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
+    const k = levels.indexOf(p.level);
+    if (k > 0) return { ...cand, ov: { ...cand.ov, level: levels[k - 1] } };
+  }
+  return nextCandidates(a, changes, c2new).find((x) => x.food.id !== p.target.id) || null;
+}
+
+// Start a next change (or step up an existing one). A pick that isn't the top candidate becomes a
+// stepping stone to it. Returns the new change's label.
+export function startChange(state, cand, today, c2new = {}) {
+  const a = state.answers;
+  const changes = changesList(state, today);
+  const top = nextChange(a, changes, c2new);
+  if (cand.changeId) setChangeOv(state, cand.changeId, cand.ov);
+  else {
+    const id = `c${(state.extra || []).length + 2}`;
+    const stepFor = top && !top.ov.hidden && !cand.ov.hidden && top.ov.targetId !== cand.ov.targetId ? top.ov.targetId : null;
+    state.extra = [...(state.extra || []), { id, ov: cand.ov, start: today, stepFor }];
+    state.pendingEvent = true;
+  }
+  return changeLabel(a, { ov: cand.ov });
+}
+
+// The feedback for check-in i, as a list of items in display order. Each has `text`; some carry an
+// action the surface can offer: `smaller` ({ changeId, ov, dose }), `ifThen` ({ if, then }), or
+// `openPlan` (point them back to their if-then line and tips).
+export function checkinFeedback(state, i, today) {
+  const a = state.answers;
+  const r = state.weekly[i];
+  const changes = changesList(state, today);
+  const first = buildPlan(a, state.override || {});
+  const items = [];
+  const smallerFor = (c) => { const ov = smallerOv(a, c); return ov ? { changeId: c.id, ov, dose: buildPlan(a, ov).dose } : null; };
+  for (const c of changes) {
+    const e = r.changes?.[c.id];
+    if (!e) continue;
+    const name = changes.length > 1 ? `${capFirst(changeLabel(a, c))}: ` : '';
+    if (e.stick >= ON_TRACK) items.push({ kind: 'stick', changeId: c.id, text: capFirst(`${name}${e.stick === 4 ? 'you stuck with it all the way this week.' : 'you mostly stuck with it this week.'}`) });
+    else {
+      const smaller = smallerFor(c);
+      items.push({ kind: 'stick', changeId: c.id, smaller,
+        text: capFirst(`${name}${e.stick === 2 ? 'about halfway there, which still counts.' : 'it hasn’t really happened yet, and that’s common.'}`) + (smaller ? ` A smaller step might help: ${smaller.dose}.` : '') });
+    }
+    if (e.c2 != null && e.c2 >= 4 && e.stick >= ON_TRACK) items.push({ kind: 'hard', changeId: c.id, text: `${changes.length > 1 ? capFirst(changeLabel(a, c)) : 'It'} still feels hard, so there’s no rush to add anything new. Give it a few more weeks.` });
+    const upTo = entriesFor(state, c.id, i);
+    if (habitWeek(upTo) === upTo.length) items.push({ kind: 'habit', changeId: c.id, text: `${capFirst(changeLabel(a, c))} is now a habit.` });
+  }
+  if (r.sustain === 'no') {
+    const smaller = smallerFor(changes[0]);
+    items.push({ kind: 'sustain', smaller, text: `Thanks for being honest. A change only helps if you can keep it up, so it’s worth making it smaller.${smaller ? ` How about: ${smaller.dose}?` : ''}` });
+  } else if (r.sustain === 'tweaks') {
+    items.push({ kind: 'sustain', openPlan: true, text: 'Small tweaks often make the difference. Your if-then line and the tips in your plan are a good place to start.' });
+  }
+  const more = (r.more || []).filter((x) => x !== 'none').map((id) => byId[id]);
+  if (more.length) items.push({ kind: 'more', text: `You’re eating more ${listJoin(more.map((x) => x.name))} than before. Try to fill the gap with plant foods rather than other animal products.` });
+  else if (first.steppingStone && entriesFor(state, 'c1', i).length <= 2) items.push({ kind: 'more', text: 'And you’re not eating more chicken, eggs or fish to make up for it.' });
+  if (r.hard && r.hard !== 'nothing') {
+    const it = suggestIfThen(first.target, first.replacement, r.hard, null, a.a4);
+    items.push({ kind: 'ifThen', ifThen: { if: it.if, then: it.then }, text: `A new plan for the hard part: “If ${it.if}, then ${it.then}.”` });
+  }
+  return items;
+}

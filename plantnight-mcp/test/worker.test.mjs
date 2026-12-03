@@ -293,3 +293,13 @@ test('explain: why this food, tiers and evidence', async () => {
   const ev = await ok('explain', { topic: 'evidence' });
   assert.ok(ev.references.length >= 10);
 });
+
+// The connector's check-in feedback is the web page's, word for word.
+import { checkinFeedback } from '../../kind-eating-questionnaire/score.js';
+test('check_in feedback matches the web page (shared checkinFeedback)', async () => {
+  const plan = await ok('recommend_plan', { answers: { a1: { chicken: 8, pork: 4, beef: 4 }, a2: { chicken: ['lunch'] }, c2: { chicken: 4, pork: 2, beef: 2 }, d1: 'pre-action', d2: 'one' }, today: '2026-12-01' });
+  const ci = await ok('check_in', { plan_code: plan.plan_code, date: '2026-12-08', changes: [{ change_id: 'c1', stick: 1 }], more: ['fish'], hardest: 'cravings' });
+  const state = await decodeBackup(ci.plan_code);
+  const web = checkinFeedback(state, 0).map((x) => x.text);
+  for (const t of web) assert.ok(ci.feedback.includes(t), `missing: ${t}`);
+});
