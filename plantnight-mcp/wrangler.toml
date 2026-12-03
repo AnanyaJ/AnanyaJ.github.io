@@ -1,0 +1,10 @@
+# Plantnight MCP connector. Deploy with Cloudflare Workers Builds (connect this repo, root directory
+# plantnight-mcp) or `npx wrangler deploy` from this folder.
+name = "plantnight"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# Request bodies hold questionnaire answers, so only invocation status and timing are kept.
+[observability]
+enabled = false

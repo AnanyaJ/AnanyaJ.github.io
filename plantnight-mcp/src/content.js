@@ -1,0 +1,167 @@
+// Fixed text the connector serves: the questionnaire, server instructions, prompts and resources.
+// Question wording matches the browser version (kind-eating-questionnaire/app.js).
+import { PRODUCTS, FREQ, MEALS, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS } from '../../kind-eating-questionnaire/score.js';
+
+export const WEB_URL = 'https://ananyaj.github.io/kind-eating-questionnaire/';
+
+const opts = (pairs) => pairs.map(([value, label]) => ({ value, label }));
+const SCALE5 = [1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }));
+
+export const MOTIVES = [['taste', 'Taste'], ['price', 'Price'], ['convenience', 'Convenience'], ['health', 'Health'],
+  ['weight', 'Weight control'], ['mood', 'Mood'], ['familiarity', 'Familiarity'], ['natural', 'Natural ingredients'],
+  ['ethics', 'Ethics (how the food was produced)']];
+export const C1_STATEMENTS = [['a', 'Meals without meat feel less enjoyable'], ['b', 'I feel good when I picture a meal with meat'],
+  ['c', 'Eating meat is natural and my choice to make'], ['d', "I'd struggle to feel full or healthy without it"]];
+
+export const QUESTIONNAIRE = [
+  {
+    id: 'A', title: 'What you eat now', intro: 'Roughly what you eat now, and where.',
+    questions: [
+      { id: 'a1', code: 'A1', prompt: 'In a typical week, how many times do you eat each of these?', type: 'grid', required: true,
+        rows: PRODUCTS.map((p) => ({ id: p.id, label: p.label })), options: FREQ.map((f) => ({ value: f.label, label: f.label })),
+        answer_format: 'Object of food id → times a week as a number (it is bucketed into 0, 1–2, 3–5, 6–10, 11+) or one of those labels. Foods left out count as 0.' },
+      { id: 'a2', code: 'A2', prompt: 'At which meals do you usually eat these?', hint: 'For the products you eat 3+ times a week.', type: 'multi-grid',
+        condition: 'Only for foods eaten 3 or more times a week.', options: MEALS.map((m) => ({ value: m, label: m })),
+        answer_format: 'Object of food id → array of meals, e.g. {"chicken": ["lunch", "dinner"]}.' },
+      { id: 'a3', code: 'A3', prompt: 'How often are your meals…', type: 'grid', rows: PLACES.map(([id, label]) => ({ id, label })),
+        options: HOW_OFTEN.map((label, i) => ({ value: i, label })),
+        answer_format: 'Object of place id → 0–4 (Never, Rarely, Sometimes, Often, Most meals) or the label.' },
+      { id: 'a4', code: 'A4', prompt: 'Who decides what is cooked at home?', type: 'choice', options: opts([['me', 'Me'], ['shared', 'Shared'], ['other', 'Someone else']]) },
+      { id: 'a5', code: 'A5', prompt: 'Name the 3 dishes with animal products you eat most often.', hint: 'Separate them with commas.', type: 'text',
+        answer_format: 'A string, e.g. "chicken stir-fry, omelette, tuna sandwich".' },
+      { id: 'a6', code: 'A6', prompt: 'How do you feel about these plant-based foods?', hint: 'Skip any you haven’t tried. Only foods they’re happy to eat get suggested.', type: 'grid',
+        rows: PLANT_FOODS.map(([id, label]) => ({ id, label })), options: opts([['like', 'Like'], ['unsure', 'Not sure'], ['dislike', 'Not for me']]),
+        answer_format: 'Object of plant food id → "like", "unsure" or "dislike".' },
+    ],
+  },
+  {
+    id: 'B', title: 'Why you might change', intro: 'What would make a change worth it for you.',
+    questions: [
+      { id: 'b1', code: 'B1', prompt: 'When you choose what to eat on a typical day, how important is…', hint: '1 = not at all, 5 = very.', type: 'grid',
+        rows: MOTIVES.map(([id, label]) => ({ id, label })), options: SCALE5, answer_format: 'Object of motive id → 1–5.' },
+      { id: 'b2', code: 'B2', prompt: 'If you ate fewer animal products, which reasons would matter to you?', hint: 'Tick all that apply.', type: 'multi',
+        options: opts(REASONS), answer_format: 'Array of reason ids.' },
+      { id: 'b3', code: 'B3', prompt: 'Which one of those reasons matters most?', type: 'choice', condition: 'Only when B2 has more than one reason.',
+        options: opts(REASONS), answer_format: 'One reason id from B2.' },
+      { id: 'b4', code: 'B4', prompt: 'How much do you agree: “How farm animals are treated matters to me.”', hint: '1 = strongly disagree, 5 = strongly agree.', type: 'scale', options: SCALE5 },
+    ],
+  },
+  {
+    id: 'C', title: 'What gets in the way', intro: 'What might make it harder.',
+    questions: [
+      { id: 'c1', code: 'C1', prompt: 'How much do you agree?', hint: '1 = strongly disagree, 5 = strongly agree.', type: 'grid',
+        rows: C1_STATEMENTS.map(([id, label]) => ({ id, label })), options: SCALE5, answer_format: 'Object of statement id (a–d) → 1–5.' },
+      { id: 'c2', code: 'C2', prompt: 'How hard would it be to skip each of these for two weeks?', hint: '1 = very easy, 5 = very hard.', type: 'grid',
+        condition: 'Only for foods eaten 3 or more times a week. This matters for the plan, so try not to skip it.', options: SCALE5,
+        answer_format: 'Object of food id → 1–5.' },
+      { id: 'c3', code: 'C3', prompt: 'Which of these would get in the way?', hint: 'Tick all that apply.', type: 'multi', options: opts(BARRIERS), answer_format: 'Array of barrier ids.' },
+      { id: 'c4', code: 'C4', prompt: 'Have you tried eating fewer animal products before?', type: 'choice',
+        options: opts([['never', 'Never'], ['stuck', 'Yes, and it stuck'], ['partly', 'Partly stuck'], ['gaveup', 'Gave up']]) },
+      { id: 'c4why', code: 'C4 follow-up', prompt: 'What got in the way?', type: 'text', condition: 'Only when C4 is "partly" or "gaveup".' },
+    ],
+  },
+  {
+    id: 'D', title: 'Where you are now', intro: 'So the first step is the right size for you.',
+    questions: [
+      { id: 'd1', code: 'D1', prompt: 'Which best describes you right now?', type: 'choice', required: true, options: opts(STAGES) },
+      { id: 'd2', code: 'D2', prompt: 'Which kind of change suits you best?', type: 'choice',
+        options: opts([['one', 'Cut one food completely'], ['meal', 'Make one meal of the day plant-based']]) },
+      { id: 'd4', code: 'D3', prompt: 'Anything in the next 2 weeks that changes your routine?', hint: 'Travel, holidays, a move, a new job…', type: 'choice',
+        options: opts([['yes', 'Yes'], ['no', 'No']]) },
+      { id: 'd4what', code: 'D3 follow-up', prompt: 'What is it?', type: 'text', condition: 'Only when D3 is "yes".' },
+    ],
+  },
+];
+
+export const ASKING_TIPS = [
+  'Ask one section at a time in plain conversation, grouping a grid into one question ("Roughly how many times a week do you eat chicken, eggs, fish…?").',
+  'People can skip anything. Only A1 (what they eat) is needed for a plan; C2 (how hard each food would be) and D1 (stage) make it fit much better.',
+  'Don’t read out ids or numbers for scales unless it helps; turn their words into the answer values yourself.',
+  'Never pressure or judge. If they eat none of the listed foods, there is nothing to swap.',
+];
+
+export const INSTRUCTIONS = `Plantnight helps people eat fewer animal products, one small change at a time, starting with the foods that affect the most animals. It follows a research-backed questionnaire and two-week plans with weekly check-ins.
+
+How to run it:
+- To start, call get_questionnaire, then ask the questions in conversation, one section at a time. Let people skip questions. Then call recommend_plan with their answers.
+- Present the plan warmly and practically, with no guilt or lecturing. If they say it isn't for them, call adjust_plan with their main reason (too hard, don't want to give up that food, doesn't fit my routine).
+- Every tool that changes progress returns a new plan_code. Always pass the most recent plan_code to the next tool call. Never invent or edit a plan code. After a new code, offer to save it (for example to memory or a project). If they decline, show it so they can keep it. The code holds their answers, so it should be kept private.
+- Check-ins are weekly. Before calling check_in, ask the questions listed in the latest result's check_in_questions. Offer to set up a weekly reminder if this app can schedule one; Plantnight can't message anyone by itself.
+- Respect "I'm happy where I am". Only offer a next change when a check_in result says one is due, then call next_change.
+- When people ask what to eat or order, follow the eating_guidelines in the latest result (call progress if you don't have them). Check a chain's current menu with web search when you can, say when you're unsure, and never present a guess as a real menu item.
+- Plantnight never gives medical advice. If someone says a change made them feel unwell, suggest a smaller step and talking to a doctor or dietitian.
+- The same plan opens in the browser version: each result includes a restore_link.`;
+
+export const PROMPTS = [
+  { name: 'start_plantnight', title: 'Start Plantnight', description: 'Answer a short questionnaire and get one plant-based change to try for two weeks.',
+    arguments: [],
+    text: () => 'I’d like to start Plantnight. Please use the Plantnight connector: get the questionnaire, ask me the questions a section at a time, then give me my plan.' },
+  { name: 'weekly_check_in', title: 'Weekly check-in', description: 'Check in on your Plantnight changes for the past week.',
+    arguments: [{ name: 'plan_code', description: 'Your Plantnight plan code, if you have it handy', required: false }],
+    text: (args) => `It’s time for my weekly Plantnight check-in.${args.plan_code ? ` My plan code is ${args.plan_code}.` : ' If you don’t have my plan code, ask me for it.'} Call progress to see which questions to ask, ask me them, then call check_in.` },
+  { name: 'what_to_order', title: 'What should I order?', description: 'Ideas for what to eat or order that fit your current Plantnight changes.',
+    arguments: [{ name: 'plan_code', description: 'Your Plantnight plan code, if you have it handy', required: false },
+      { name: 'where', description: 'Where you’re eating, e.g. a chain, a cuisine or home', required: false }],
+    text: (args) => `What should I order${args.where ? ` at ${args.where}` : ''}?${args.plan_code ? ` My Plantnight plan code is ${args.plan_code}.` : ' If you don’t have my Plantnight plan code, ask me for it.'} Call progress for my eating guidelines, then suggest a few options that follow them.` },
+];
+
+export const REFERENCES = {
+  graca19: ['Graça, Godinho & Truninger (2019). Reducing meat consumption and following plant-based diets: current evidence and future directions to inform integrated transitions. Trends in Food Science & Technology.', 'https://ciencia.iscte-iul.pt/publications/reducing-meat-consumption-and-following-plant-based-diets-current-evidence-and-future-directions-to/63126?lang=en'],
+  whittle24: ['Whittle, Nash, Haggar & Whitmarsh (2024). The inclusion of habits in the stage model of self-regulated behavior change. Frontiers in Psychology.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11578820'],
+  faun26: ['Faunalytics (2026). Animal Product Impact Scales 2026.', 'https://faunalytics.org/animal-product-impact-scales-2026-updated-u-s-estimates-and-the-u-k-s-first-animal-product-impact-data/'],
+  green25: ['Green, Smith & Mathur (2025). Meaningfully reducing consumption of meat and animal products is an unsolved problem: a meta-analysis.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12376840/'],
+  bianchi18: ['Bianchi, Dorsel, Garnett, Aveyard & Jebb (2018). Interventions targeting conscious determinants of human behaviour to reduce the demand for meat.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6194670'],
+  frie22: ['Frie, Stewart, Piernas, Cook & Jebb (2022). Randomized trial of an online self-regulation intervention to reduce meat consumption. European Journal of Nutrition 61(5).', 'https://link.springer.com/article/10.1007/s00394-022-02828-9'],
+  steptoe95: ['Steptoe, Pollard & Wardle (1995). Development of a measure of the motives underlying the selection of food: the Food Choice Questionnaire. Appetite 25(3).', 'https://agris.fao.org/search/en/records/65e00b616eef00c2cea3a5ef'],
+  motives21: ['Anderson & Milyavskaya, Faunalytics (2021). Going Vegan or Vegetarian: Motivations & Influences.', 'https://faunalytics.org/going-veg-motivations-and-influences/'],
+  mathur21: ['Mathur et al. (2021). Interventions to reduce meat consumption by appealing to animal welfare: meta-analysis and evidence-based recommendations. Appetite 164.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9205607'],
+  graca15: ['Graça, Calheiros & Oliveira (2015). Attached to meat? (Un)willingness and intentions to adopt a more plant-based diet. Appetite 95.', 'https://research.rug.nl/en/publications/attached-to-meat-unwillingness-and-intentions-to-adopt-a-more-pla/'],
+  barriers22: ['Anderson & Milyavskaya, Faunalytics (2022). Going Vegan or Vegetarian: Barriers and Strategies.', 'https://faunalytics.org/going-veg-barriers-and-strategies'],
+  formerveg: ['Faunalytics. A Summary of Faunalytics’ Study of Current and Former Vegetarians and Vegans.', 'https://faunalytics.org/a-summary-of-faunalytics-study-of-current-and-former-vegetarians-and-vegans/'],
+  paths21: ['Faunalytics (2021). Going Vegan or Vegetarian: Many Paths to One Goal.', 'https://faunalytics.org/going-veg-many-paths/'],
+  tomasik: ['Tomasik. How Much Direct Suffering Is Caused by Various Animal Foods?', 'https://reducing-suffering.org/how-much-direct-suffering-is-caused-by-various-animal-foods'],
+  loy16: ['Loy, Wieber, Gollwitzer & Oettingen (2016). Supporting sustainable food consumption: mental contrasting with implementation intentions. Frontiers in Psychology 7:607.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4850472'],
+  veganuary: ['Vegconomist (2026). Six months after Veganuary, 82% of participants halved animal product consumption.', 'https://vegconomist.com/society/charity-campaigns/six-months-after-veganuary-82-participants-halved-animal-product-consumption/'],
+  lally10: ['Lally et al. (2010), European Journal of Social Psychology, summarized in How to form a habit. BPS Research Digest.', 'https://bps.org.uk/research-digest/how-form-habit'],
+  gardner12: ['Gardner, Lally & Wardle (2012). Making health habitual. British Journal of General Practice.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC3505409'],
+};
+
+export const TIERS_TEXT = 'Chicken, eggs, fish and shellfish are high impact; pork and turkey are middle; beef and dairy are low. That follows published rankings of how many animals each serving affects, and how much they suffer {faun26} (turkey isn’t ranked on its own, so its tier is a best guess). The working weights of 10, 3 and 1 only keep that order; the real gaps are much larger {faun26}{tomasik}. The scores put someone’s options in order. They aren’t a count of animals. One thing to avoid: swapping beef or pork for chicken or fish. It can feel like progress, but it means more animals, not fewer {faun26}{green25}.';
+
+export const METHOD_TEXT = `# How Plantnight works
+
+Plantnight picks one change at a time, sized to fit, and builds from there.
+
+- **Which food.** Each food’s score is how often someone eats it × its impact tier × how easy they say skipping it would be. Ease counts double for people who aren’t sure they want to change yet, so an easy first win can lead {faun26}{paths21}.
+- **How big a step.** Stage of change sets the dose: a few meals, one meal type, or the whole food; or one meal of the day made plant-based on some or all days. Smaller, specific goals with a plan for tricky moments (“if… then…”) work better than vague intentions {graca19}{bianchi18}{frie22}{loy16}.
+- **Two-week trials and weekly check-ins.** Every plan is a two-week trial. Weekly check-ins catch slips early, offer a smaller step after one, and watch for eating more of other animal products to make up for it {green25}{barriers22}.
+- **Next changes at the person’s pace.** Another change is offered only after two on-track weeks with nothing eaten more of, and only if the current change feels easy enough. “Not yet” and “I’m happy where I am” are respected {whittle24}{paths21}.
+- **Habits.** A change counts as a habit after three easy, on-track weeks in a row, and no earlier than week 6. Habits usually take weeks to months to form {lally10}{gardner12}.
+- **Barriers first.** The support tips target the biggest barrier. Feeling unwell is the strongest predictor of lapsing, and cost strategies were the ones that protected against giving up {barriers22}{formerveg}.
+
+## Tiers
+
+${TIERS_TEXT}
+
+## Limits of the evidence
+
+No study has tested a tailored, single-product two-week swap like this one, so Plantnight combines evidence rather than copying a proven program. Many trials only measure short-term, self-reported effects {green25}{mathur21}; barrier data are correlational {barriers22}; impact weights depend on contested assumptions {tomasik}; and the questionnaire itself hasn’t been validated yet {steptoe95}{graca15}.
+
+## References
+
+{REFERENCES}
+`;
+
+// Number citations ({key}) by first appearance and list just those references, in that order.
+// A {REFERENCES} placeholder is replaced with the list; otherwise it is returned separately.
+export function cite(text) {
+  const order = [];
+  const body = text.replace(/\{(\w+)\}/g, (m, k) => {
+    if (k === 'REFERENCES' || !REFERENCES[k]) return m;
+    if (!order.includes(k)) order.push(k);
+    return `[${order.indexOf(k) + 1}]`;
+  });
+  const refs = order.map((k, i) => ({ n: i + 1, title: REFERENCES[k][0], url: REFERENCES[k][1] }));
+  const list = refs.map((r) => `${r.n}. ${r.title} ${r.url}`).join('\n');
+  return { text: body.replace('{REFERENCES}', list), refs, list };
+}

@@ -1,0 +1,119 @@
+// Plantnight MCP connector: a stateless MCP server (Streamable HTTP, JSON responses) on Cloudflare Workers.
+// No dependencies, no storage, and request bodies are never logged.
+import { TOOLS, InputError } from './tools.js';
+import { INSTRUCTIONS, PROMPTS, METHOD_TEXT, QUESTIONNAIRE, ASKING_TIPS, cite } from './content.js';
+import { eatingGuidelinesReference } from './guidelines.js';
+
+export const SERVER_INFO = { name: 'Plantnight', title: 'Plantnight', version: '1.0.0', websiteUrl: 'https://ananyaj.github.io/kind-eating-questionnaire/' };
+const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+const MAX_BODY = 64 * 1024;
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Accept, Mcp-Protocol-Version, Mcp-Session-Id, Last-Event-ID, Authorization',
+  'Access-Control-Expose-Headers': 'Mcp-Session-Id',
+};
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...CORS } });
+
+const RESOURCES = [
+  { uri: 'plantnight://method', name: 'method', title: 'How Plantnight works', description: 'The evidence summary and references behind the method.', mimeType: 'text/markdown',
+    read: () => cite(METHOD_TEXT).text },
+  { uri: 'plantnight://questionnaire', name: 'questionnaire', title: 'Plantnight questionnaire', description: 'The full question list with answer options.', mimeType: 'application/json',
+    read: () => JSON.stringify({ sections: QUESTIONNAIRE, asking_tips: ASKING_TIPS }, null, 1) },
+  { uri: 'plantnight://guidelines', name: 'guidelines', title: 'Eating guidelines', description: 'The full eating rules and what each level allows.', mimeType: 'text/markdown',
+    read: eatingGuidelinesReference },
+];
+
+const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+
+export async function handleRpc(msg) {
+  if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return rpcError(msg?.id, -32600, 'Invalid request');
+  const { id, method, params = {} } = msg;
+  if (id === undefined) return null; // a notification: nothing to answer
+  const ok = (result) => ({ jsonrpc: '2.0', id, result });
+  switch (method) {
+    case 'initialize': {
+      const asked = params.protocolVersion;
+      return ok({
+        protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[1],
+        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false } },
+        serverInfo: SERVER_INFO,
+        instructions: INSTRUCTIONS,
+      });
+    }
+    case 'ping': return ok({});
+    case 'tools/list':
+      return ok({ tools: TOOLS.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations })) });
+    case 'tools/call': {
+      const tool = TOOLS.find((t) => t.name === params.name);
+      if (!tool) return rpcError(id, -32602, `Unknown tool: ${params.name}`);
+      try {
+        const { text, data } = await tool.handler(params.arguments || {});
+        return ok({ content: [{ type: 'text', text }], structuredContent: data });
+      } catch (e) {
+        if (e instanceof InputError) return ok({ content: [{ type: 'text', text: e.message }], isError: true });
+        console.error('tool failed', params.name, e?.stack || String(e)); // no arguments: they can hold answers
+        return ok({ content: [{ type: 'text', text: 'Something went wrong in Plantnight. Please try again.' }], isError: true });
+      }
+    }
+    case 'prompts/list':
+      return ok({ prompts: PROMPTS.map(({ name, title, description, arguments: args }) => ({ name, title, description, arguments: args })) });
+    case 'prompts/get': {
+      const p = PROMPTS.find((x) => x.name === params.name);
+      if (!p) return rpcError(id, -32602, `Unknown prompt: ${params.name}`);
+      const args = params.arguments || {};
+      return ok({ description: p.description, messages: [{ role: 'user', content: { type: 'text', text: p.text(args) } }] });
+    }
+    case 'resources/list':
+      return ok({ resources: RESOURCES.map(({ read, ...r }) => r) });
+    case 'resources/templates/list':
+      return ok({ resourceTemplates: [] });
+    case 'resources/read': {
+      const r = RESOURCES.find((x) => x.uri === params.uri);
+      if (!r) return rpcError(id, -32002, `Resource not found: ${params.uri}`);
+      return ok({ contents: [{ uri: r.uri, mimeType: r.mimeType, text: r.read() }] });
+    }
+    default:
+      return rpcError(id, -32601, `Method not found: ${method}`);
+  }
+}
+
+const PRIVACY = `Plantnight connector
+
+This is the Model Context Protocol endpoint for Plantnight, which helps people eat fewer animal products one small change at a time. Add https://<this host>/mcp to an AI app as a custom connector.
+
+Privacy: there are no accounts and no database. Answers pass through the AI app and this server for each request and are not kept. Request bodies are never logged. Progress lives in a plan code that the AI app or the person keeps. The code is compressed, not encrypted, so anyone with it can read the answers in it: keep it private.
+
+Plantnight doesn't give medical advice.
+
+Browser version: https://ananyaj.github.io/kind-eating-questionnaire/
+`;
+
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    if (url.pathname === '/' || url.pathname === '/privacy') {
+      return new Response(PRIVACY.replace('<this host>', url.host), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    }
+    if (url.pathname !== '/mcp') return new Response('Not found', { status: 404 });
+    if (request.method === 'GET') return new Response('This server does not offer an event stream. Send JSON-RPC with POST.', { status: 405, headers: { Allow: 'POST, OPTIONS', ...CORS } });
+    if (request.method === 'DELETE') return new Response(null, { status: 405, headers: { Allow: 'POST, OPTIONS', ...CORS } });
+    if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST, OPTIONS', ...CORS } });
+
+    if (Number(request.headers.get('Content-Length') || 0) > MAX_BODY) return json(rpcError(null, -32600, 'Request too large'), 413);
+    const raw = await request.text();
+    if (raw.length > MAX_BODY) return json(rpcError(null, -32600, 'Request too large'), 413);
+    let msg;
+    try { msg = JSON.parse(raw); } catch { return json(rpcError(null, -32700, 'Parse error'), 400); }
+
+    if (Array.isArray(msg)) {
+      if (!msg.length || msg.length > 20) return json(rpcError(null, -32600, 'Invalid request'), 400);
+      const out = (await Promise.all(msg.map(handleRpc))).filter(Boolean);
+      return out.length ? json(out) : new Response(null, { status: 202, headers: CORS });
+    }
+    const res = await handleRpc(msg);
+    return res ? json(res) : new Response(null, { status: 202, headers: CORS });
+  },
+};

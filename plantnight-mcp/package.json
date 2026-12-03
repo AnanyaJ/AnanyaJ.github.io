@@ -1,0 +1,11 @@
+{
+  "name": "plantnight-mcp",
+  "private": true,
+  "type": "module",
+  "description": "Plantnight as an MCP connector on Cloudflare Workers",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  }
+}

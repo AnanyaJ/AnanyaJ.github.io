@@ -1,0 +1,661 @@
+// The Plantnight tools. Each takes a plan code (the browser version's progress code) and returns a new
+// one, so nothing is stored on the server. All plan rules come from the browser version's engine.
+import {
+  PRODUCTS, FREQ, MEALS, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, byId,
+  buildPlan, alternativeFor, menuOptions, suggestIfThen, recipeFor, listJoin,
+  CUT_LEVELS, MEAL_LEVELS, REJECT_REASONS, HIDDEN, ON_TRACK, offerDue, habitWeek, askEaseFromWeek,
+  remainingServings, progress as foodsProgress, nextCandidates, nextChange, reaskFoods,
+} from '../../kind-eating-questionnaire/score.js';
+import { backupData, encodeBackup, decodeBackup, restoreLink } from '../../kind-eating-questionnaire/backup.js';
+import { QUESTIONNAIRE, ASKING_TIPS, MOTIVES, C1_STATEMENTS, WEB_URL, TIERS_TEXT, METHOD_TEXT, cite } from './content.js';
+
+export class InputError extends Error {}
+const fail = (msg) => { throw new InputError(msg); };
+
+const STICK = [[4, 'All the way'], [3, 'Mostly'], [2, 'About half the time'], [1, 'A little'], [0, 'Not at all']];
+const STICK_IDS = { all_the_way: 4, mostly: 3, about_half: 2, a_little: 1, not_at_all: 0 };
+const HIDDEN_TIPS = {
+  baked: 'Plenty of bakeries and supermarkets sell vegan cakes and cookies, and flax eggs and plant milk work in most home baking.',
+  butter: 'Olive oil or a plant-based butter works in almost everything.',
+  gelatin: 'Gelatin turns up in gummy sweets, marshmallows and some desserts; look for versions made with agar or pectin.',
+};
+const MEAT_FISH = ['chicken', 'turkey', 'fish', 'shellfish', 'pork', 'beef'];
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const label = (list, id) => (list.find(([k]) => k === id) || [])[1];
+
+/* ---------- dates ---------- */
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const todayUTC = () => new Date().toISOString().slice(0, 10);
+function dateArg(v, name) {
+  if (v == null) return todayUTC();
+  if (typeof v !== 'string' || !ISO.test(v) || Number.isNaN(Date.parse(v))) fail(`${name} must be a date like 2026-12-03.`);
+  return v;
+}
+function addDays(iso, n) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/* ---------- plan codes ---------- */
+
+const MAX_CODE = 20000;
+async function readCode(code) {
+  if (typeof code !== 'string' || !code.trim()) fail('plan_code is required. Ask the person for their Plantnight plan code, or start with recommend_plan.');
+  const c = code.trim().replace(/^.*#restore=/, ''); // a whole restore link works too
+  if (c.length > MAX_CODE) fail('That plan code is too long to be a Plantnight code.');
+  let data;
+  try { data = await decodeBackup(c); } catch (e) {
+    fail(String(e.message).includes('newer') ? 'That plan code was made by a newer version of Plantnight.' : 'That isn’t a Plantnight plan code this connector can read. It may have been cut short when it was copied.');
+  }
+  const { v, savedAt, ...state } = data;
+  if (!state.plannedAt) fail('That plan code has answers but no plan yet. Call recommend_plan with the answers to make one.');
+  state.extra ||= [];
+  state.weekly ||= [];
+  return state;
+}
+// The browser version's backup format, plus two keys only the connector reads (the browser keeps
+// "menu" too; "mcpNext" is the next-change flow in progress).
+async function writeCode(state) {
+  const data = backupData(state);
+  if (state.menu) data.menu = true;
+  if (state.mcpNext) data.mcpNext = state.mcpNext;
+  return encodeBackup(data);
+}
+function logChoice(state, entry) { (state.choiceLog ||= []).push({ at: new Date().toISOString(), ...entry }); }
+
+/* ---------- answers ---------- */
+
+const FREQ_LABELS = Object.fromEntries(FREQ.map((f, i) => [f.label.replace('–', '-'), i]));
+function freqIndex(v, food) {
+  if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+    const n = Math.round(v);
+    return n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 10 ? 3 : 4;
+  }
+  if (typeof v === 'string') {
+    const k = v.trim().replace(/[–—]/g, '-').replace(/\s/g, '');
+    if (k in FREQ_LABELS) return FREQ_LABELS[k];
+    if (/^\d+(\.\d+)?$/.test(k)) return freqIndex(Number(k), food);
+  }
+  return fail(`a1.${food} should be times a week as a number, or one of 0, 1–2, 3–5, 6–10, 11+.`);
+}
+const oneOf = (v, ids, name) => (ids.includes(v) ? v : fail(`${name} should be one of: ${ids.join(', ')}.`));
+const scale = (v, name) => (Number.isInteger(v) && v >= 1 && v <= 5 ? v : fail(`${name} should be a whole number from 1 to 5.`));
+const obj = (v, name) => (v == null ? {} : typeof v === 'object' && !Array.isArray(v) ? v : fail(`${name} should be an object.`));
+const arr = (v, name) => (v == null ? [] : Array.isArray(v) ? v : fail(`${name} should be a list.`));
+const text = (v, name, max = 300) => (v == null || v === '' ? undefined : typeof v === 'string' && v.length <= max ? v.trim() : fail(`${name} should be text up to ${max} characters.`));
+const ids = (list) => list.map(([k]) => k);
+const FOOD_IDS = PRODUCTS.map((p) => p.id);
+const keyIn = (k, allowed, name) => (allowed.includes(k) ? k : fail(`${name} has an unknown key "${k}". Use: ${allowed.join(', ')}.`));
+
+// Turns the AI's answers into the browser version's answer format. Returns notes on anything assumed.
+export function normalizeAnswers(raw) {
+  const r = obj(raw, 'answers');
+  const notes = [];
+  const a = { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {} };
+  const a1 = obj(r.a1, 'a1');
+  if (!Object.keys(a1).length) fail('a1 (how often they eat each food) is needed for a plan.');
+  for (const [k, v] of Object.entries(a1)) a.a1[keyIn(k, FOOD_IDS, 'a1')] = freqIndex(v, k);
+  const missing = FOOD_IDS.filter((id) => a.a1[id] == null);
+  for (const id of missing) a.a1[id] = 0;
+  if (missing.length) notes.push(`Counted as 0 a week: ${listJoin(missing.map((id) => byId[id].label.toLowerCase()))}.`);
+  for (const [k, v] of Object.entries(obj(r.a2, 'a2'))) {
+    keyIn(k, FOOD_IDS, 'a2');
+    const meals = arr(v, `a2.${k}`).map((m) => oneOf(String(m).toLowerCase(), MEALS, `a2.${k}`));
+    if (meals.length && a.a1[k] >= 2) a.a2[k] = [...new Set(meals)];
+  }
+  for (const [k, v] of Object.entries(obj(r.a3, 'a3'))) {
+    keyIn(k, ids(PLACES), 'a3');
+    const i = typeof v === 'string' ? HOW_OFTEN.findIndex((h) => h.toLowerCase() === v.trim().toLowerCase()) : v;
+    a.a3[k] = Number.isInteger(i) && i >= 0 && i <= 4 ? i : fail(`a3.${k} should be 0–4 or one of: ${HOW_OFTEN.join(', ')}.`);
+  }
+  if (r.a4 != null) a.a4 = oneOf(r.a4, ['me', 'shared', 'other'], 'a4');
+  a.a5 = text(r.a5, 'a5');
+  for (const [k, v] of Object.entries(obj(r.a6, 'a6'))) a.a6[keyIn(k, ids(PLANT_FOODS), 'a6')] = oneOf(v, ['like', 'unsure', 'dislike'], `a6.${k}`);
+  for (const [k, v] of Object.entries(obj(r.b1, 'b1'))) a.b1[keyIn(k, ids(MOTIVES), 'b1')] = scale(v, `b1.${k}`);
+  if (r.b2 != null) a.b2 = [...new Set(arr(r.b2, 'b2').map((x) => oneOf(x, ids(REASONS), 'b2')))];
+  if (r.b3 != null) a.b3 = oneOf(r.b3, a.b2 || [], 'b3 (one of the B2 reasons)');
+  else if (a.b2?.length === 1) [a.b3] = a.b2;
+  if (r.b4 != null) a.b4 = scale(r.b4, 'b4');
+  for (const [k, v] of Object.entries(obj(r.c1, 'c1'))) a.c1[keyIn(k, ids(C1_STATEMENTS), 'c1')] = scale(v, `c1.${k}`);
+  for (const [k, v] of Object.entries(obj(r.c2, 'c2'))) { keyIn(k, FOOD_IDS, 'c2'); if (a.a1[k] >= 2) a.c2[k] = scale(v, `c2.${k}`); }
+  const noEase = FOOD_IDS.filter((id) => a.a1[id] >= 2 && a.c2[id] == null);
+  if (noEase.length) notes.push(`No ease rating for ${listJoin(noEase.map((id) => byId[id].name))}, so a middle rating was used. Asking C2 makes the plan fit better.`);
+  if (r.c3 != null) a.c3 = [...new Set(arr(r.c3, 'c3').map((x) => oneOf(x, ids(BARRIERS), 'c3')))];
+  if (r.c4 != null) a.c4 = oneOf(r.c4, ['never', 'stuck', 'partly', 'gaveup'], 'c4');
+  a.c4why = text(r.c4why, 'c4why');
+  if (r.d1 != null) a.d1 = oneOf(r.d1, ids(STAGES), 'd1');
+  else notes.push('No stage (D1) given, so the plan assumes they want to cut back but haven’t started.');
+  if (r.d2 != null) a.d2 = oneOf(r.d2, ['one', 'meal'], 'd2');
+  if (r.d4 != null) a.d4 = oneOf(r.d4, ['yes', 'no'], 'd4');
+  a.d4what = text(r.d4what, 'd4what');
+  for (const k of Object.keys(a)) if (a[k] === undefined) delete a[k];
+  return { answers: a, notes };
+}
+
+/* ---------- changes (mirrors app.js) ---------- */
+
+function changesList(state) {
+  const a = state.answers;
+  const first = buildPlan(a, state.override || {});
+  return [{ id: 'c1', ov: state.override || {}, start: state.startDate, stepFor: first.steppingStone?.id || null }, ...(state.extra || [])];
+}
+const planFor = (a, c) => (c.ov?.hidden ? null : buildPlan(a, c.ov || {}));
+function changeLabel(a, c) {
+  if (c.ov?.hidden) return `skip ${label(HIDDEN, c.ov.hidden)}`;
+  return planFor(a, c).dose;
+}
+const entriesFor = (state, cid) => state.weekly.filter((ci) => ci.changes?.[cid]).map((ci) => ci.changes[cid]);
+const weekOf = (state, cid) => entriesFor(state, cid).length + 1;
+const isHabit = (state, cid) => habitWeek(entriesFor(state, cid)) != null;
+function setChangeOv(state, cid, ov) {
+  if (cid === 'c1') { state.override = ov; state.ifThen = null; } else state.extra = state.extra.map((c) => (c.id === cid ? { ...c, ov } : c));
+  state.pendingEvent = true;
+}
+function smallerOv(a, c) {
+  const p = planFor(a, c);
+  if (!p) return null;
+  const levels = p.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
+  const i = levels.indexOf(p.level);
+  return i > 0 ? { style: p.style, targetId: p.target.id, level: levels[i - 1] } : null;
+}
+const ideas = (a, p) => p.options.map((o) => ({ idea: o, recipe: recipeFor(o, a.a6) || null }));
+const ideaText = (xs) => listJoin(xs.map((x) => (x.recipe ? `${x.idea} (${x.recipe})` : x.idea)));
+
+/* ---------- eating guidelines ---------- */
+
+export function eatingGuidelines(state) {
+  const a = state.answers;
+  const changes = changesList(state);
+  const rem = remainingServings(a, changes);
+  const level = MEAT_FISH.some((id) => rem[id] > 0) ? 'vegetarian' : 'plant-based';
+  const cut = PRODUCTS.filter((p) => (a.a1?.[p.id] ?? 0) > 0 && rem[p.id] <= 0).map((p) => p.name);
+  const current = changes.map((c) => changeLabel(a, c));
+  const disliked = PLANT_FOODS.filter(([k]) => a.a6?.[k] === 'dislike').map(([, l]) => l.toLowerCase());
+  const liked = PLANT_FOODS.filter(([k]) => a.a6?.[k] === 'like').map(([, l]) => l.toLowerCase());
+  const askAbout = level === 'vegetarian'
+    ? ['fish sauce', 'dashi', 'lard', 'chicken or beef stock', 'gelatin', 'anchovies in dressings and sauces']
+    : ['fish sauce', 'dashi', 'lard', 'chicken or beef stock', 'gelatin', 'butter', 'ghee', 'cheese', 'eggs in breads, pasta and batters', 'milk, cream or yogurt in sauces'];
+  const rules = [
+    level === 'vegetarian'
+      ? 'Level: vegetarian. Suggest dishes with no meat or fish; dairy is fine. Leave out dishes built around eggs (omelettes, egg sandwiches, frittatas).'
+      : 'Level: fully plant-based. They no longer eat meat or fish, so suggest dishes with no animal products at all.',
+    `Their current changes: ${current.join('; ')}. Suggestions must fit all of them.`,
+    cut.length ? `Never suggest foods they’ve already cut: ${listJoin(cut)}.` : null,
+    'Never suggest swapping to chicken, fish, eggs or another higher-impact animal product, even if it seems healthier or greener.',
+    `Ask about hidden animal ingredients: ${listJoin(askAbout)}.`,
+    disliked.length ? `Leave out foods they don’t like: ${listJoin(disliked)}.` : null,
+    liked.length ? `Foods they like, good to lean on: ${listJoin(liked)}.` : null,
+    'Menus: check a chain’s current menu with web search when you can, and say when you’re unsure. Never present a guess as a real menu item.',
+  ].filter(Boolean);
+  return { level, current_changes: current, foods_cut: cut, never_suggest: [...cut, 'dishes built around eggs', 'swaps to chicken, fish or other higher-impact foods'], ask_about: askAbout, dislikes: disliked, likes: liked, rules };
+}
+
+/* ---------- check-in questions ---------- */
+
+function checkInQuestions(state) {
+  const a = state.answers;
+  const changes = changesList(state);
+  const targets = new Set(changes.map((c) => planFor(a, c)?.target?.id).filter(Boolean));
+  const others = PRODUCTS.filter((x) => !targets.has(x.id)).sort((x, y) => y.weight - x.weight);
+  const easeDue = changes.filter((c) => weekOf(state, c.id) >= askEaseFromWeek);
+  const qs = [
+    { id: 'changes[].stick', ask: changes.length === 1 ? `How well did you stick to your plan this past week? (Your plan: ${changeLabel(a, changes[0])}.)` : 'How well did each change go this past week?',
+      for_changes: changes.map((c) => ({ change_id: c.id, change: changeLabel(a, c) })), options: STICK.map(([v, l]) => ({ value: v, label: l })) },
+    { id: 'more', ask: 'Have you been eating more of any of these since you started?', options: [...others.map((o) => ({ value: o.id, label: o.label })), { value: 'none', label: 'No' }] },
+  ];
+  if (weekOf(state, 'c1') === 1) qs.push({ id: 'hardest', ask: 'What has been hardest so far?', options: [...BARRIERS, ['nothing', 'Nothing really']].map(([v, l]) => ({ value: v, label: l })) });
+  if (weekOf(state, 'c1') === 2) qs.push({ id: 'sustain', ask: 'Does this feel like something you could keep doing?', options: [{ value: 'yes', label: 'Yes' }, { value: 'tweaks', label: 'With a few tweaks' }, { value: 'no', label: 'Not really' }] });
+  if (easeDue.length) qs.push({ id: 'changes[].ease', ask: easeDue.length === 1 ? 'How easy is it to keep going? (1 = very easy, 5 = very hard)' : 'How easy is each change to keep going? (1 = very easy, 5 = very hard)', for_changes: easeDue.map((c) => ({ change_id: c.id, change: changeLabel(a, c) })) });
+  return qs;
+}
+function nextCheckIn(state) {
+  const due = addDays(state.startDate, 7 * (state.weekly.length + 1));
+  return due;
+}
+
+/* ---------- shared result pieces ---------- */
+
+function planCard(state) {
+  const a = state.answers;
+  const p = buildPlan(a, state.override || {});
+  if (!p.target) return null;
+  const ifThen = state.ifThen || p.ifThen;
+  return {
+    headline: `For the next ${p.days} days, ${p.dose}.`,
+    food: p.target.name, style: p.style === 'meal' ? 'one meal plant-based' : 'cut one food', dose: p.dose,
+    ideas: ideas(a, p), impact: p.impactLine, notes: p.notes,
+    if_then: { if: ifThen.if, then: ifThen.then },
+    support: { title: p.support.title, tips: p.support.items, extra: p.support.secondary || null },
+    framing: p.framing,
+    not_for_me: state.altShown ? 'This is the alternative they asked for. If it still isn’t right, adjust_plan shows a menu.' : 'If this isn’t right for them, call adjust_plan with their main reason.',
+  };
+}
+function planText(card) {
+  return [
+    `**${card.headline}**`,
+    `Ideas: ${ideaText(card.ideas)}.`,
+    card.impact, ...card.notes, ...card.framing,
+    `For tricky moments: if ${card.if_then.if}, then ${card.if_then.then}.`,
+    `${card.support.title}:`, ...card.support.tips.map((t) => `- ${t}`), card.support.extra,
+  ].filter(Boolean).join('\n');
+}
+async function finish(state, out, lines) {
+  const code = await writeCode(state);
+  const g = eatingGuidelines(state);
+  const result = {
+    ...out,
+    next_check_in: { date: nextCheckIn(state), questions: checkInQuestions(state) },
+    eating_guidelines: g,
+    plan_code: code,
+    restore_link: restoreLink(WEB_URL, code),
+  };
+  const textOut = [
+    ...lines,
+    '',
+    `Next check-in: ${result.next_check_in.date} (weekly).`,
+    `Eating guidelines: ${g.rules.join(' ')}`,
+    '',
+    `Plan code (pass this to the next Plantnight call, and offer to save it; it holds their answers, so keep it private): ${code}`,
+    `Open in the browser version: ${result.restore_link}`,
+  ].join('\n');
+  return { text: textOut, data: result };
+}
+
+/* ---------- tools ---------- */
+
+export async function getQuestionnaire(args) {
+  const section = args.section == null ? null : oneOf(String(args.section).toUpperCase(), ['A', 'B', 'C', 'D'], 'section');
+  const sections = section ? QUESTIONNAIRE.filter((s) => s.id === section) : QUESTIONNAIRE;
+  const data = { sections, asking_tips: ASKING_TIPS, then: 'Call recommend_plan with the answers, keyed by question id (a1, a2, … d4what).' };
+  const lines = sections.flatMap((s) => [`## ${s.id}. ${s.title}`, ...s.questions.map((q) => `- ${q.id}: ${q.prompt}${q.condition ? ` (${q.condition})` : ''}`)]);
+  return { text: [...lines, '', ...ASKING_TIPS.map((t) => `Tip: ${t}`), 'Full options and answer formats are in the structured result.'].join('\n'), data };
+}
+
+export async function recommendPlan(args) {
+  const { answers, notes } = normalizeAnswers(args.answers);
+  const today = dateArg(args.today, 'today');
+  const start = args.start_date == null ? today : dateArg(args.start_date, 'start_date');
+  const state = { answers, plannedAt: today, startDate: start, override: null, ifThen: null, extra: [], weekly: [], rejects: 0, altShown: false };
+  const p = buildPlan(answers, {});
+  if (!p.target) {
+    return { text: 'They don’t eat any of the animal products on the list, so there’s nothing to swap. If they want to do more, sharing a favourite dish with friends who still eat meat is a nice place to start.', data: { plan: null, notes } };
+  }
+  logChoice(state, { type: 'pick', via: 'connector', dose: p.dose, style: p.style, target: p.target.id });
+  const card = planCard(state);
+  const ranking = p.ranking.map((r) => ({ food: r.label, per_week: FREQ[answers.a1[r.id]].label, tier: r.tier, ease: Number(r.ease.toFixed(1)), score: Number(r.score.toFixed(1)) }));
+  return finish(state, { plan: card, ranking, assumptions: notes, start_date: start },
+    [planText(card), notes.length ? `\nAssumed: ${notes.join(' ')}` : '', `\nTwo-week trial starting ${start}, with a short check-in every week.`]);
+}
+
+export async function adjustPlan(args) {
+  const state = await readCode(args.plan_code);
+  const a = state.answers;
+  const actions = ['reason', 'menu_pick', 'smaller', 'if_then', 'start_date'].filter((k) => args[k] != null);
+  if (!actions.length) fail('Give one of: reason (hard, keep, routine), menu_pick, smaller, if_then or start_date.');
+  const lines = [];
+  let menu = null;
+  if (args.reason != null) {
+    const reason = oneOf(args.reason, ids(REJECT_REASONS), 'reason');
+    const p = buildPlan(a, state.override || {});
+    logChoice(state, { type: 'reject', reason, dose: p.dose, style: p.style, target: p.target.id });
+    state.rejects = (state.rejects || 0) + 1;
+    const alt = state.rejects === 1 ? alternativeFor(a, state.override || {}, reason) : null;
+    if (alt) {
+      usePlan(state, alt, `alternative:${reason}`);
+      state.altShown = true;
+      lines.push('How about this instead?', planText(planCard(state)));
+    } else {
+      state.menu = true; state.altShown = false;
+      menu = menuOptions(a).map(({ food, choices }) => ({ food: food.id, label: food.label, choices: choices.map(({ ov, plan }) => ({ menu_pick: { food: food.id, style: ov.style }, dose: plan.dose })) }));
+      lines.push('Let them pick the change they’d like to try (each one is for two weeks), then call adjust_plan with menu_pick:',
+        ...menu.map((m) => `- ${m.label}: ${m.choices.map((c) => `${c.dose} (menu_pick ${JSON.stringify(c.menu_pick)})`).join(' or ')}`));
+    }
+  }
+  if (args.menu_pick != null) {
+    const mp = obj(args.menu_pick, 'menu_pick');
+    const options = menuOptions(a);
+    const food = oneOf(mp.food, options.map((o) => o.food.id), 'menu_pick.food');
+    const style = oneOf(mp.style, ['one', 'meal'], 'menu_pick.style');
+    usePlan(state, { style, targetId: food }, 'menu');
+    state.menu = false; state.altShown = false;
+    lines.push(planText(planCard(state)));
+  }
+  if (args.smaller != null) {
+    const changes = changesList(state);
+    const c = changes.find((x) => x.id === args.smaller) || fail(`smaller should be a change id: ${changes.map((x) => x.id).join(', ')}.`);
+    const ov = smallerOv(a, c) || fail('That change is already at its smallest step. Try adjust_plan with a reason instead.');
+    setChangeOv(state, c.id, ov);
+    logChoice(state, { type: 'smaller', change: c.id, dose: buildPlan(a, ov).dose });
+    lines.push(`Switched to a smaller step: ${buildPlan(a, ov).dose}.`);
+  }
+  if (args.if_then != null) {
+    const it = obj(args.if_then, 'if_then');
+    state.ifThen = { if: text(it.if, 'if_then.if', 200) || fail('if_then.if is needed.'), then: text(it.then, 'if_then.then', 200) || fail('if_then.then is needed.') };
+    lines.push(`New plan for tricky moments: if ${state.ifThen.if}, then ${state.ifThen.then}.`);
+  }
+  if (args.start_date != null) {
+    if (state.weekly.length) fail('The start date can only change before the first check-in.');
+    state.startDate = dateArg(args.start_date, 'start_date');
+    lines.push(`Start date: ${state.startDate}.`);
+  }
+  return finish(state, { plan: state.menu ? null : planCard(state), menu }, lines);
+}
+function usePlan(state, ov, via) {
+  state.override = ov; state.ifThen = null;
+  const p = buildPlan(state.answers, ov);
+  logChoice(state, { type: 'pick', via, dose: p.dose, style: p.style, target: p.target.id });
+}
+
+export async function checkIn(args) {
+  const state = await readCode(args.plan_code);
+  const a = state.answers;
+  const changes = changesList(state);
+  const date = dateArg(args.date, 'date');
+  const given = {};
+  for (const x of arr(args.changes, 'changes')) {
+    const id = obj(x, 'changes[]').change_id;
+    if (!changes.some((c) => c.id === id)) fail(`Unknown change_id "${id}". Active changes: ${changes.map((c) => `${c.id} (${changeLabel(a, c)})`).join(', ')}.`);
+    given[id] = x;
+  }
+  const entry = {};
+  for (const c of changes) {
+    const g = given[c.id];
+    if (!g) fail(`Ask how “${changeLabel(a, c)}” went and include it in changes with change_id ${c.id}.`);
+    const stick = typeof g.stick === 'string' ? STICK_IDS[g.stick] : g.stick;
+    if (!Number.isInteger(stick) || stick < 0 || stick > 4) fail('stick should be 0–4 (4 = all the way, 3 = mostly, 2 = about half the time, 1 = a little, 0 = not at all).');
+    entry[c.id] = { stick };
+    if (g.ease != null) entry[c.id].c2 = scale(g.ease, `ease for ${c.id}`);
+  }
+  if (args.more == null) fail('Ask whether they’ve been eating more of any other animal products, and pass more ([] or ["none"] for no).');
+  let more = arr(args.more, 'more').map((x) => oneOf(x, [...FOOD_IDS, 'none'], 'more'));
+  more = more.filter((x) => x !== 'none');
+  if (!more.length) more = ['none'];
+  const rec = { date, changes: entry, more, changedSince: !!state.pendingEvent };
+  if (args.hardest != null) rec.hard = oneOf(args.hardest, [...ids(BARRIERS), 'nothing'], 'hardest');
+  if (args.sustain != null) rec.sustain = oneOf(args.sustain, ['yes', 'tweaks', 'no'], 'sustain');
+  state.weekly.push(rec);
+  state.pendingEvent = false;
+
+  // Feedback, as on the browser version's check-in result.
+  const i = state.weekly.length - 1;
+  const first = buildPlan(a, state.override || {});
+  const feedback = [];
+  const smallerSteps = [];
+  const habits = [];
+  for (const c of changes) {
+    const e = entry[c.id];
+    const name = changes.length > 1 ? `${cap(changeLabel(a, c))}: ` : '';
+    if (e.stick >= ON_TRACK) feedback.push(cap(`${name}${e.stick === 4 ? 'you stuck with it all the way this week.' : 'you mostly stuck with it this week.'}`));
+    else {
+      const smaller = smallerOv(a, c);
+      feedback.push(cap(`${name}${e.stick === 2 ? 'about halfway there, which still counts.' : 'it hasn’t really happened yet, and that’s common.'}`) + (smaller ? ` A smaller step might help: ${buildPlan(a, smaller).dose}.` : ''));
+      if (smaller) smallerSteps.push({ change_id: c.id, dose: buildPlan(a, smaller).dose, how: `adjust_plan with smaller: "${c.id}"` });
+    }
+    if (e.c2 != null && e.c2 >= 4 && e.stick >= ON_TRACK) feedback.push(`${changes.length > 1 ? cap(changeLabel(a, c)) : 'It'} still feels hard, so there’s no rush to add anything new. Give it a few more weeks.`);
+    const all = entriesFor(state, c.id);
+    if (habitWeek(all) === all.length) { feedback.push(`${cap(changeLabel(a, c))} is now a habit.`); habits.push(c.id); }
+  }
+  if (rec.sustain === 'no') {
+    const smaller = smallerOv(a, changes[0]);
+    feedback.push(`Thanks for being honest. A change only helps if you can keep it up, so it’s worth making it smaller. ${smaller ? `How about: ${buildPlan(a, smaller).dose}?` : 'A different change might suit better (adjust_plan with a reason).'}`);
+    if (smaller && !smallerSteps.some((s) => s.change_id === 'c1')) smallerSteps.push({ change_id: 'c1', dose: buildPlan(a, smaller).dose, how: 'adjust_plan with smaller: "c1"' });
+  } else if (rec.sustain === 'tweaks') feedback.push('Small tweaks often make the difference. The if-then line and the tips in the plan are a good place to start.');
+  const moreFoods = more.filter((x) => x !== 'none').map((id) => byId[id]);
+  if (moreFoods.length) feedback.push(`You’re eating more ${listJoin(moreFoods.map((x) => x.name))} than before. Try to fill the gap with plant foods rather than other animal products.`);
+  else if (first.steppingStone && entriesFor(state, 'c1').length <= 2) feedback.push('And you’re not eating more chicken, eggs or fish to make up for it.');
+  let newIfThen = null;
+  if (rec.hard && rec.hard !== 'nothing') {
+    const it = suggestIfThen(first.target, first.replacement, rec.hard, null, a.a4);
+    newIfThen = { if: it.if, then: it.then, how: 'adjust_plan with if_then' };
+    feedback.push(`A new plan for the hard part: “If ${it.if}, then ${it.then}.”`);
+  }
+  const happy = state.weekly.some((c) => c.offer === 'happy');
+  const offer = offerDue(state.weekly, i);
+  if (offer) feedback.push('They’ve stuck with this for two weeks. Ask: “Ready to add another change?” (yes / not yet / I’m happy where I am), then call next_change with their answer.');
+  else if (happy) feedback.push('They said they’re happy where they are. If they ever want to add a change, call next_change with answer "yes".');
+  const prog = foodsProgress(a, changesList(state));
+  return finish(state, { week: i + 1, feedback, smaller_steps: smallerSteps, new_if_then: newIfThen, habits_formed: habits, offer_next_change: offer, foods_plant_based: prog },
+    [`Week ${i + 1} check-in (${date})`, ...feedback, `${prog.done} of ${prog.total} foods are now fully plant-based for them.`]);
+}
+
+export async function nextChangeTool(args) {
+  const state = await readCode(args.plan_code);
+  const a = state.answers;
+  const changes = changesList(state);
+  const last = state.weekly.at(-1);
+  const i = state.weekly.length - 1;
+  const due = !!last && last.offer == null && offerDue(state.weekly, i);
+  const happy = state.weekly.some((c) => c.offer === 'happy');
+  const answer = args.answer == null ? null : oneOf(args.answer, ['yes', 'not_yet', 'happy'], 'answer');
+  if (answer && answer !== 'yes') {
+    if (!due) fail('There’s no next-change offer waiting to be answered.');
+    last.offer = answer === 'not_yet' ? 'notyet' : 'happy';
+    logChoice(state, { type: 'offer', answer: last.offer });
+    state.mcpNext = null;
+    return finish(state, { status: last.offer }, [answer === 'not_yet'
+      ? 'No problem. Plantnight will ask again after two more weekly check-ins.'
+      : 'That’s great. Plantnight won’t offer new changes, and they can ask to add one any time.']);
+  }
+  if (answer === 'yes' && due) { last.offer = 'yes'; logChoice(state, { type: 'offer', answer: 'yes' }); }
+  if (!state.mcpNext) {
+    if (!(answer === 'yes' && (due || happy))) {
+      fail(happy ? 'Call next_change with answer "yes" to start adding a change.'
+        : 'A next change is offered after two on-track weekly check-ins with nothing eaten more of, once the current changes feel easy enough. Keep checking in weekly.');
+    }
+    state.mcpNext = { c2new: {}, rejects: 0 };
+  }
+  const flow = state.mcpNext;
+  for (const [k, v] of Object.entries(obj(args.ease_ratings, 'ease_ratings'))) flow.c2new[keyIn(k, FOOD_IDS, 'ease_ratings')] = scale(v, `ease_ratings.${k}`);
+  const foods = reaskFoods(a, changes);
+  const unrated = foods.filter((f) => flow.c2new[f.id] == null);
+  if (unrated.length) {
+    return finish(state, { status: 'rate_ease', foods: foods.map((f) => ({ id: f.id, label: f.label })) },
+      ['Before picking the next change, ask: “How hard would it be to skip each of these for two weeks now? (1 = very easy, 5 = very hard)” Things often feel easier after a success.',
+        ...foods.map((f) => `- ${f.label} (${f.id})`), 'Then call next_change again with ease_ratings.']);
+  }
+  const action = args.action == null ? null : oneOf(args.action, ['start', 'not_for_me', 'menu_pick'], 'action');
+  if (action === 'menu_pick') {
+    const mp = obj(args.menu_pick, 'menu_pick');
+    const food = oneOf(mp.food, menuFor(a, changes, flow).map((m) => m.food), 'menu_pick.food');
+    const style = oneOf(mp.style, ['one', 'meal'], 'menu_pick.style');
+    const c2 = flow.c2new[food] ?? a.c2?.[food];
+    return startChange(state, changes, { ov: { style, targetId: food, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') } }, 'menu');
+  }
+  if (flow.menu) return showMenu(state, a, changes, flow);
+  const cand = flow.cand || nextChange(a, changes, flow.c2new);
+  if (!cand) {
+    state.mcpNext = null;
+    return finish(state, { status: 'nothing_left' }, ['There’s nothing left to change. Everything on the list is plant-based for them now.']);
+  }
+  flow.cand = cand;
+  if (action === 'start') return startChange(state, changes, cand, flow.altShown ? 'alternative' : 'offer');
+  if (action === 'not_for_me') {
+    const reason = oneOf(args.reason, ids(REJECT_REASONS), 'reason');
+    logChoice(state, { type: 'reject-next', reason, dose: cand.ov.hidden || buildPlan(a, cand.ov).dose });
+    flow.rejects += 1;
+    const alt = flow.rejects === 1 && !cand.ov.hidden ? nextAlternative(a, changes, flow, cand, reason) : null;
+    if (!alt) { flow.menu = true; delete flow.cand; return showMenu(state, a, changes, flow); }
+    flow.cand = alt; flow.altShown = true;
+  }
+  return showProposal(state, a, flow.cand, flow.altShown);
+}
+function showProposal(state, a, cand, alt) {
+  const hidden = cand.ov.hidden;
+  const p = hidden ? null : buildPlan(a, cand.ov);
+  const dose = hidden ? `skip ${label(HIDDEN, hidden)}` : p.dose;
+  const proposal = { headline: `For the next 14 days, ${dose}.`, dose, step_up: !!cand.stepUp, ideas: hidden ? [] : ideas(a, p), tip: hidden ? HIDDEN_TIPS[hidden] : null };
+  return finish(state, { status: 'proposal', proposal },
+    [alt ? 'How about this instead?' : (cand.stepUp ? 'Their next step:' : 'Their next change:'), `**${proposal.headline}**`,
+      hidden ? HIDDEN_TIPS[hidden] : `Have whatever they like in its place. A few ideas: ${ideaText(proposal.ideas)}.`,
+      cand.stepUp ? 'This builds on a change they’re already making.' : null,
+      'If they want it, call next_change with action "start". If it’s not for them right now, call next_change with action "not_for_me" and their main reason (hard, keep, routine).'].filter(Boolean));
+}
+function menuFor(a, changes, flow) {
+  return nextCandidates(a, changes, flow.c2new).filter((x, k, xs) => xs.findIndex((y) => y.food.id === x.food.id) === k).slice(0, 3)
+    .map(({ food }) => ({ food: food.id, label: food.label, choices: ['one', 'meal'].map((style) => {
+      const c2 = flow.c2new[food.id] ?? a.c2?.[food.id];
+      const ov = { style, targetId: food.id, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') };
+      return { menu_pick: { food: food.id, style }, dose: buildPlan(a, ov).dose };
+    }) }));
+}
+function showMenu(state, a, changes, flow) {
+  const menu = menuFor(a, changes, flow);
+  return finish(state, { status: 'menu', menu },
+    ['Let them pick the change they’d like to try, then call next_change with action "menu_pick" and menu_pick:',
+      ...menu.map((m) => `- ${m.label}: ${m.choices.map((c) => `${c.dose} (${JSON.stringify(c.menu_pick)})`).join(' or ')}`)]);
+}
+// One alternative for a next change, picked by the reason (mirrors app.js).
+function nextAlternative(a, changes, flow, cand, reason) {
+  const p = buildPlan(a, cand.ov);
+  if (reason === 'routine') {
+    const style = p.style === 'meal' ? 'one' : 'meal';
+    const c2 = flow.c2new[p.target.id] ?? a.c2?.[p.target.id];
+    return { ov: { style, targetId: p.target.id, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') } };
+  }
+  if (reason === 'hard') {
+    const levels = p.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
+    const k = levels.indexOf(p.level);
+    if (k > 0) return { ...cand, ov: { ...cand.ov, level: levels[k - 1] } };
+  }
+  return nextCandidates(a, changes, flow.c2new).find((x) => x.food.id !== p.target.id) || null;
+}
+function startChange(state, changes, cand, via) {
+  const a = state.answers;
+  const top = nextChange(a, changes, state.mcpNext?.c2new || {});
+  let label2;
+  if (cand.changeId) { setChangeOv(state, cand.changeId, cand.ov); label2 = changeLabel(a, { ov: cand.ov }); }
+  else {
+    const id = `c${state.extra.length + 2}`;
+    const stepFor = top && !top.ov.hidden && !cand.ov.hidden && top.ov.targetId !== cand.ov.targetId ? top.ov.targetId : null;
+    const today = todayUTC();
+    state.extra = [...state.extra, { id, ov: cand.ov, start: today, stepFor }];
+    state.pendingEvent = true;
+    label2 = changeLabel(a, { ov: cand.ov });
+  }
+  logChoice(state, { type: 'next', via, ov: cand.ov });
+  state.mcpNext = null;
+  return finish(state, { status: 'started', change: label2 },
+    [`Started: for the next 14 days, ${label2}. It’s checked in on weekly along with their other changes.`]);
+}
+
+export async function progressTool(args) {
+  const state = await readCode(args.plan_code);
+  const a = state.answers;
+  const changes = changesList(state);
+  const prog = foodsProgress(a, changes);
+  const rem = remainingServings(a, changes);
+  const replaced = PRODUCTS.reduce((s, p) => s + ((a.a1?.[p.id] != null ? FREQ[a.a1[p.id]].mid : 0) - rem[p.id]), 0);
+  const list = changes.map((c) => ({ change_id: c.id, change: changeLabel(a, c), since: c.start, week: weekOf(state, c.id), habit: isHabit(state, c.id) }));
+  const happy = state.weekly.some((c) => c.offer === 'happy');
+  const lastOffer = state.weekly.length ? offerDue(state.weekly, state.weekly.length - 1) && state.weekly.at(-1).offer == null : false;
+  const card = planCard(state);
+  return finish(state, {
+    changes: list, foods_plant_based: prog, servings_replaced_per_week: Math.round(replaced * 10) / 10,
+    check_ins_done: state.weekly.length, offer_waiting: lastOffer, happy_where_they_are: happy, plan: card,
+  }, [
+    'Their changes:', ...list.map((c) => `- ${cap(c.change)} (since ${c.since}${c.habit ? ', now a habit' : ''})`),
+    `${prog.done} of ${prog.total} foods are fully plant-based for them, about ${Math.round(replaced)} servings a week swapped for plant foods.`,
+    `${state.weekly.length} weekly check-in${state.weekly.length === 1 ? '' : 's'} so far.`,
+    lastOffer ? 'A next-change offer is waiting: ask “Ready to add another change?” and call next_change.' : null,
+    card ? `Plan for tricky moments: if ${card.if_then.if}, then ${card.if_then.then}.` : null,
+  ].filter(Boolean));
+}
+
+export async function explainTool(args) {
+  const topic = oneOf(args.topic ?? 'why_this_food', ['why_this_food', 'tiers', 'evidence'], 'topic');
+  if (topic === 'evidence') { const c = cite(METHOD_TEXT); return { text: c.text, data: { topic, references: c.refs } }; }
+  if (topic === 'tiers') { const c = cite(`${TIERS_TEXT}\n\nReferences:\n{REFERENCES}`); return { text: c.text, data: { topic, references: c.refs } }; }
+  const state = await readCode(args.plan_code);
+  const a = state.answers;
+  const p = buildPlan(a, state.override || {});
+  const t = p.target;
+  const lines = [`Why ${p.style === 'meal' ? (p.mealKnown ? p.meal : 'this meal') : t.name}:`];
+  if (p.style === 'meal' && p.slotFor) lines.push(p.mealKnown ? `It’s built around ${p.slotFor.name}: ${p.meal} is when they usually have it.` : `It’s built around ${p.slotFor.name}, at whichever meal they usually have it.`);
+  if (p.style === 'meal' && !p.slotFor) lines.push(p.slotHasHigh
+    ? `Of the meals they ticked, ${p.meal} is where they eat the most chicken, eggs, fish and shellfish, the products that affect the most animals per serving.`
+    : `Of the meals they ticked, ${p.meal} is where their animal products have the biggest impact.`);
+  lines.push(...p.framing);
+  lines.push(`Each score is how often they eat something × its impact tier × how easy they said it would be to change${p.stage === 'pre-decision' ? ' (ease counts double while they’re just trying things out)' : ''}.${p.style === 'meal' ? '' : ` ${t.label} came out on top.`}`);
+  const ranking = p.ranking.map((r) => ({ food: r.label, per_week: FREQ[a.a1[r.id]].label, tier: r.tier, ease: Number(r.ease.toFixed(1)), score: Number(r.score.toFixed(1)), target: r.id === t.id }));
+  lines.push(...ranking.map((r) => `- ${r.food}: ${r.per_week} a week, ${r.tier} tier, ease ${r.ease}, score ${r.score}${r.target ? ' (their plan)' : ''}`));
+  const c = cite(TIERS_TEXT);
+  lines.push('', c.text, '', 'References:', c.list);
+  return { text: lines.join('\n'), data: { topic, ranking, framing: p.framing, references: c.refs } };
+}
+
+/* ---------- tool list ---------- */
+
+const PLAN_CODE = { type: 'string', description: 'The most recent Plantnight plan code (or a browser restore link).', maxLength: MAX_CODE };
+const DATE = { type: 'string', description: 'The person’s local date, YYYY-MM-DD. Defaults to today in UTC.', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
+const READ_ONLY = { readOnlyHint: true, openWorldHint: false };
+
+export const TOOLS = [
+  { name: 'get_questionnaire', title: 'Get the Plantnight questionnaire', handler: getQuestionnaire,
+    description: 'The Plantnight questions (sections A–D) with ids, wording, answer options and tips for asking them in conversation. Call this first, then ask the questions one section at a time.',
+    inputSchema: { type: 'object', properties: { section: { type: 'string', enum: ['A', 'B', 'C', 'D'], description: 'One section only (optional).' } }, additionalProperties: false } },
+  { name: 'recommend_plan', title: 'Recommend a first plan', handler: recommendPlan,
+    description: 'Scores questionnaire answers and builds the first two-week plan: the food, the dose, swap ideas, an if-then line, support tips, eating guidelines, the next check-in date, and a plan code for later calls.',
+    inputSchema: { type: 'object', required: ['answers'], additionalProperties: false, properties: {
+      answers: { type: 'object', description: 'Answers keyed by question id from get_questionnaire (a1 … d4what). Only a1 is required.',
+        properties: {
+          a1: { type: 'object', description: `Food id (${FOOD_IDS.join(', ')}) → times a week (number) or 0 / 1–2 / 3–5 / 6–10 / 11+.` },
+          a2: { type: 'object', description: 'Food id → meals (breakfast, lunch, dinner, snacks), for foods eaten 3+ times a week.' },
+          a3: { type: 'object', description: `Place (${ids(PLACES).join(', ')}) → 0–4 (Never … Most meals).` },
+          a4: { type: 'string', enum: ['me', 'shared', 'other'] }, a5: { type: 'string', maxLength: 300 },
+          a6: { type: 'object', description: `Plant food (${ids(PLANT_FOODS).join(', ')}) → like / unsure / dislike.` },
+          b1: { type: 'object', description: `Motive (${ids(MOTIVES).join(', ')}) → 1–5.` },
+          b2: { type: 'array', items: { type: 'string', enum: ids(REASONS) } }, b3: { type: 'string', enum: ids(REASONS) },
+          b4: { type: 'integer', minimum: 1, maximum: 5 }, c1: { type: 'object', description: 'Statement a–d → 1–5.' },
+          c2: { type: 'object', description: 'Food id → 1 (very easy) to 5 (very hard) to skip for two weeks, for foods eaten 3+ times a week.' },
+          c3: { type: 'array', items: { type: 'string', enum: ids(BARRIERS) } },
+          c4: { type: 'string', enum: ['never', 'stuck', 'partly', 'gaveup'] }, c4why: { type: 'string', maxLength: 300 },
+          d1: { type: 'string', enum: ids(STAGES) }, d2: { type: 'string', enum: ['one', 'meal'] },
+          d4: { type: 'string', enum: ['yes', 'no'] }, d4what: { type: 'string', maxLength: 300 },
+        } },
+      start_date: { ...DATE, description: 'When they want to start, YYYY-MM-DD. Defaults to today.' },
+      today: DATE,
+    } } },
+  { name: 'adjust_plan', title: 'Adjust the plan', handler: adjustPlan,
+    description: '“Not for me right now” and other changes to the plan. reason gives one alternative; a second reason shows a menu of the top 3 foods in both styles, picked with menu_pick. Also: smaller (switch a change to a smaller step, as suggested after a check-in), if_then (their own plan for tricky moments), start_date (before the first check-in). Returns a new plan code.',
+    inputSchema: { type: 'object', required: ['plan_code'], additionalProperties: false, properties: {
+      plan_code: PLAN_CODE,
+      reason: { type: 'string', enum: ids(REJECT_REASONS), description: 'hard = too hard; keep = they don’t want to give up that food; routine = doesn’t fit their routine.' },
+      menu_pick: { type: 'object', properties: { food: { type: 'string', enum: FOOD_IDS }, style: { type: 'string', enum: ['one', 'meal'] } }, required: ['food', 'style'], additionalProperties: false },
+      smaller: { type: 'string', description: 'A change id such as c1.' },
+      if_then: { type: 'object', properties: { if: { type: 'string', maxLength: 200 }, then: { type: 'string', maxLength: 200 } }, required: ['if', 'then'], additionalProperties: false },
+      start_date: DATE,
+    } } },
+  { name: 'check_in', title: 'Weekly check-in', handler: checkIn,
+    description: 'Records the weekly check-in and returns feedback, smaller-step suggestions after a slip, habit marks, whether to offer a next change, updated eating guidelines and a new plan code. Ask the questions from the latest result’s next_check_in.questions first.',
+    inputSchema: { type: 'object', required: ['plan_code', 'changes', 'more'], additionalProperties: false, properties: {
+      plan_code: PLAN_CODE, date: DATE,
+      changes: { type: 'array', maxItems: 20, items: { type: 'object', required: ['change_id', 'stick'], additionalProperties: false, properties: {
+        change_id: { type: 'string', description: 'e.g. c1' },
+        stick: { description: 'How well it went: 4 all the way, 3 mostly, 2 about half the time, 1 a little, 0 not at all.', anyOf: [{ type: 'integer', minimum: 0, maximum: 4 }, { type: 'string', enum: Object.keys(STICK_IDS) }] },
+        ease: { type: 'integer', minimum: 1, maximum: 5, description: 'How easy it is to keep going, 1 very easy to 5 very hard. Asked from week 2.' },
+      } } },
+      more: { type: 'array', items: { type: 'string', enum: [...FOOD_IDS, 'none'] }, description: 'Foods they’ve been eating more of since starting, or ["none"].' },
+      hardest: { type: 'string', enum: [...ids(BARRIERS), 'nothing'], description: 'Week 1 only: what has been hardest.' },
+      sustain: { type: 'string', enum: ['yes', 'tweaks', 'no'], description: 'Week 2 only: could they keep doing this?' },
+    } } },
+  { name: 'next_change', title: 'Next change', handler: nextChangeTool,
+    description: 'Answers the “Ready to add another change?” offer (yes / not_yet / happy). After yes, asks for fresh ease ratings, proposes the next change toward a fully plant-based diet at their pace, and starts it (action start), offers one alternative (action not_for_me with a reason) or a menu (action menu_pick). Returns a new plan code.',
+    inputSchema: { type: 'object', required: ['plan_code'], additionalProperties: false, properties: {
+      plan_code: PLAN_CODE,
+      answer: { type: 'string', enum: ['yes', 'not_yet', 'happy'] },
+      ease_ratings: { type: 'object', description: 'Food id → 1 (very easy) to 5 (very hard) to skip for two weeks now.' },
+      action: { type: 'string', enum: ['start', 'not_for_me', 'menu_pick'] },
+      reason: { type: 'string', enum: ids(REJECT_REASONS) },
+      menu_pick: { type: 'object', properties: { food: { type: 'string', enum: FOOD_IDS }, style: { type: 'string', enum: ['one', 'meal'] } }, required: ['food', 'style'], additionalProperties: false },
+    } } },
+  { name: 'progress', title: 'Progress and eating guidelines', handler: progressTool,
+    description: 'Where they stand: active changes, habits, foods fully plant-based (e.g. 4 of 9), servings replaced per week, the next check-in and its questions, and the current eating guidelines for what to eat or order.',
+    inputSchema: { type: 'object', required: ['plan_code'], additionalProperties: false, properties: { plan_code: PLAN_CODE } } },
+  { name: 'explain', title: 'Explain the plan', handler: explainTool,
+    description: 'Plain-language reasons with references: why_this_food (needs plan_code), tiers (how foods are ranked), evidence (the research behind the method).',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { topic: { type: 'string', enum: ['why_this_food', 'tiers', 'evidence'] }, plan_code: PLAN_CODE } } },
+].map((t) => ({ ...t, annotations: { title: t.title, ...READ_ONLY } }));
+
+export { STICK };

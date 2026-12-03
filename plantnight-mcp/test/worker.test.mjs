@@ -1,0 +1,295 @@
+// The Plantnight design doc's test cases, run through the connector's tools. Run with: node --test plantnight-mcp/test/*.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../src/worker.js';
+import { FREQ, buildPlan, alternativeFor } from '../../kind-eating-questionnaire/score.js';
+import { decodeBackup, encodeBackup, backupData } from '../../kind-eating-questionnaire/backup.js';
+
+let nextId = 1;
+async function post(body, headers = {}) {
+  return worker.fetch(new Request('https://plantnight.test/mcp', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify(body),
+  }));
+}
+async function rpc(method, params) {
+  const res = await post({ jsonrpc: '2.0', id: nextId++, method, params });
+  assert.equal(res.status, 200);
+  return res.json();
+}
+async function call(name, args) {
+  const { result, error } = await rpc('tools/call', { name, arguments: args });
+  assert.equal(error, undefined, error?.message);
+  return result;
+}
+async function ok(name, args) {
+  const r = await call(name, args);
+  assert.ok(!r.isError, r.content[0].text);
+  return r.structuredContent;
+}
+// Design-doc answers use A1 indexes; the connector takes the labels (or times a week).
+const withLabels = (a) => ({ ...a, a1: Object.fromEntries(Object.entries(a.a1).map(([k, i]) => [k, FREQ[i].label])) });
+
+const case1 = { a1: { chicken: 3, pork: 2, beef: 2 }, a2: { chicken: ['lunch'] }, c2: { chicken: 4, pork: 2, beef: 2 }, d1: 'pre-action', d2: 'one' };
+const case2 = { a1: { chicken: 2, pork: 2 }, c2: { chicken: 4, pork: 1 }, d1: 'pre-decision', d2: 'one' };
+const T0 = '2026-12-01';
+const week = (n) => { const d = new Date(`${T0}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * n); return d.toISOString().slice(0, 10); };
+
+/* ---------- protocol ---------- */
+
+test('initialize names the server Plantnight and sends instructions', async () => {
+  const { result } = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+  assert.equal(result.serverInfo.name, 'Plantnight');
+  assert.equal(result.protocolVersion, '2025-06-18');
+  assert.match(result.instructions, /plan_code/);
+  assert.ok(result.capabilities.tools && result.capabilities.prompts && result.capabilities.resources);
+  const unknown = await rpc('initialize', { protocolVersion: '1999-01-01' });
+  assert.equal(unknown.result.protocolVersion, '2025-06-18');
+});
+
+test('notifications get 202, GET gets 405, bad JSON gets a parse error', async () => {
+  assert.equal((await post({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
+  assert.equal((await worker.fetch(new Request('https://plantnight.test/mcp'))).status, 405);
+  const bad = await worker.fetch(new Request('https://plantnight.test/mcp', { method: 'POST', body: '{' }));
+  assert.equal((await bad.json()).error.code, -32700);
+  const big = await worker.fetch(new Request('https://plantnight.test/mcp', { method: 'POST', body: 'x'.repeat(70000) }));
+  assert.equal(big.status, 413);
+  assert.match(await (await worker.fetch(new Request('https://plantnight.test/'))).text(), /not encrypted/);
+});
+
+test('seven read-only tools, three prompts, three resources', async () => {
+  const { result } = await rpc('tools/list', {});
+  assert.deepEqual(result.tools.map((t) => t.name), ['get_questionnaire', 'recommend_plan', 'adjust_plan', 'check_in', 'next_change', 'progress', 'explain']);
+  for (const t of result.tools) assert.equal(t.annotations.readOnlyHint, true);
+  assert.equal((await rpc('prompts/list', {})).result.prompts.length, 3);
+  const msg = (await rpc('prompts/get', { name: 'weekly_check_in', arguments: { plan_code: 'ABC' } })).result.messages[0].content.text;
+  assert.match(msg, /ABC/);
+  const res = (await rpc('resources/list', {})).result.resources.map((r) => r.uri);
+  assert.deepEqual(res, ['plantnight://method', 'plantnight://questionnaire', 'plantnight://guidelines']);
+});
+
+test('method resource numbers references by first appearance', async () => {
+  const text = (await rpc('resources/read', { uri: 'plantnight://method' })).result.contents[0].text;
+  const body = text.split('## References')[0];
+  const firsts = [];
+  for (const m of body.matchAll(/\[(\d+)\]/g)) if (!firsts.includes(Number(m[1]))) firsts.push(Number(m[1]));
+  assert.deepEqual(firsts, firsts.map((_, i) => i + 1));
+  assert.equal(text.split('## References')[1].trim().split('\n').length, firsts.length);
+});
+
+test('get_questionnaire returns sections A–D', async () => {
+  const q = await ok('get_questionnaire', {});
+  assert.deepEqual(q.sections.map((s) => s.id), ['A', 'B', 'C', 'D']);
+  assert.equal(q.sections[0].questions[0].rows.length, 9);
+  assert.deepEqual((await ok('get_questionnaire', { section: 'c' })).sections.map((s) => s.id), ['C']);
+});
+
+/* ---------- first plan (design-doc cases 1–12) ---------- */
+
+test('1: recommend_plan matches the engine: skip chicken at lunch', async () => {
+  const r = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  assert.equal(r.plan.headline, 'For the next 14 days, skip chicken at lunch.');
+  assert.equal(r.plan.dose, buildPlan(case1).dose);
+  assert.deepEqual(r.ranking.map((x) => [x.food.split(' ')[0], x.score]), [['Chicken', 32], ['Pork', 9.6], ['Beef', 3.2]]);
+  assert.equal(r.next_check_in.date, week(1));
+  assert.equal(r.eating_guidelines.level, 'vegetarian');
+  assert.ok(r.restore_link.startsWith('https://ananyaj.github.io/kind-eating-questionnaire/#restore=1'));
+});
+
+test('times a week are bucketed like the A1 grid; missing foods count as 0', async () => {
+  const r = await ok('recommend_plan', { answers: { a1: { chicken: 7, pork: 4, beef: '3-5' }, a2: case1.a2, c2: case1.c2, d1: 'pre-action', d2: 'one' }, today: T0 });
+  assert.equal(r.plan.dose, 'skip chicken at lunch');
+  assert.ok(r.assumptions.some((n) => /Counted as 0/.test(n)));
+});
+
+test('2: ease² for pre-decision and stepping-stone notes', async () => {
+  const r = await ok('recommend_plan', { answers: withLabels(case2), today: T0 });
+  assert.equal(r.plan.dose, 'replace pork at 3 meals');
+  assert.ok(r.plan.notes.some((n) => /first step/.test(n)));
+});
+
+test('4: one-meal style, pre-decision: breakfast 3 days a week', async () => {
+  const r = await ok('recommend_plan', { answers: withLabels({ a1: { eggs: 3, chicken: 2 }, a2: { eggs: ['breakfast'], chicken: ['dinner'] }, d1: 'pre-decision', d2: 'meal' }), today: T0 });
+  assert.equal(r.plan.dose, 'make breakfast plant-based 3 days a week');
+});
+
+test('9–12: "not for me" gives one alternative, then the menu, then a pick', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const alt = await ok('adjust_plan', { plan_code: first.plan_code, reason: 'hard' });
+  assert.equal(alt.plan.dose, buildPlan(case1, alternativeFor(case1, {}, 'hard')).dose);
+  assert.equal(alt.plan.dose, 'replace chicken at 3 meals');
+  const menu = await ok('adjust_plan', { plan_code: alt.plan_code, reason: 'keep' });
+  assert.equal(menu.plan, null);
+  assert.deepEqual(menu.menu.map((m) => m.food), ['chicken', 'pork', 'beef']);
+  const picked = await ok('adjust_plan', { plan_code: menu.plan_code, menu_pick: { food: 'pork', style: 'one' } });
+  assert.equal(picked.plan.food, 'pork');
+  assert.ok(picked.plan.notes.some((n) => /first step/.test(n)), 'a pick that isn’t the top food gets stepping-stone notes');
+});
+
+test('10 and 11: keep → next food; routine → the meal style', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  assert.equal((await ok('adjust_plan', { plan_code: first.plan_code, reason: 'keep' })).plan.dose, 'skip pork completely');
+  assert.equal((await ok('adjust_plan', { plan_code: first.plan_code, reason: 'routine' })).plan.dose, 'make lunch plant-based every day');
+});
+
+test('adjust_plan: own if-then line and start date', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const r = await ok('adjust_plan', { plan_code: first.plan_code, if_then: { if: 'the cafeteria only has chicken', then: 'I get the bean chili' }, start_date: '2026-12-07' });
+  assert.equal(r.plan.if_then.then, 'I get the bean chili');
+  assert.equal(r.next_check_in.date, '2026-12-14');
+});
+
+/* ---------- check-ins and next changes (cases 16–25) ---------- */
+
+async function checkins(code, weeks) {
+  let r;
+  for (const [i, w] of weeks.entries()) {
+    r = await ok('check_in', { plan_code: code, date: week(i + 1), ...w });
+    code = r.plan_code;
+  }
+  return r;
+}
+const wk = (stick, ease, extra = {}) => ({ changes: [{ change_id: 'c1', stick, ...(ease ? { ease } : {}) }], more: ['none'], ...extra });
+
+test('week 1 asks what’s hardest; week 2 asks sustain and ease', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  assert.deepEqual(first.next_check_in.questions.map((q) => q.id), ['changes[].stick', 'more', 'hardest']);
+  const w1 = await ok('check_in', { plan_code: first.plan_code, date: week(1), ...wk(2, null, { hardest: 'cravings' }) });
+  assert.ok(w1.smaller_steps.some((s) => s.dose === 'replace chicken at 3 meals'));
+  assert.ok(w1.new_if_then);
+  assert.deepEqual(w1.next_check_in.questions.map((q) => q.id), ['changes[].stick', 'more', 'sustain', 'changes[].ease']);
+});
+
+test('16: two on-track weeks trigger the offer', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const r = await checkins(first.plan_code, [wk(3), wk(4, 3, { sustain: 'yes' })]);
+  assert.equal(r.offer_next_change, true);
+});
+
+test('17: eating more of another product blocks the offer', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const r = await checkins(first.plan_code, [wk(3), { ...wk(4, 3), more: ['eggs'] }]);
+  assert.equal(r.offer_next_change, false);
+  assert.ok(r.feedback.some((f) => /eating more eggs/.test(f)));
+});
+
+test('Week 2 "Not really" holds the offer and suggests a smaller step', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const r = await checkins(first.plan_code, [wk(3), wk(4, 3, { sustain: 'no' })]);
+  assert.equal(r.offer_next_change, false);
+  const smaller = await ok('adjust_plan', { plan_code: r.plan_code, smaller: 'c1' });
+  assert.equal(smaller.plan.dose, 'replace chicken at 3 meals');
+});
+
+test('19 and 20: "not yet" waits two check-ins; "happy" stops offers', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const r = await checkins(first.plan_code, [wk(3), wk(4, 3)]);
+  const notYet = await ok('next_change', { plan_code: r.plan_code, answer: 'not_yet' });
+  let s = await ok('check_in', { plan_code: notYet.plan_code, date: week(3), ...wk(4, 3) });
+  assert.equal(s.offer_next_change, false);
+  s = await ok('check_in', { plan_code: s.plan_code, date: week(4), ...wk(4, 3) });
+  assert.equal(s.offer_next_change, true);
+  const happy = await ok('next_change', { plan_code: s.plan_code, answer: 'happy' });
+  s = await checkins(happy.plan_code, [wk(4, 3), wk(4, 3)]);
+  assert.equal(s.offer_next_change, false);
+});
+
+test('21: a stepping stone leads to the food it stood in for', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case2), today: T0 });
+  const r = await checkins(first.plan_code, [wk(3), wk(4, 2)]);
+  assert.equal(r.offer_next_change, true);
+  const rate = await ok('next_change', { plan_code: r.plan_code, answer: 'yes' });
+  assert.equal(rate.status, 'rate_ease');
+  const ease = Object.fromEntries(rate.foods.map((f) => [f.id, 4]));
+  const prop = await ok('next_change', { plan_code: rate.plan_code, ease_ratings: ease });
+  assert.equal(prop.status, 'proposal');
+  assert.match(prop.proposal.dose, /^skip chicken at /);
+  const started = await ok('next_change', { plan_code: prop.plan_code, action: 'start' });
+  assert.equal(started.status, 'started');
+  const p = await ok('progress', { plan_code: started.plan_code });
+  assert.equal(p.changes.length, 2);
+  assert.equal(p.changes[1].change_id, 'c2');
+  // The new change restarts the two weeks before another offer.
+  const after = await checkins(started.plan_code, [
+    { changes: [{ change_id: 'c1', stick: 4, ease: 2 }, { change_id: 'c2', stick: 4 }], more: ['none'] },
+  ]);
+  assert.equal(after.offer_next_change, false);
+});
+
+test('next change: "not for me" gives one alternative, then a menu', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case2), today: T0 });
+  const r = await checkins(first.plan_code, [wk(3), wk(4, 2)]);
+  const prop = await ok('next_change', { plan_code: r.plan_code, answer: 'yes', ease_ratings: { chicken: 4, pork: 2 } });
+  const alt = await ok('next_change', { plan_code: prop.plan_code, action: 'not_for_me', reason: 'hard' });
+  assert.equal(alt.status, 'proposal');
+  assert.notEqual(alt.proposal.dose, prop.proposal.dose);
+  const menu = await ok('next_change', { plan_code: alt.plan_code, action: 'not_for_me', reason: 'keep' });
+  assert.equal(menu.status, 'menu');
+  const pick = menu.menu[0].choices[1].menu_pick;
+  const started = await ok('next_change', { plan_code: menu.plan_code, action: 'menu_pick', menu_pick: pick });
+  assert.equal(started.status, 'started');
+});
+
+test('next_change before an offer is due explains the pace', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const r = await call('next_change', { plan_code: first.plan_code, answer: 'yes' });
+  assert.equal(r.isError, true);
+  assert.match(r.content[0].text, /two on-track/);
+});
+
+test('22: a habit after three easy, on-track weeks, no earlier than week 6', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const code = (await checkins(first.plan_code, [wk(3), wk(3, 3), wk(3, 3), wk(3, 2), wk(3, 2)])).plan_code;
+  const w6 = await ok('check_in', { plan_code: code, date: week(6), ...wk(3, 2) });
+  assert.deepEqual(w6.habits_formed, ['c1']);
+  assert.ok((await ok('progress', { plan_code: w6.plan_code })).changes[0].habit);
+});
+
+/* ---------- guidelines, interop and errors ---------- */
+
+test('guidelines: vegetarian while meat is left; plant-based once it isn’t', async () => {
+  const veg = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  assert.match(veg.eating_guidelines.rules.join(' '), /dairy is fine/);
+  assert.match(veg.eating_guidelines.rules.join(' '), /skip chicken at lunch/);
+  const pb = await ok('recommend_plan', { answers: { a1: { eggs: 4, cheese: 4 }, c2: { eggs: 2, cheese: 4 }, d1: 'action', d2: 'one' }, today: T0 });
+  assert.equal(pb.eating_guidelines.level, 'plant-based');
+  assert.ok(pb.eating_guidelines.ask_about.includes('butter'));
+  const dis = await ok('recommend_plan', { answers: { ...withLabels(case1), a6: { tofu: 'dislike' } }, today: T0 });
+  assert.match(dis.eating_guidelines.rules.join(' '), /don’t like: tofu/);
+});
+
+test('plan codes are the browser version’s backup codes, both ways', async () => {
+  const r = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const data = await decodeBackup(r.plan_code); // what the web page does with #restore=
+  assert.equal(data.v, 1);
+  assert.equal(data.answers.a1.chicken, 3);
+  assert.equal(data.startDate, T0);
+  const web = await encodeBackup(backupData({ ...data, weekly: [{ date: week(1), changes: { c1: { stick: 3 } }, more: ['none'] }] }));
+  const p = await ok('progress', { plan_code: `https://ananyaj.github.io/kind-eating-questionnaire/#restore=${web}` });
+  assert.equal(p.check_ins_done, 1);
+});
+
+test('bad input is refused with a clear message', async () => {
+  for (const [name, args, re] of [
+    ['progress', { plan_code: 'not-a-code' }, /isn’t a Plantnight plan code/],
+    ['recommend_plan', { answers: {} }, /a1/],
+    ['recommend_plan', { answers: { a1: { lamb: 3 } } }, /unknown key "lamb"/],
+    ['recommend_plan', { answers: { a1: { chicken: 3 }, d1: 'ready' } }, /d1 should be one of/],
+    ['explain', { topic: 'why_this_food' }, /plan_code is required/],
+  ]) {
+    const r = await call(name, args);
+    assert.equal(r.isError, true, name);
+    assert.match(r.content[0].text, re);
+  }
+  const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const missing = await call('check_in', { plan_code: first.plan_code, changes: [], more: ['none'] });
+  assert.match(missing.content[0].text, /skip chicken at lunch/);
+});
+
+test('explain: why this food, tiers and evidence', async () => {
+  const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const why = await call('explain', { topic: 'why_this_food', plan_code: first.plan_code });
+  assert.match(why.content[0].text, /Chicken came out on top/);
+  assert.match(why.content[0].text, /\[1\]/);
+  const ev = await ok('explain', { topic: 'evidence' });
+  assert.ok(ev.references.length >= 10);
+});
