@@ -1,0 +1,285 @@
+// Plantnight's interactive view (MCP Apps, spec 2026-01-26). One small HTML page, shown by AI apps
+// that support MCP Apps next to recommend_plan, adjust_plan, check_in, next_change and progress
+// results. It draws whatever result it gets (plan card, menu, next change, check-in form and
+// feedback, progress), and its buttons call Plantnight's own tools through the host. After each
+// call it tells the model the new plan code (ui/update-model-context), so the chat stays in step.
+// Apps without MCP Apps ignore it: every tool still returns full text.
+
+export const VIEW_URI = 'ui://plantnight/app';
+export const VIEW_MIME = 'text/html;profile=mcp-app';
+// Tools whose results the view draws. The view may also call these itself.
+export const VIEW_TOOLS = ['recommend_plan', 'adjust_plan', 'check_in', 'next_change', 'progress'];
+
+const CSS = `
+:root { --bg: #fff; --text: #1a1a1a; --muted: #666; --rule: #e4e4e0; --panel: #f6f6f3; --accent: #2f6b3a; --on-accent: #fff; --warn: #8a4b00;
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #161616; --text: #ececec; --muted: #9a9a9a; --rule: #2c2c2c; --panel: #1f1f1f; --accent: #7fc28a; --on-accent: #101010; --warn: #f0b35c; } }
+:root[data-theme="dark"] { --bg: #161616; --text: #ececec; --muted: #9a9a9a; --rule: #2c2c2c; --panel: #1f1f1f; --accent: #7fc28a; --on-accent: #101010; --warn: #f0b35c; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+main { padding: 14px 16px 16px; }
+h1, h2, h3 { font-size: 1rem; margin: 0 0 6px; }
+h1 { font-size: 1.1rem; }
+p { margin: 6px 0; }
+.muted { color: var(--muted); }
+.card { background: var(--panel); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+.card.main { border-left: 3px solid var(--accent); }
+ul { margin: 6px 0; padding-left: 18px; }
+li { margin: 2px 0; }
+button { font: inherit; border-radius: 8px; padding: 6px 12px; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); cursor: pointer; margin: 4px 6px 4px 0; }
+button.secondary { background: transparent; color: var(--text); border-color: var(--rule); }
+button.link { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; }
+button:disabled { opacity: .5; cursor: default; }
+a, .linkish { color: inherit; text-decoration: underline; cursor: pointer; }
+input[type=text] { font: inherit; width: 100%; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--text); }
+label.opt { display: inline-flex; align-items: center; gap: 4px; margin: 3px 10px 3px 0; }
+fieldset { border: 0; border-top: 1px solid var(--rule); margin: 10px 0 0; padding: 8px 0 0; }
+legend { font-weight: 600; padding: 0; }
+.row { margin: 6px 0; }
+.err { color: var(--warn); }
+.code { font-family: ui-monospace, Menlo, monospace; font-size: .8rem; word-break: break-all; color: var(--muted); }
+`;
+
+// Runs inside the view's sandboxed iframe. Kept as a plain function so it can be read and linted;
+// it's inlined with toString() below.
+function viewMain() {
+  let nextId = 1;
+  const pending = new Map();
+  let code = null; // latest plan code
+  let lastResult = null;
+  const app = document.getElementById('app');
+
+  const send = (m) => window.parent.postMessage(m, '*');
+  const request = (method, params) => new Promise((resolve, reject) => { const id = nextId++; pending.set(id, { resolve, reject }); send({ jsonrpc: '2.0', id, method, params }); });
+  const notify = (method, params) => send({ jsonrpc: '2.0', method, params: params || {} });
+
+  window.addEventListener('message', (e) => {
+    if (e.source !== window.parent) return;
+    const m = e.data;
+    if (!m || m.jsonrpc !== '2.0') return;
+    if (m.id != null && !m.method && pending.has(m.id)) {
+      const p = pending.get(m.id); pending.delete(m.id);
+      if (m.error) p.reject(new Error(m.error.message || 'Request failed')); else p.resolve(m.result);
+      return;
+    }
+    if (m.method === 'ui/notifications/tool-result') return show(m.params);
+    if (m.method === 'ui/notifications/host-context-changed') return applyTheme(m.params);
+    if (m.method === 'ui/resource-teardown' || m.method === 'ping') { if (m.id != null) send({ jsonrpc: '2.0', id: m.id, result: {} }); return; }
+    if (m.id != null && m.method) send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found' } });
+  });
+
+  function applyTheme(ctx) { if (ctx && (ctx.theme === 'dark' || ctx.theme === 'light')) document.documentElement.dataset.theme = ctx.theme; }
+
+  // Report the content's own size (not the frame's) once initialized, so hosts with flexible frames can fit it.
+  const watchSize = () => new ResizeObserver(() => { const r = app.getBoundingClientRect(); notify('ui/notifications/size-changed', { width: Math.ceil(r.width), height: Math.ceil(r.height) }); }).observe(app);
+
+  request('ui/initialize', {
+    protocolVersion: '2026-01-26',
+    appCapabilities: { availableDisplayModes: ['inline'] },
+    clientInfo: { name: 'plantnight-view', version: '1.0.0' },
+    capabilities: {},
+  }).then((r) => { applyTheme(r && r.hostContext); notify('ui/notifications/initialized'); watchSize(); }).catch(() => { notify('ui/notifications/initialized'); watchSize(); });
+
+  /* ---------- small DOM helpers (text only; nothing is parsed as HTML) ---------- */
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null || v === false) continue;
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else if (k === 'class') el.className = v; else if (k in el) el[k] = v; else el.setAttribute(k, v);
+    }
+    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+    return el;
+  }
+  const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  const join = (xs) => xs.flatMap((x, i) => (i === 0 ? [x] : [i === xs.length - 1 ? ' and ' : ', ', x]));
+  const link = (text, url) => h('span', { class: 'linkish', role: 'link', tabindex: 0, onclick: () => request('ui/open-link', { url }).catch(() => {}) }, text);
+  const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+  /* ---------- calling Plantnight's tools ---------- */
+  let busy = false;
+  async function callTool(name, args, what) {
+    if (busy) return;
+    busy = true;
+    status('Working…');
+    try {
+      const r = await request('tools/call', { name, arguments: { plan_code: code, ...args } });
+      if (r && r.isError) { status((r.content && r.content[0] && r.content[0].text) || 'Something went wrong.', true); return; }
+      show(r);
+      const text = (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+      request('ui/update-model-context', {
+        content: [{ type: 'text', text: `The person used the Plantnight view (${what}). Use this plan code from now on: ${r.structuredContent && r.structuredContent.plan_code}\n\n${text}` }],
+        structuredContent: r.structuredContent,
+      }).catch(() => {});
+    } catch (e) {
+      status('That didn’t go through. You can also ask in the chat.', true);
+    } finally { busy = false; }
+  }
+  let statusEl = null;
+  function status(text, isErr) { if (statusEl) { statusEl.textContent = text; statusEl.className = isErr ? 'err' : 'muted'; } }
+
+  /* ---------- rendering ---------- */
+  function show(result) {
+    const sc = (result && result.structuredContent) || {};
+    if (sc.plan_code) code = sc.plan_code;
+    lastResult = sc;
+    statusEl = h('p', { class: 'muted', role: 'status' });
+    let body;
+    if (sc.status) body = nextChangeView(sc, result);
+    else if (sc.feedback) body = checkInResultView(sc);
+    else if (sc.foods_plant_based && sc.changes) body = progressView(sc);
+    else if (sc.menu) body = menuView(sc.menu, (pick) => callTool('adjust_plan', { menu_pick: pick }, 'picked from the menu'));
+    else if (sc.plan) body = planView(sc.plan);
+    else body = h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Plantnight');
+    app.replaceChildren(h('main', {}, body, statusEl,
+      code && h('details', { class: 'muted' }, h('summary', {}, 'Your plan code'), h('p', {}, 'It holds your answers, so keep it private. Claude has the latest one.'), h('p', { class: 'code' }, code))));
+  }
+
+  function ideasLine(ideas) {
+    return h('p', {}, 'Have whatever you like in its place. A few ideas: ', join((ideas || []).map((x) => (x.recipe ? link(x.idea, x.recipe) : x.idea))), '.');
+  }
+
+  function planView(p) {
+    let editing = false, rejecting = false;
+    const box = h('div');
+    const draw = () => {
+      const ifInput = h('input', { type: 'text', value: p.if_then.if, 'aria-label': 'If' });
+      const thenInput = h('input', { type: 'text', value: p.if_then.then, 'aria-label': 'Then' });
+      box.replaceChildren(
+        h('div', { class: 'card main' },
+          h('p', { class: 'muted' }, 'Your next two weeks'),
+          h('h1', {}, p.headline),
+          ideasLine(p.ideas),
+          p.impact && h('p', {}, p.impact),
+          (p.notes || []).map((n) => h('p', {}, n)),
+          rejecting
+            ? reasonPicker((reason) => callTool('adjust_plan', { reason }, 'asked for another option'), () => { rejecting = false; draw(); })
+            : h('button', { class: 'link', onclick: () => { rejecting = true; draw(); } }, 'Not for me right now')),
+        h('div', { class: 'card' },
+          h('p', { class: 'muted' }, 'For the tricky moments'),
+          editing
+            ? h('div', {}, h('div', { class: 'row' }, 'If ', ifInput), h('div', { class: 'row' }, 'then ', thenInput),
+              h('button', { onclick: () => callTool('adjust_plan', { if_then: { if: ifInput.value.trim(), then: thenInput.value.trim() } }, 'changed the if-then line') }, 'Save'),
+              h('button', { class: 'secondary', onclick: () => { editing = false; draw(); } }, 'Cancel'))
+            : h('p', {}, `If ${p.if_then.if}, then ${p.if_then.then}. `, h('button', { class: 'link', onclick: () => { editing = true; draw(); } }, 'Change it'))),
+        p.support && h('div', {}, h('h3', {}, p.support.title), h('ul', {}, (p.support.tips || []).map((t) => h('li', {}, t))), p.support.extra && h('p', { class: 'muted' }, p.support.extra)));
+    };
+    draw();
+    return box;
+  }
+
+  function reasonPicker(onPick, onCancel) {
+    const reasons = [['hard', 'Too hard'], ['keep', 'I don’t want to give up that food'], ['routine', 'Doesn’t fit my routine']];
+    return h('div', {}, h('p', {}, h('strong', {}, 'What’s the main reason?')),
+      reasons.map(([v, l]) => h('button', { class: 'secondary', onclick: () => onPick(v) }, l)),
+      h('button', { class: 'link', onclick: onCancel }, 'Cancel'));
+  }
+
+  function menuView(menu, onPick) {
+    return h('div', { class: 'card main' }, h('h1', {}, 'Pick the change you’d like to try'), h('p', { class: 'muted' }, 'Each one is for two weeks.'),
+      menu.map((m) => h('div', { class: 'row' }, h('p', { class: 'muted' }, m.label),
+        m.choices.map((c) => h('button', { class: 'secondary', onclick: () => onPick(c.menu_pick) }, cap(c.dose))))));
+  }
+
+  function nextChangeView(sc, result) {
+    if (sc.status === 'rate_ease') {
+      const ratings = {};
+      const btn = h('button', { disabled: true, onclick: () => callTool('next_change', { ease_ratings: ratings }, 'rated how hard each food would be') }, 'Show me the next change');
+      return h('div', { class: 'card' }, h('h2', {}, 'How hard would it be to skip each of these for two weeks now?'), h('p', { class: 'muted' }, '1 = very easy, 5 = very hard.'),
+        sc.foods.map((f) => h('div', { class: 'row' }, h('p', {}, f.label), [1, 2, 3, 4, 5].map((n) => h('label', { class: 'opt' },
+          h('input', { type: 'radio', name: `ease-${f.id}`, value: n, onchange: () => { ratings[f.id] = n; btn.disabled = sc.foods.some((x) => ratings[x.id] == null); } }), n)))),
+        btn);
+    }
+    if (sc.status === 'proposal') {
+      let rejecting = false;
+      const box = h('div');
+      const draw = () => box.replaceChildren(h('div', { class: 'card main' },
+        h('p', { class: 'muted' }, sc.proposal.step_up ? 'Your next step' : 'Your next change'),
+        h('h1', {}, sc.proposal.headline),
+        sc.proposal.tip ? h('p', {}, sc.proposal.tip) : ideasLine(sc.proposal.ideas),
+        h('button', { onclick: () => callTool('next_change', { action: 'start' }, 'started the next change') }, 'Start this change'),
+        rejecting
+          ? reasonPicker((reason) => callTool('next_change', { action: 'not_for_me', reason }, 'asked for another option'), () => { rejecting = false; draw(); })
+          : h('div', {}, h('button', { class: 'link', onclick: () => { rejecting = true; draw(); } }, 'Not for me right now'))));
+      draw();
+      return box;
+    }
+    if (sc.status === 'menu') return menuView(sc.menu, (pick) => callTool('next_change', { action: 'menu_pick', menu_pick: pick }, 'picked from the menu'));
+    const text = (result && result.content && result.content[0] && result.content[0].text) || '';
+    return h('div', { class: 'card main' }, text.split('\n').filter(Boolean).slice(0, 3).map((t) => h('p', {}, t)));
+  }
+
+  function checkInResultView(sc) {
+    const s = sc.smaller_steps || [];
+    return h('div', {},
+      h('div', { class: 'card main' }, h('h1', {}, `Week ${sc.week} check-in`),
+        sc.feedback.filter((f) => !/call next_change|Ask: “Ready/.test(f)).map((f) => h('p', {}, f)),
+        s.map((x) => h('button', { class: 'secondary', onclick: () => callTool('adjust_plan', { smaller: x.change_id }, 'switched to a smaller step') }, `Switch to: ${x.dose}`)),
+        sc.new_if_then && h('button', { class: 'secondary', onclick: () => callTool('adjust_plan', { if_then: { if: sc.new_if_then.if, then: sc.new_if_then.then } }, 'used the new if-then line') }, 'Use the new if-then line'),
+        h('p', { class: 'muted' }, `${sc.foods_plant_based.done} of ${sc.foods_plant_based.total} foods are now fully plant-based for you.`)),
+      sc.offer_next_change && h('div', { class: 'card main' }, h('h2', {}, 'You’ve stuck with this for two weeks. Ready to add another change?'),
+        h('button', { onclick: () => callTool('next_change', { answer: 'yes' }, 'said yes to another change') }, 'Yes'),
+        h('button', { class: 'secondary', onclick: () => callTool('next_change', { answer: 'not_yet' }, 'said not yet') }, 'Not yet'),
+        h('button', { class: 'secondary', onclick: () => callTool('next_change', { answer: 'happy' }, 'said they’re happy where they are') }, 'I’m happy where I am')),
+      checkInForm(sc.next_check_in, true));
+  }
+
+  function progressView(sc) {
+    return h('div', {},
+      h('div', { class: 'card main' }, h('h1', {}, 'Your Plantnight progress'),
+        h('p', {}, `${sc.foods_plant_based.done} of ${sc.foods_plant_based.total} foods are fully plant-based for you`, sc.servings_replaced_per_week ? `, and about ${sc.servings_replaced_per_week} servings a week are swapped for plant foods.` : '.'),
+        h('ul', {}, sc.changes.map((c) => h('li', {}, cap(c.change), h('span', { class: 'muted' }, ` · since ${c.since} · week ${c.week}${c.habit ? ' · now a habit' : ''}`))))),
+      sc.plan && h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Your first change'), h('p', {}, sc.plan.headline), ideasLine(sc.plan.ideas)),
+      checkInForm(sc.next_check_in, true));
+  }
+
+  // The weekly check-in form, built from next_check_in.questions.
+  function checkInForm(next, collapsed) {
+    if (!next || !next.questions) return null;
+    const box = h('div', { class: 'card' });
+    const answers = { stick: {}, ease: {}, more: new Set() };
+    const drawClosed = () => box.replaceChildren(h('p', {}, `Next check-in: ${next.date}. `, h('button', { class: 'secondary', onclick: drawOpen }, 'Check in now')));
+    function drawOpen() {
+      const submit = h('button', { disabled: true, onclick: () => {
+        const q = Object.fromEntries(next.questions.map((x) => [x.id, x]));
+        const ids = q['changes[].stick'].for_changes.map((c) => c.change_id);
+        const args = { date: localDate(), changes: ids.map((id) => ({ change_id: id, stick: answers.stick[id], ...(answers.ease[id] != null ? { ease: answers.ease[id] } : {}) })), more: answers.more.size ? [...answers.more] : ['none'] };
+        if (answers.hardest) args.hardest = answers.hardest;
+        if (answers.sustain) args.sustain = answers.sustain;
+        callTool('check_in', args, 'filled in the weekly check-in');
+      } }, 'See how it’s going');
+      const ready = () => {
+        const q = Object.fromEntries(next.questions.map((x) => [x.id, x]));
+        const stickOk = q['changes[].stick'].for_changes.every((c) => answers.stick[c.change_id] != null);
+        submit.disabled = !(stickOk && answers.moreAnswered);
+      };
+      const parts = next.questions.map((q) => {
+        if (q.id === 'changes[].stick' || q.id === 'changes[].ease') {
+          const key = q.id === 'changes[].stick' ? 'stick' : 'ease';
+          const opts = key === 'stick' ? q.options.map((o) => [o.value, o.label]) : [1, 2, 3, 4, 5].map((n) => [n, String(n)]);
+          return h('fieldset', {}, h('legend', {}, q.ask), q.for_changes.map((c) => h('div', { class: 'row' },
+            q.for_changes.length > 1 || key === 'ease' ? h('p', { class: 'muted' }, cap(c.change)) : null,
+            opts.map(([v, l]) => h('label', { class: 'opt' }, h('input', { type: 'radio', name: `${key}-${c.change_id}`, value: v, onchange: () => { answers[key][c.change_id] = Number(v); ready(); } }), l)))));
+        }
+        if (q.id === 'more') {
+          return h('fieldset', {}, h('legend', {}, q.ask), q.options.map((o) => h('label', { class: 'opt' }, h('input', { type: 'checkbox', value: o.value, onchange: (e) => {
+            answers.moreAnswered = true;
+            if (o.value === 'none') { if (e.target.checked) { answers.more.clear(); box.querySelectorAll('input[type=checkbox]').forEach((x) => { if (x !== e.target) x.checked = false; }); } }
+            else { if (e.target.checked) { answers.more.add(o.value); const none = box.querySelector('input[value=none]'); if (none) none.checked = false; } else answers.more.delete(o.value); }
+            answers.moreAnswered = answers.more.size > 0 || !!box.querySelector('input[value=none]:checked');
+            ready();
+          } }), o.label)));
+        }
+        return h('fieldset', {}, h('legend', {}, q.ask), q.options.map((o) => h('label', { class: 'opt' }, h('input', { type: 'radio', name: q.id, value: o.value, onchange: () => { answers[q.id] = o.value; } }), o.label)));
+      });
+      box.replaceChildren(h('h2', {}, 'Weekly check-in'), ...parts, submit, h('button', { class: 'link', onclick: drawClosed }, 'Not now'));
+    }
+    if (collapsed) drawClosed(); else drawOpen();
+    return box;
+  }
+}
+
+// __name: Cloudflare's bundler (esbuild keepNames) can add __name(...) calls inside viewMain, so the
+// inlined copy needs a stand-in.
+export function viewHtml() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Plantnight</title><style>${CSS}</style></head><body><div id="app"><main><p class="muted">Loading your plan…</p></main></div><script>var __name = function (f) { return f; };(${viewMain.toString()})();</script></body></html>`;
+}

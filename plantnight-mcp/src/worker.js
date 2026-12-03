@@ -3,6 +3,7 @@
 import { TOOLS, InputError } from './tools.js';
 import { INSTRUCTIONS, PROMPTS, METHOD_TEXT, QUESTIONNAIRE, ASKING_TIPS, cite } from './content.js';
 import { eatingGuidelinesReference } from './guidelines.js';
+import { VIEW_URI, VIEW_MIME, VIEW_TOOLS, viewHtml } from './view.js';
 
 export const SERVER_INFO = { name: 'Plantnight', title: 'Plantnight', version: '1.0.0', websiteUrl: 'https://ananyaj.github.io/kind-eating-questionnaire/' };
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -44,7 +45,11 @@ export async function handleRpc(msg) {
     }
     case 'ping': return ok({});
     case 'tools/list':
-      return ok({ tools: TOOLS.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations })) });
+      // Tools with an interactive view (MCP Apps) point to it in _meta.ui; apps without MCP Apps ignore it.
+      return ok({ tools: TOOLS.map(({ name, title, description, inputSchema, annotations }) => ({
+        name, title, description, inputSchema, annotations,
+        ...(VIEW_TOOLS.includes(name) ? { _meta: { ui: { resourceUri: VIEW_URI, visibility: ['model', 'app'] } } } : {}),
+      })) });
     case 'tools/call': {
       const tool = TOOLS.find((t) => t.name === params.name);
       if (!tool) return rpcError(id, -32602, `Unknown tool: ${params.name}`);
@@ -70,6 +75,10 @@ export async function handleRpc(msg) {
     case 'resources/templates/list':
       return ok({ resourceTemplates: [] });
     case 'resources/read': {
+      // The view isn't listed in resources/list: apps find it through the tools' _meta.ui.
+      if (params.uri === VIEW_URI) {
+        return ok({ contents: [{ uri: VIEW_URI, mimeType: VIEW_MIME, text: viewHtml(), _meta: { ui: { prefersBorder: true } } }] });
+      }
       const r = RESOURCES.find((x) => x.uri === params.uri);
       if (!r) return rpcError(id, -32002, `Resource not found: ${params.uri}`);
       return ok({ contents: [{ uri: r.uri, mimeType: r.mimeType, text: r.read() }] });
