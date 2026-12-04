@@ -378,7 +378,8 @@ test('every question with more than 4 options has a card version with 4 choices 
     const line = cardLines(q);
     if (!q.options || q.options.length <= 4) { assert.equal(line, null, q.id); continue; }
     assert.ok(line, q.id);
-    if (q.id === 'b3' || q.id === 'a1') continue;
+    if (/^(only their b2|not needed|not on cards)/.test(line)) { assert.match(line, /open question|Ask for a number/, q.id); continue; }
+    assert.doesNotMatch(line, /→|card \d/, `${q.id}: one card only`);
     const cards = line.replace(/(, one card per (row|change))?\. (Record|Combine).*$|(, one card per (row|change))?\.$/, '').split(/ → then |; /).map((c) => c.replace(/^card \d+: /, '').split(' | '));
     for (const c of cards) assert.ok(c.length >= 2 && c.length <= 4, `${q.id}: ${c.join(' | ')}`);
     // every recorded value is one the tools accept
@@ -401,5 +402,5 @@ test('check-in questions are in the result text, with options and 4-choice cards
     for (const o of q.options) assert.ok(text.includes(`${o.value} = ${o.label}`) || text.includes(` ${o.label}`), `${q.id}: ${o.label}`);
   }
   assert.match(text, /Cards \(4 choices at most\): All the way = 4 \| Mostly = 3 \| About half the time = 2 \| A little or not at all = 1\./);
-  assert.match(text, /Cards \(4 choices at most\): first No \| Yes; after Yes, card 1: /);
+  assert.match(text, /Cards \(4 choices at most\): No \| Yes\. After Yes, ask which on its own as an open question/);
 });

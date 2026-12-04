@@ -258,8 +258,8 @@ export async function getQuestionnaire(args) {
 // - 1–5 scales become four-point scales on 1, 2, 4 and 5, which keeps every threshold the rules use
 //   (2 or less is easy, 3 or less allows an offer, 4 or more is hard).
 // - The rest merge one end: "Often or most meals" (3), "A little or not at all" (1; both count as a slip).
-// - Questions where several can be picked split across cards; other long single choices go three
-//   at a time plus "Something else".
+// - Anything else with more than 4 options (reasons, barriers, what's been hardest) is asked on its
+//   own as an open question, and the answer is recorded as the matching option values.
 const FOUR_POINT = {
   b1: ['Not important', 'A little', 'Quite', 'Very important'],
   b4: ['Strongly disagree', 'Disagree', 'Agree', 'Strongly agree'],
@@ -279,24 +279,11 @@ export function cardLines(q) {
   if (MERGED[q.id]) return `${show(MERGED[q.id])}${each}.`;
   const opts = q.options || [];
   if (opts.length <= 4 || q.type === 'text') return null;
-  if (q.id === 'b3') return 'only their b2 picks. Up to 4 fit on one card; with more, the first three plus “Something else” → then the rest.';
-  const labels = (xs) => xs.map((o) => o.label);
-  if (q.type === 'multi' || q.type === 'multi-grid') {
-    const none = opts.find((o) => o.value === 'none');
-    if (none) {
-      const rest = cardLines({ ...q, options: opts.filter((o) => o !== none) });
-      return `first ${none.label} | Yes; after Yes, ${rest || opts.filter((o) => o !== none).map((o) => o.label).join(' | ')}`;
-    }
-    const cards = [];
-    for (let i = 0; i < opts.length; i += 4) cards.push(labels(opts.slice(i, i + 4)).join(' | '));
-    if (cards.length > 1 && cards[cards.length - 1].split(' | ').length === 1) { // avoid a one-choice card: move one over
-      const last = opts.length - 1;
-      cards.splice(-2, 2, labels(opts.slice(last - 4, last - 1)).join(' | '), labels(opts.slice(last - 1)).join(' | '));
-    }
-    return `${cards.map((c, i) => `card ${i + 1}: ${c}`).join('; ')}. Combine the picks.`;
-  }
-  const step = (xs) => (xs.length <= 4 ? labels(xs).join(' | ') : `${labels(xs.slice(0, 3)).join(' | ')} | Something else → then ${step(xs.slice(3))}`);
-  return `${step(opts)}${each}. Record the value of the final pick.`;
+  const open = (several) => `not on cards. Ask it on its own as an open question and record the matching ${several ? 'values' : 'value'} from Options${several ? ' (any number)' : ''}.`;
+  if (q.id === 'b3') return `only their b2 picks: one card if they picked 4 or fewer; otherwise ${open(false).replace('not on cards. A', 'a')}`;
+  const none = opts.find((o) => o.value === 'none');
+  if (none) return `${none.label} | Yes. After Yes, ask which on its own as an open question and record the matching values from Options.`;
+  return open(q.type === 'multi' || q.type === 'multi-grid');
 }
 
 // A check-in question in plain text, like questionLines.
