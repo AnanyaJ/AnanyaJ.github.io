@@ -587,11 +587,12 @@ export async function explainTool(args) {
 
 const PLAN_CODE = { type: 'string', description: 'The most recent Plantnight plan code (or a browser restore link).', maxLength: MAX_CODE };
 const DATE = { type: 'string', description: 'The person’s local date, YYYY-MM-DD. Defaults to today in UTC.', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
-const READ_ONLY = { readOnlyHint: true, openWorldHint: false };
+// Nothing is stored on the server: each tool reads a plan code and returns a new one, so all are read-only.
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 
 export const TOOLS = [
   { name: 'get_questionnaire', title: 'Get the Plantnight questionnaire', handler: getQuestionnaire,
-    description: 'The Plantnight questions (sections A–D) with ids, wording, answer options and tips for asking them. Call this first, without section, so apps that show Plantnight’s view can offer the questions as a form. Otherwise ask them one section at a time.',
+    description: 'The Plantnight questions (sections A–D) with ids, wording, answer options and tips for asking them, the first step of Plantnight. Without section it returns all four sections, which apps that show Plantnight’s view offer as a form.',
     inputSchema: { type: 'object', properties: { section: { type: 'string', enum: ['A', 'B', 'C', 'D'], description: 'One section only (optional).' } }, additionalProperties: false } },
   { name: 'recommend_plan', title: 'Recommend a first plan', handler: recommendPlan,
     description: 'Scores questionnaire answers and builds the first two-week plan: the food, the dose, swap ideas, an if-then line, support tips, eating guidelines, the next check-in date, and a plan code for later calls.',
@@ -626,7 +627,7 @@ export const TOOLS = [
       start_date: DATE,
     } } },
   { name: 'check_in', title: 'Weekly check-in', handler: checkIn,
-    description: 'Records the weekly check-in and returns feedback, smaller-step suggestions after a slip, habit marks, whether to offer a next change, updated eating guidelines and a new plan code. Ask the questions from the latest result’s next_check_in.questions first.',
+    description: 'Adds the weekly check-in to the plan code and returns feedback, smaller-step suggestions after a slip, habit marks, whether to offer a next change, updated eating guidelines and a new plan code. Takes the answers to the questions in the latest result’s next_check_in.questions.',
     inputSchema: { type: 'object', required: ['plan_code', 'changes', 'more'], additionalProperties: false, properties: {
       plan_code: PLAN_CODE, date: DATE,
       changes: { type: 'array', maxItems: 20, items: { type: 'object', required: ['change_id', 'stick'], additionalProperties: false, properties: {

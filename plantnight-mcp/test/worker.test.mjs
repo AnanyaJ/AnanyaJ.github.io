@@ -406,3 +406,13 @@ test('check-in questions are in the result text, with options and 4-choice cards
   assert.match(text, /Cards \(4 choices at most\): All the way = 4 \| Mostly = 3 \| About half the time = 2 \| A little or not at all = 1\./);
   assert.match(text, /Cards \(4 choices at most\): No \| Yes\. After Yes, ask which on its own as an open question/);
 });
+
+test('directory requirements: every tool has a title, short name and read-only annotations', async () => {
+  const { result } = await rpc('tools/list', {});
+  for (const t of result.tools) {
+    assert.ok(t.name.length <= 64, t.name);
+    assert.ok(t.title && t.annotations.title, `${t.name} title`);
+    assert.equal(t.annotations.readOnlyHint, true, t.name);
+    assert.equal(t.annotations.destructiveHint, false, t.name);
+  }
+});
