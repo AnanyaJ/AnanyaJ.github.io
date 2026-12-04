@@ -4,9 +4,9 @@ import {
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
-} from './score.js?v=2026-12-04a'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-04a';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-04a';
+} from './score.js?v=2026-12-04b'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-04b';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-04b';
 const NEWER = 'That was saved by a newer version of Plantnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -651,7 +651,7 @@ function restoreFilePicker(label) {
   return h('span', {}, input, h('button', { class: 'linkbtn', onclick: () => input.click() }, label));
 }
 // The Plantnight MCP connector's address (plantnight-mcp/ in this repo), once it's deployed.
-const CONNECTOR_URL = '';
+const CONNECTOR_URL = 'https://plantnight.ananyaj.workers.dev/mcp';
 
 let claudeMsg = null;
 async function copyForClaude() {
