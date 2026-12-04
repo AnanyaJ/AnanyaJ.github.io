@@ -378,11 +378,19 @@ test('every question with more than 4 options has a card version with 4 choices 
     const line = cardLines(q);
     if (!q.options || q.options.length <= 4) { assert.equal(line, null, q.id); continue; }
     assert.ok(line, q.id);
-    if (q.id === 'b3') continue;
-    const cards = line.replace(/(, for each (row|change))?\. (Record|Combine).*$/, '').split(/ → then |; /).map((c) => c.replace(/^card \d+: /, '').split(' | '));
+    if (q.id === 'b3' || q.id === 'a1') continue;
+    const cards = line.replace(/(, one card per (row|change))?\. (Record|Combine).*$|(, one card per (row|change))?\.$/, '').split(/ → then |; /).map((c) => c.replace(/^card \d+: /, '').split(' | '));
     for (const c of cards) assert.ok(c.length >= 2 && c.length <= 4, `${q.id}: ${c.join(' | ')}`);
-    for (const o of q.options) assert.ok(cards.some((c) => c.includes(o.label)), `${q.id}: ${o.label} reachable`);
+    // every recorded value is one the tools accept
+    for (const m of line.matchAll(/ = (\w+)/g)) assert.ok(q.options.some((o) => String(o.value) === m[1]), `${q.id}: ${m[1]}`);
   }
+  assert.match(cardLines(QUESTIONNAIRE[0].questions[0]), /Ask for a number/);
+});
+
+test('four-point scales keep the plan’s thresholds: easy at 2 or less, hard at 4 or more', async () => {
+  const { cardLines } = await import('../src/tools.js');
+  assert.equal(cardLines({ id: 'c2', type: 'grid', options: [] }), 'Very easy = 1 | Easy = 2 | Hard = 4 | Very hard = 5, one card per row.');
+  assert.equal(cardLines({ id: 'changes[].stick', type: 'choice', for_changes: [{}], options: [] }), 'All the way = 4 | Mostly = 3 | About half the time = 2 | A little or not at all = 1.');
 });
 
 test('check-in questions are in the result text, with options and 4-choice cards', async () => {
@@ -392,6 +400,6 @@ test('check-in questions are in the result text, with options and 4-choice cards
     assert.ok(text.includes(`- ${q.id} (`), q.id);
     for (const o of q.options) assert.ok(text.includes(`${o.value} = ${o.label}`) || text.includes(` ${o.label}`), `${q.id}: ${o.label}`);
   }
-  assert.match(text, /Cards \(4 choices at most\): All the way \| Mostly \| About half the time \| A little or Not at all → then A little \| Not at all/);
+  assert.match(text, /Cards \(4 choices at most\): All the way = 4 \| Mostly = 3 \| About half the time = 2 \| A little or not at all = 1\./);
   assert.match(text, /Cards \(4 choices at most\): first No \| Yes; after Yes, card 1: /);
 });

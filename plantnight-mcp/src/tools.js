@@ -252,10 +252,31 @@ export async function getQuestionnaire(args) {
   return { text: [...lines, '', ...ASKING_TIPS.map((t) => `Tip: ${t}`)].join('\n'), data };
 }
 
-// For tap-to-answer cards that take at most 4 choices. Single choice: the first three options plus
-// one combined card ("6–10 or 11+") that leads to a follow-up card, so every answer value stays
-// exact. Any number: the options split across cards of up to 4, picks combined.
+// For tap-to-answer cards that take at most 4 choices. Answers keep the existing values, so the
+// scoring is unchanged:
+// - a1 takes a typed number of times a week, so no cards.
+// - 1–5 scales become four-point scales on 1, 2, 4 and 5, which keeps every threshold the rules use
+//   (2 or less is easy, 3 or less allows an offer, 4 or more is hard).
+// - The rest merge one end: "Often or most meals" (3), "A little or not at all" (1; both count as a slip).
+// - Questions where several can be picked split across cards; other long single choices go three
+//   at a time plus "Something else".
+const FOUR_POINT = {
+  b1: ['Not important', 'A little', 'Quite', 'Very important'],
+  b4: ['Strongly disagree', 'Disagree', 'Agree', 'Strongly agree'],
+  c1: ['Strongly disagree', 'Disagree', 'Agree', 'Strongly agree'],
+  c2: ['Very easy', 'Easy', 'Hard', 'Very hard'],
+  'changes[].ease': ['Very easy', 'Easy', 'Hard', 'Very hard'],
+};
+const MERGED = {
+  a3: [[0, 'Never'], [1, 'Rarely'], [2, 'Sometimes'], [3, 'Often or most meals']],
+  'changes[].stick': [[4, 'All the way'], [3, 'Mostly'], [2, 'About half the time'], [1, 'A little or not at all']],
+};
 export function cardLines(q) {
+  const each = q.type === 'grid' ? ', one card per row' : q.for_changes && q.for_changes.length > 1 ? ', one card per change' : '';
+  const show = (pairs) => pairs.map(([v, l]) => `${l} = ${v}`).join(' | ');
+  if (q.id === 'a1') return 'not needed. Ask for a number of times a week for each food (0 is fine) and record the number.';
+  if (FOUR_POINT[q.id]) return `${show(FOUR_POINT[q.id].map((l, i) => [[1, 2, 4, 5][i], l]))}${each}.`;
+  if (MERGED[q.id]) return `${show(MERGED[q.id])}${each}.`;
   const opts = q.options || [];
   if (opts.length <= 4 || q.type === 'text') return null;
   if (q.id === 'b3') return 'only their b2 picks. Up to 4 fit on one card; with more, the first three plus “Something else” → then the rest.';
@@ -274,9 +295,8 @@ export function cardLines(q) {
     }
     return `${cards.map((c, i) => `card ${i + 1}: ${c}`).join('; ')}. Combine the picks.`;
   }
-  const step = (xs) => (xs.length <= 4 ? labels(xs).join(' | ')
-    : `${labels(xs.slice(0, 3)).join(' | ')} | ${xs.length === 5 ? `${xs[3].label} or ${xs[4].label}` : 'Something else'} → then ${step(xs.slice(3))}`);
-  return `${step(opts)}${q.type === 'grid' || q.for_changes ? `, for each ${q.for_changes ? 'change' : 'row'}` : ''}. Record the value of the final pick.`;
+  const step = (xs) => (xs.length <= 4 ? labels(xs).join(' | ') : `${labels(xs.slice(0, 3)).join(' | ')} | Something else → then ${step(xs.slice(3))}`);
+  return `${step(opts)}${each}. Record the value of the final pick.`;
 }
 
 // A check-in question in plain text, like questionLines.
