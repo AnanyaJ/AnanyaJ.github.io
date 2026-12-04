@@ -222,7 +222,11 @@ const QUICK_MEALS = [
   ['Creamy mushroom pasta', ['mushroom'], 'https://lovingitvegan.com/vegan-mushroom-pasta/', 30, 'Loving It Vegan'],
   ['BBQ tempeh', ['tempeh'], 'https://rainbowplantlife.com/bbq-tempeh/', 20, 'Rainbow Plant Life'],
 ];
-const quickMeals = (a6) => QUICK_MEALS.filter(([, foods]) => foods.every((f) => pref(a6, f) !== 'dislike')).slice(0, 3)
+// Quick meals: none with a "not for me" food; meals made only of foods they like come first, then
+// the rest in list order (a "not sure" food is allowed, as for swap ideas).
+const notLiked = (a6, foods) => foods.filter((f) => pref(a6, f) !== 'like').length;
+const quickMeals = (a6) => QUICK_MEALS.filter(([, foods]) => foods.every((f) => pref(a6, f) !== 'dislike'))
+  .map((m, i) => [m, i]).sort(([x, i], [y, j]) => notLiked(a6, x[1]) - notLiked(a6, y[1]) || i - j).map(([m]) => m).slice(0, 3)
   .map(([name, , url, mins, site]) => `[${name}](${url}) (${mins} min, ${site})`);
 
 // Recipes for swap ideas: label → [recipe, A6 foods it uses]. A recipe is only linked when none of

@@ -4,9 +4,9 @@ import {
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
-} from './score.js?v=2026-12-04b'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-04b';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-04b';
+} from './score.js?v=2026-12-04c'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-04c';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-04c';
 const NEWER = 'That was saved by a newer version of Plantnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -150,7 +150,7 @@ const STEPS = [
           radios('a4', [['me', 'Me'], ['shared', 'Shared'], ['other', 'Someone else']], a.a4, (v) => { a.a4 = v; })),
         q('A5', 'Name the 3 dishes with animal products you eat most often.', 'Separate them with commas.',
           textBox('a5', a.a5, (v) => { a.a5 = v; }, { multiline: false, placeholder: 'e.g. chicken stir-fry, omelette, tuna sandwich' })),
-        q('A6', 'How do you feel about these plant-based foods?', 'Skip any you haven’t tried. We’ll only suggest things you’re happy to eat.',
+        q('A6', 'How do you feel about these plant-based foods?', 'Skip any you haven’t tried. We’ll never suggest anything marked “Not for me”, and we’ll put what you like first.',
           grid(PLANT_FOODS, [['like', 'Like'], ['unsure', 'Not sure'], ['dislike', 'Not for me']], (id) => a.a6[id], (id, v) => { a.a6[id] = v; }, 'a6')),
       ];
     },

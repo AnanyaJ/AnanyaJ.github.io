@@ -29,7 +29,7 @@ export const QUESTIONNAIRE = [
       { id: 'a4', code: 'A4', prompt: 'Who decides what is cooked at home?', type: 'choice', options: opts([['me', 'Me'], ['shared', 'Shared'], ['other', 'Someone else']]) },
       { id: 'a5', code: 'A5', prompt: 'Name the 3 dishes with animal products you eat most often.', hint: 'Separate them with commas.', type: 'text',
         answer_format: 'A string, e.g. "chicken stir-fry, omelette, tuna sandwich".' },
-      { id: 'a6', code: 'A6', prompt: 'How do you feel about these plant-based foods?', hint: 'Skip any you haven’t tried. Only foods they’re happy to eat get suggested.', type: 'grid',
+      { id: 'a6', code: 'A6', prompt: 'How do you feel about these plant-based foods?', hint: 'Skip any you haven’t tried. Foods marked “Not for me” are never suggested; liked ones come first; “Not sure” ones can still appear.', type: 'grid',
         rows: PLANT_FOODS.map(([id, label]) => ({ id, label })), options: opts([['like', 'Like'], ['unsure', 'Not sure'], ['dislike', 'Not for me']]),
         answer_format: 'Object of plant food id → "like", "unsure" or "dislike".' },
     ],
@@ -75,7 +75,7 @@ export const QUESTIONNAIRE = [
 
 export const ASKING_TIPS = [
   'Apps that show Plantnight’s interactive view display these questions as a form next to this result. You can’t see whether it appeared, so tell the person: if they see a Plantnight form they can fill it in there (it calls recommend_plan itself and you’ll get the plan), or they can answer here.',
-  'Answering in the chat: if this app lets you offer tap-to-answer choices (for example a multiple-choice question tool), use them, one question or one grid row at a time, showing each option’s label and recording its value (value = label above); “any number” questions take several picks. If the cards take at most 4 choices, use each question’s Cards line: its labels and the values to record. Never split a question across cards: the ones that don’t fit (and a1, a number) are asked on their own as an open question. Otherwise ask one section at a time in plain conversation, grouping a grid into one question ("Roughly how many times a week do you eat chicken, eggs, fish…?").',
+  'Answering in the chat: if this app lets you offer tap-to-answer choices (for example a multiple-choice question tool), use them, one question or one grid row at a time, showing each option’s label and recording its value (value = label above); “any number” questions take several picks. If the cards take at most 4 choices, use each question’s Cards line: its labels and the values to record. Never split a question across cards: the ones that don’t fit are asked on their own as an open question. Otherwise ask one section at a time in plain conversation, grouping a grid into one question ("Roughly how many times a week do you eat chicken, eggs, fish…?").',
   'People can skip anything. Only a1 (what they eat) is needed for a plan; c2 (how hard each food would be) and d1 (stage) make it fit much better.',
   'Don’t read out ids or numbers for scales unless it helps; turn their words into the answer values yourself.',
   'Never pressure or judge. If they eat none of the listed foods, there is nothing to swap.',

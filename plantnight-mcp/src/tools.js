@@ -254,7 +254,8 @@ export async function getQuestionnaire(args) {
 
 // For tap-to-answer cards that take at most 4 choices. Answers keep the existing values, so the
 // scoring is unchanged:
-// - a1 takes a typed number of times a week, so no cards.
+// - a1 merges the top two buckets into "6 or more" (recorded as 8, the 6–10 bucket); an exact
+//   number typed in instead is recorded as is, so heavy eaters can still say 14.
 // - 1–5 scales become four-point scales on 1, 2, 4 and 5, which keeps every threshold the rules use
 //   (2 or less is easy, 3 or less allows an offer, 4 or more is hard).
 // - The rest merge one end: "Often or most meals" (3), "A little or not at all" (1; both count as a slip).
@@ -274,7 +275,7 @@ const MERGED = {
 export function cardLines(q) {
   const each = q.type === 'grid' ? ', one card per row' : q.for_changes && q.for_changes.length > 1 ? ', one card per change' : '';
   const show = (pairs) => pairs.map(([v, l]) => `${l} = ${v}`).join(' | ');
-  if (q.id === 'a1') return 'not needed. Ask for a number of times a week for each food (0 is fine) and record the number.';
+  if (q.id === 'a1') return `0 = 0 | 1–2 = 1–2 | 3–5 = 3–5 | 6 or more = 8${each}. If they type an exact number instead (the app’s Other box), record that number.`;
   if (FOUR_POINT[q.id]) return `${show(FOUR_POINT[q.id].map((l, i) => [[1, 2, 4, 5][i], l]))}${each}.`;
   if (MERGED[q.id]) return `${show(MERGED[q.id])}${each}.`;
   const opts = q.options || [];

@@ -379,14 +379,15 @@ test('every question with more than 4 options has a card version with 4 choices 
     const line = cardLines(q);
     if (!q.options || q.options.length <= 4) { assert.equal(line, null, q.id); continue; }
     assert.ok(line, q.id);
-    if (/^(only their b2|not needed|not on cards)/.test(line)) { assert.match(line, /open question|Ask for a number/, q.id); continue; }
+    if (q.id === 'a1') continue;
+    if (/^(only their b2|not on cards)/.test(line)) { assert.match(line, /open question/, q.id); continue; }
     assert.doesNotMatch(line, /→|card \d/, `${q.id}: one card only`);
     const cards = line.replace(/(, one card per (row|change))?\. (Record|Combine).*$|(, one card per (row|change))?\.$/, '').split(/ → then |; /).map((c) => c.replace(/^card \d+: /, '').split(' | '));
     for (const c of cards) assert.ok(c.length >= 2 && c.length <= 4, `${q.id}: ${c.join(' | ')}`);
     // every recorded value is one the tools accept
     for (const m of line.matchAll(/ = (\w+)/g)) assert.ok(q.options.some((o) => String(o.value) === m[1]), `${q.id}: ${m[1]}`);
   }
-  assert.match(cardLines(QUESTIONNAIRE[0].questions[0]), /Ask for a number/);
+  assert.equal(cardLines(QUESTIONNAIRE[0].questions[0]), '0 = 0 | 1–2 = 1–2 | 3–5 = 3–5 | 6 or more = 8, one card per row. If they type an exact number instead (the app’s Other box), record that number.');
 });
 
 test('four-point scales keep the plan’s thresholds: easy at 2 or less, hard at 4 or more', async () => {

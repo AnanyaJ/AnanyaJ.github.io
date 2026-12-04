@@ -285,3 +285,15 @@ test('startChange: a pick that is not the top candidate becomes a stepping stone
   assert.equal(changesList(state).length, 2);
   assert.equal(smallerOv(state.answers, changesList(state)[1]).level, 'mealtype');
 });
+
+// Not from the design doc: quick meals made of liked foods come first; "not sure" ones can follow.
+test('Quick meals: liked foods first, "not sure" allowed, "not for me" never', () => {
+  const meals = (a6) => buildPlan({ a1: { chicken: 3 }, c2: { chicken: 3 }, c3: ['time'], d1: 'action', d2: 'one', a6 })
+    .support.items.filter((i) => i.startsWith('Quick meal'));
+  const liked = meals({ peanut: 'like', mushroom: 'like', tempeh: 'like' });
+  assert.deepEqual(liked.map((m) => m.match(/\[([^\]]+)\]/)[1]), ['Thai peanut noodles', 'Creamy mushroom pasta', 'BBQ tempeh']);
+  const some = meals({ peanut: 'like', tofu: 'dislike' });
+  assert.match(some[0], /peanut/);
+  assert.ok(!some.some((m) => /tofu/i.test(m)));
+  assert.equal(meals({}).length, 3, 'nothing marked: the list order');
+});
