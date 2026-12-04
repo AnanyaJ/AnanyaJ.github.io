@@ -247,8 +247,22 @@ export async function getQuestionnaire(args) {
   const section = args.section == null ? null : oneOf(String(args.section).toUpperCase(), ['A', 'B', 'C', 'D'], 'section');
   const sections = section ? QUESTIONNAIRE.filter((s) => s.id === section) : QUESTIONNAIRE;
   const data = { sections, asking_tips: ASKING_TIPS, then: 'If the person fills in the form in Plantnight’s view, it calls recommend_plan itself. Otherwise call recommend_plan with the answers, keyed by question id (a1, a2, … d4what).' };
-  const lines = sections.flatMap((s) => [`## ${s.id}. ${s.title}`, ...s.questions.map((q) => `- ${q.id}: ${q.prompt}${q.condition ? ` (${q.condition})` : ''}`)]);
-  return { text: [...lines, '', ...ASKING_TIPS.map((t) => `Tip: ${t}`), 'Full options and answer formats are in the structured result.'].join('\n'), data };
+  const lines = sections.flatMap((s) => [`## ${s.id}. ${s.title}`, ...s.questions.flatMap(questionLines)]);
+  return { text: [...lines, '', ...ASKING_TIPS.map((t) => `Tip: ${t}`)].join('\n'), data };
+}
+
+// The full question in plain text, options and answer values included, for apps that don't pass
+// structured results to the model. "value = label": answer with the value, show the label. Only ids
+// are used here (the web page's display codes differ: d4 is shown as D3).
+const valueList = (xs) => xs.map((x) => (String(x.value) === x.label ? x.label : `${x.value} = ${x.label}`)).join(' | ');
+const HOW = { grid: 'one option per row', 'multi-grid': 'any number per row', multi: 'pick any number', choice: 'pick one', scale: 'pick one', text: 'free text' };
+function questionLines(q) {
+  const out = [`- ${q.id} (${HOW[q.type]}${q.required ? '; required' : ''}): ${q.prompt}${q.hint ? ` ${q.hint}` : ''}${q.condition ? ` [${q.condition}]` : ''}`];
+  if (q.rows) out.push(`  Rows: ${valueList(q.rows.map((r) => ({ value: r.id, label: r.label })))}`);
+  else if (q.type === 'multi-grid' || q.id === 'c2') out.push('  Rows: the a1 foods eaten 3–5 times a week or more (same ids as a1).');
+  if (q.options) out.push(`  Options: ${valueList(q.options)}`);
+  if (q.answer_format) out.push(`  Answer: ${q.answer_format}`);
+  return out;
 }
 
 export async function recommendPlan(args) {

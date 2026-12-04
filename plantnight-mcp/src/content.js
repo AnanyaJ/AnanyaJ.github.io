@@ -21,7 +21,7 @@ export const QUESTIONNAIRE = [
         rows: PRODUCTS.map((p) => ({ id: p.id, label: p.label })), options: FREQ.map((f) => ({ value: f.label, label: f.label })),
         answer_format: 'Object of food id → times a week as a number (it is bucketed into 0, 1–2, 3–5, 6–10, 11+) or one of those labels. Foods left out count as 0.' },
       { id: 'a2', code: 'A2', prompt: 'At which meals do you usually eat these?', hint: 'For the products you eat 3+ times a week.', type: 'multi-grid',
-        condition: 'Only for foods eaten 3 or more times a week.', options: MEALS.map((m) => ({ value: m, label: m })),
+        condition: 'Only for foods eaten 3 or more times a week in a1.', options: MEALS.map((m) => ({ value: m, label: m })),
         answer_format: 'Object of food id → array of meals, e.g. {"chicken": ["lunch", "dinner"]}.' },
       { id: 'a3', code: 'A3', prompt: 'How often are your meals…', type: 'grid', rows: PLACES.map(([id, label]) => ({ id, label })),
         options: HOW_OFTEN.map((label, i) => ({ value: i, label })),
@@ -41,8 +41,8 @@ export const QUESTIONNAIRE = [
         rows: MOTIVES.map(([id, label]) => ({ id, label })), options: SCALE5, answer_format: 'Object of motive id → 1–5.' },
       { id: 'b2', code: 'B2', prompt: 'If you ate fewer animal products, which reasons would matter to you?', hint: 'Tick all that apply.', type: 'multi',
         options: opts(REASONS), answer_format: 'Array of reason ids.' },
-      { id: 'b3', code: 'B3', prompt: 'Which one of those reasons matters most?', type: 'choice', condition: 'Only when B2 has more than one reason.',
-        options: opts(REASONS), answer_format: 'One reason id from B2.' },
+      { id: 'b3', code: 'B3', prompt: 'Which one of those reasons matters most?', type: 'choice', condition: 'Only when b2 has more than one reason.',
+        options: opts(REASONS), answer_format: 'One reason id from b2.' },
       { id: 'b4', code: 'B4', prompt: 'How much do you agree: “How farm animals are treated matters to me.”', hint: '1 = strongly disagree, 5 = strongly agree.', type: 'scale', options: SCALE5 },
     ],
   },
@@ -52,31 +52,31 @@ export const QUESTIONNAIRE = [
       { id: 'c1', code: 'C1', prompt: 'How much do you agree?', hint: '1 = strongly disagree, 5 = strongly agree.', type: 'grid',
         rows: C1_STATEMENTS.map(([id, label]) => ({ id, label })), options: SCALE5, answer_format: 'Object of statement id (a–d) → 1–5.' },
       { id: 'c2', code: 'C2', prompt: 'How hard would it be to skip each of these for two weeks?', hint: '1 = very easy, 5 = very hard.', type: 'grid',
-        condition: 'Only for foods eaten 3 or more times a week. This matters for the plan, so try not to skip it.', options: SCALE5,
+        condition: 'Only for foods eaten 3 or more times a week in a1. This matters for the plan, so try not to skip it.', options: SCALE5,
         answer_format: 'Object of food id → 1–5.' },
       { id: 'c3', code: 'C3', prompt: 'Which of these would get in the way?', hint: 'Tick all that apply.', type: 'multi', options: opts(BARRIERS), answer_format: 'Array of barrier ids.' },
       { id: 'c4', code: 'C4', prompt: 'Have you tried eating fewer animal products before?', type: 'choice',
         options: opts([['never', 'Never'], ['stuck', 'Yes, and it stuck'], ['partly', 'Partly stuck'], ['gaveup', 'Gave up']]) },
-      { id: 'c4why', code: 'C4 follow-up', prompt: 'What got in the way?', type: 'text', condition: 'Only when C4 is "partly" or "gaveup".' },
+      { id: 'c4why', code: 'C4 follow-up', prompt: 'What got in the way?', type: 'text', condition: 'Only when c4 is "partly" or "gaveup".' },
     ],
   },
   {
     id: 'D', title: 'Where you are now', intro: 'So the first step is the right size for you.',
     questions: [
-      { id: 'd1', code: 'D1', prompt: 'Which best describes you right now?', type: 'choice', required: true, options: opts(STAGES) },
+      { id: 'd1', code: 'D1', prompt: 'Which best describes you right now?', type: 'choice', options: opts(STAGES) },
       { id: 'd2', code: 'D2', prompt: 'Which kind of change suits you best?', type: 'choice',
         options: opts([['one', 'Cut one food completely'], ['meal', 'Make one meal of the day plant-based']]) },
       { id: 'd4', code: 'D3', prompt: 'Anything in the next 2 weeks that changes your routine?', hint: 'Travel, holidays, a move, a new job…', type: 'choice',
         options: opts([['yes', 'Yes'], ['no', 'No']]) },
-      { id: 'd4what', code: 'D3 follow-up', prompt: 'What is it?', type: 'text', condition: 'Only when D3 is "yes".' },
+      { id: 'd4what', code: 'D3 follow-up', prompt: 'What is it?', type: 'text', condition: 'Only when d4 is "yes".' },
     ],
   },
 ];
 
 export const ASKING_TIPS = [
-  'If the app shows Plantnight’s form next to this result, the person can fill it in there: its answers go straight to recommend_plan and the plan comes back to you. Tell them they can use the form or answer in the chat.',
-  'Answering in the chat: if this app lets you offer tap-to-answer choices (for example a multiple-choice question tool), use them, one question or one grid at a time, with the options listed here; multi-select questions take several picks. Otherwise ask one section at a time in plain conversation, grouping a grid into one question ("Roughly how many times a week do you eat chicken, eggs, fish…?").',
-  'People can skip anything. Only A1 (what they eat) is needed for a plan; C2 (how hard each food would be) and D1 (stage) make it fit much better.',
+  'Apps that show Plantnight’s interactive view display these questions as a form next to this result. You can’t see whether it appeared, so tell the person: if they see a Plantnight form they can fill it in there (it calls recommend_plan itself and you’ll get the plan), or they can answer here.',
+  'Answering in the chat: if this app lets you offer tap-to-answer choices (for example a multiple-choice question tool), use them, one question or one grid row at a time, showing each option’s label and recording its value (value = label above); “any number” questions take several picks. Otherwise ask one section at a time in plain conversation, grouping a grid into one question ("Roughly how many times a week do you eat chicken, eggs, fish…?").',
+  'People can skip anything. Only a1 (what they eat) is needed for a plan; c2 (how hard each food would be) and d1 (stage) make it fit much better.',
   'Don’t read out ids or numbers for scales unless it helps; turn their words into the answer values yourself.',
   'Never pressure or judge. If they eat none of the listed foods, there is nothing to swap.',
 ];
@@ -84,7 +84,7 @@ export const ASKING_TIPS = [
 export const INSTRUCTIONS = `Plantnight helps people eat fewer animal products, one small change at a time, starting with the foods that affect the most animals. It follows a research-backed questionnaire and two-week plans with weekly check-ins.
 
 How to run it:
-- To start, call get_questionnaire. Apps that show Plantnight's interactive view display it as a form: the person fills it in, it calls recommend_plan itself, and you get the plan and plan code. Otherwise, or if they'd rather answer in the chat, ask the questions with this app's tap-to-answer choices if it has them (one question or grid at a time, with the listed options), or else in conversation, one section at a time. Let people skip questions. Then call recommend_plan with their answers.
+- To start, call get_questionnaire. Apps that show Plantnight's interactive view display it as a form: the person fills it in, it calls recommend_plan itself, and you get the plan and plan code. You can't see whether the form appeared, so mention it and offer to ask the questions here instead. Otherwise, or if they'd rather answer in the chat, ask the questions with this app's tap-to-answer choices if it has them (one question or grid at a time, with the listed options), or else in conversation, one section at a time. Let people skip questions. Then call recommend_plan with their answers.
 - Present the plan warmly and practically, with no guilt or lecturing. If they say it isn't for them, call adjust_plan with their main reason (too hard, don't want to give up that food, doesn't fit my routine).
 - Every tool that changes progress returns a new plan_code. Always pass the most recent plan_code to the next tool call. Never invent or edit a plan code. After a new code, offer to save it (for example to memory or a project). If they decline, show it so they can keep it. The code holds their answers, so it should be kept private.
 - Check-ins are weekly. Before calling check_in, ask the questions listed in the latest result's check_in_questions. Offer to set up a weekly reminder if this app can schedule one; Plantnight can't message anyone by itself.

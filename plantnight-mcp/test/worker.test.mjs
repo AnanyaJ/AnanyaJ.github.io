@@ -358,3 +358,15 @@ test('usage counts: event, tool or app name, outcome and country only; never ans
   const r = await worker.fetch(new Request('http://x/mcp', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'initialize', params: {} }) }), broken);
   assert.equal(r.status, 200);
 });
+
+test('get_questionnaire text has every option value, so apps without structured results can ask it', async () => {
+  const r = await call('get_questionnaire', {});
+  const text = r.content[0].text;
+  for (const s of r.structuredContent.sections) for (const q of s.questions) {
+    assert.ok(text.includes(`- ${q.id} (`), q.id);
+    for (const o of q.options || []) assert.ok(text.includes(String(o.value)), `${q.id}: ${o.value}`);
+    for (const row of q.rows || []) assert.ok(text.includes(`${row.id} = `), `${q.id}: row ${row.id}`);
+  }
+  assert.match(text, /- d4what \(free text\): What is it\? \[Only when d4 is "yes"\.\]/);
+  assert.doesNotMatch(text, /D3|structured result/);
+});
