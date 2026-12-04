@@ -91,6 +91,18 @@ a::after {
   color: var(--muted);
 }
 
+a.internal::after {
+  content: none;
+}
+
+.back {
+  margin-bottom: 2rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
 footer {
   margin-top: 4rem;
   color: var(--muted);
