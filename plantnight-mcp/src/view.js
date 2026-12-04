@@ -1,14 +1,14 @@
 // Plantnight's interactive view (MCP Apps, spec 2026-01-26). One small HTML page, shown by AI apps
 // that support MCP Apps next to recommend_plan, adjust_plan, check_in, next_change and progress
-// results. It draws whatever result it gets (plan card, menu, next change, check-in form and
-// feedback, progress), and its buttons call Plantnight's own tools through the host. After each
+// results, and as a form next to get_questionnaire. It draws whatever result it gets (questionnaire
+// form, plan card, menu, next change, check-in form and feedback, progress), and its buttons call Plantnight's own tools through the host. After each
 // call it tells the model the new plan code (ui/update-model-context), so the chat stays in step.
 // Apps without MCP Apps ignore it: every tool still returns full text.
 
 export const VIEW_URI = 'ui://plantnight/app';
 export const VIEW_MIME = 'text/html;profile=mcp-app';
 // Tools whose results the view draws. The view may also call these itself.
-export const VIEW_TOOLS = ['recommend_plan', 'adjust_plan', 'check_in', 'next_change', 'progress'];
+export const VIEW_TOOLS = ['get_questionnaire', 'recommend_plan', 'adjust_plan', 'check_in', 'next_change', 'progress'];
 
 const CSS = `
 :root { --bg: #fff; --text: #1a1a1a; --muted: #666; --rule: #e4e4e0; --panel: #f6f6f3; --accent: #2f6b3a; --on-accent: #fff; --warn: #8a4b00;
@@ -37,6 +37,17 @@ fieldset { border: 0; border-top: 1px solid var(--rule); margin: 10px 0 0; paddi
 legend { font-weight: 600; padding: 0; }
 .row { margin: 6px 0; }
 .err { color: var(--warn); }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.pills label { display: inline-flex; align-items: center; border: 1px solid var(--rule); border-radius: 999px; padding: 4px 11px; cursor: pointer; user-select: none; }
+.pills input { position: absolute; opacity: 0; pointer-events: none; }
+.pills label:has(input:checked) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.pills label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.q { margin: 14px 0; }
+.q .prompt { font-weight: 600; margin-bottom: 2px; }
+.gridrow { margin: 8px 0; }
+.gridrow .rowlabel { margin: 0; }
+.steps { color: var(--muted); font-size: .85rem; }
+.nav { margin-top: 12px; }
 .code { font-family: ui-monospace, Menlo, monospace; font-size: .8rem; word-break: break-all; color: var(--muted); }
 `;
 
@@ -102,7 +113,7 @@ function viewMain() {
     busy = true;
     status('Working…');
     try {
-      const r = await request('tools/call', { name, arguments: { plan_code: code, ...args } });
+      const r = await request('tools/call', { name, arguments: { ...(code && name !== 'recommend_plan' ? { plan_code: code } : {}), ...args } });
       if (r && r.isError) { status((r.content && r.content[0] && r.content[0].text) || 'Something went wrong.', true); return; }
       show(r);
       const text = (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
@@ -124,7 +135,8 @@ function viewMain() {
     lastResult = sc;
     statusEl = h('p', { class: 'muted', role: 'status' });
     let body;
-    if (sc.status) body = nextChangeView(sc, result);
+    if (sc.sections) body = questionnaireView(sc, result);
+    else if (sc.status) body = nextChangeView(sc, result);
     else if (sc.feedback) body = checkInResultView(sc);
     else if (sc.foods_plant_based && sc.changes) body = progressView(sc);
     else if (sc.menu) body = menuView(sc.menu, (pick) => callTool('adjust_plan', { menu_pick: pick }, 'picked from the menu'));
@@ -132,6 +144,118 @@ function viewMain() {
     else body = h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Plantnight');
     app.replaceChildren(h('main', {}, body, statusEl,
       code && h('details', { class: 'muted' }, h('summary', {}, 'Your plan code'), h('p', {}, 'It holds your answers, so keep it private. Claude has the latest one.'), h('p', { class: 'code' }, code))));
+  }
+
+  /* ---------- the questionnaire as a form (get_questionnaire) ---------- */
+  // Built from the connector's QUESTIONNAIRE data, with the browser version's conditions: A2 and C2
+  // only for foods eaten 3+ times a week, B3 only with 2+ reasons, follow-up boxes only after the
+  // matching answer. Everything but A1 can be skipped. Submitting calls recommend_plan.
+  let qAnswers = null, qStep = 0;
+  function questionnaireView(sc, result) {
+    const sections = sc.sections || [];
+    if (!sections.some((s) => s.id === 'A')) {
+      return h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Plantnight questions');
+    }
+    if (!qAnswers) { qAnswers = { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {} }; qStep = 0; }
+    const a = qAnswers;
+    const a1q = sections[0].questions.find((q) => q.id === 'a1');
+    const a1Rows = a1q.rows;
+    const freqIndex = (label) => a1q.options.findIndex((o) => o.value === label);
+    const frequent = () => a1Rows.filter((r) => a.a1[r.id] != null && freqIndex(a.a1[r.id]) >= 2);
+    const box = h('div', { class: 'card main' });
+    let errEl;
+
+    const pills = (name, options, isOn, onPick, multi) => h('div', { class: 'pills', role: multi ? 'group' : 'radiogroup' },
+      options.map((o) => h('label', {}, h('input', { type: multi ? 'checkbox' : 'radio', name, value: String(o.value), checked: isOn(o.value),
+        onchange: (e) => onPick(o.value, e.target.checked) }), o.label)));
+    const gridOf = (q, rows) => h('div', {}, rows.map((r) => h('div', { class: 'gridrow' }, h('p', { class: 'rowlabel' }, r.label),
+      pills(`${q.id}-${r.id}`, q.options, (v) => a[q.id][r.id] === v, (v) => {
+        const wasFrequent = frequent().length;
+        a[q.id][r.id] = v;
+        if (q.id === 'a1' && frequent().length !== wasFrequent) draw(); // A2 follows A1
+      }))));
+    // Ticks a multi-select option on or off, keeping the options' own order.
+    const toggle = (arr, v, on, options) => { const set = new Set(arr || []); if (on) set.add(v); else set.delete(v); return options.map((o) => o.value).filter((x) => set.has(x)); };
+
+    function question(q) {
+      const wrap = (control, extraHint) => h('div', { class: 'q' }, h('p', { class: 'prompt' }, q.prompt),
+        (q.hint || extraHint) && h('p', { class: 'muted' }, [q.hint, extraHint].filter(Boolean).join(' ')), control);
+      switch (q.id) {
+        case 'a2': {
+          const f = frequent();
+          if (!f.length) return null;
+          return wrap(h('div', {}, f.map((r) => h('div', { class: 'gridrow' }, h('p', { class: 'rowlabel' }, r.label),
+            pills(`a2-${r.id}`, q.options, (v) => (a.a2[r.id] || []).includes(v), (v, on) => { a.a2[r.id] = toggle(a.a2[r.id], v, on, q.options); }, true)))));
+        }
+        case 'c2': {
+          const f = frequent();
+          if (!f.length) return null;
+          return wrap(gridOf(q, f), 'For the foods you eat 3+ times a week. This matters most for your plan.');
+        }
+        case 'b3': {
+          const picked = q.options.filter((o) => (a.b2 || []).includes(o.value));
+          if (picked.length < 2) return null;
+          return wrap(pills('b3', picked, (v) => a.b3 === v, (v) => { a.b3 = v; }));
+        }
+        case 'c4why': if (a.c4 !== 'partly' && a.c4 !== 'gaveup') return null; break;
+        case 'd4what': if (a.d4 !== 'yes') return null; break;
+        default:
+      }
+      if (q.type === 'grid') return wrap(gridOf(q, q.rows));
+      if (q.type === 'multi') {
+        return wrap(pills(q.id, q.options, (v) => (a[q.id] || []).includes(v), (v, on) => {
+          a[q.id] = toggle(a[q.id], v, on, q.options);
+          if (q.id === 'b2') { if (a.b2.length === 1) a.b3 = a.b2[0]; else if (!a.b2.includes(a.b3)) delete a.b3; draw(); }
+        }, true));
+      }
+      if (q.type === 'choice' || q.type === 'scale') {
+        return wrap(pills(q.id, q.options, (v) => a[q.id] === v, (v) => { a[q.id] = v; if (q.id === 'c4' || q.id === 'd4') draw(); }));
+      }
+      if (q.type === 'text') {
+        return wrap(h('input', { type: 'text', value: a[q.id] || '', maxLength: 300, 'aria-label': q.prompt, oninput: (e) => { a[q.id] = e.target.value; } }));
+      }
+      return null;
+    }
+
+    function answersOut() {
+      const out = {};
+      for (const [k, v] of Object.entries(a)) {
+        if (v == null || v === '') continue;
+        if (typeof v === 'string') { if (v.trim()) out[k] = v.trim(); continue; }
+        if (Array.isArray(v)) { if (v.length) out[k] = v; continue; }
+        if (typeof v === 'object') { const e = Object.entries(v).filter(([, x]) => x != null && !(Array.isArray(x) && !x.length)); if (e.length) out[k] = Object.fromEntries(e); continue; }
+        out[k] = v;
+      }
+      const f = new Set(frequent().map((r) => r.id));
+      for (const k of ['a2', 'c2']) if (out[k]) { for (const id of Object.keys(out[k])) if (!f.has(id)) delete out[k][id]; if (!Object.keys(out[k]).length) delete out[k]; }
+      if (!['partly', 'gaveup'].includes(out.c4)) delete out.c4why;
+      if (out.d4 !== 'yes') delete out.d4what;
+      if (out.b3 && !(out.b2 || []).includes(out.b3)) delete out.b3;
+      return out;
+    }
+
+    function draw() {
+      const s = sections[qStep];
+      const last = qStep === sections.length - 1;
+      errEl = h('p', { class: 'err', role: 'alert' });
+      const next = () => {
+        if (s.id === 'A' && a1Rows.some((r) => a.a1[r.id] == null)) { errEl.textContent = 'Pick a number for every food in the first question (0 is fine).'; return; }
+        if (last) { callTool('recommend_plan', { answers: answersOut(), today: localDate() }, 'filled in the questionnaire'); return; }
+        qStep += 1; draw();
+      };
+      box.replaceChildren(...[
+        h('p', { class: 'steps' }, `Part ${qStep + 1} of ${sections.length}`),
+        h('h1', {}, s.title), s.intro && h('p', { class: 'muted' }, s.intro),
+        ...s.questions.map(question),
+        errEl,
+        h('div', { class: 'nav' },
+          qStep > 0 && h('button', { class: 'secondary', onclick: () => { qStep -= 1; draw(); } }, 'Back'),
+          h('button', { onclick: next }, last ? 'Get my plan' : 'Next')),
+        s.id === 'A' && h('p', { class: 'muted' }, 'Only the first question is needed; skip anything else. You can also answer in the chat instead.'),
+      ].filter(Boolean));
+    }
+    draw();
+    return box;
   }
 
   function ideasLine(ideas) {

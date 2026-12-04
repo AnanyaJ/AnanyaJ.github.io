@@ -74,7 +74,8 @@ export const QUESTIONNAIRE = [
 ];
 
 export const ASKING_TIPS = [
-  'Ask one section at a time in plain conversation, grouping a grid into one question ("Roughly how many times a week do you eat chicken, eggs, fish…?").',
+  'If the app shows Plantnight’s form next to this result, the person can fill it in there: its answers go straight to recommend_plan and the plan comes back to you. Tell them they can use the form or answer in the chat.',
+  'Answering in the chat: if this app lets you offer tap-to-answer choices (for example a multiple-choice question tool), use them, one question or one grid at a time, with the options listed here; multi-select questions take several picks. Otherwise ask one section at a time in plain conversation, grouping a grid into one question ("Roughly how many times a week do you eat chicken, eggs, fish…?").',
   'People can skip anything. Only A1 (what they eat) is needed for a plan; C2 (how hard each food would be) and D1 (stage) make it fit much better.',
   'Don’t read out ids or numbers for scales unless it helps; turn their words into the answer values yourself.',
   'Never pressure or judge. If they eat none of the listed foods, there is nothing to swap.',
@@ -83,7 +84,7 @@ export const ASKING_TIPS = [
 export const INSTRUCTIONS = `Plantnight helps people eat fewer animal products, one small change at a time, starting with the foods that affect the most animals. It follows a research-backed questionnaire and two-week plans with weekly check-ins.
 
 How to run it:
-- To start, call get_questionnaire, then ask the questions in conversation, one section at a time. Let people skip questions. Then call recommend_plan with their answers.
+- To start, call get_questionnaire. Apps that show Plantnight's interactive view display it as a form: the person fills it in, it calls recommend_plan itself, and you get the plan and plan code. Otherwise, or if they'd rather answer in the chat, ask the questions with this app's tap-to-answer choices if it has them (one question or grid at a time, with the listed options), or else in conversation, one section at a time. Let people skip questions. Then call recommend_plan with their answers.
 - Present the plan warmly and practically, with no guilt or lecturing. If they say it isn't for them, call adjust_plan with their main reason (too hard, don't want to give up that food, doesn't fit my routine).
 - Every tool that changes progress returns a new plan_code. Always pass the most recent plan_code to the next tool call. Never invent or edit a plan code. After a new code, offer to save it (for example to memory or a project). If they decline, show it so they can keep it. The code holds their answers, so it should be kept private.
 - Check-ins are weekly. Before calling check_in, ask the questions listed in the latest result's check_in_questions. Offer to set up a weekly reminder if this app can schedule one; Plantnight can't message anyone by itself.

@@ -246,7 +246,7 @@ async function finish(state, out, lines) {
 export async function getQuestionnaire(args) {
   const section = args.section == null ? null : oneOf(String(args.section).toUpperCase(), ['A', 'B', 'C', 'D'], 'section');
   const sections = section ? QUESTIONNAIRE.filter((s) => s.id === section) : QUESTIONNAIRE;
-  const data = { sections, asking_tips: ASKING_TIPS, then: 'Call recommend_plan with the answers, keyed by question id (a1, a2, … d4what).' };
+  const data = { sections, asking_tips: ASKING_TIPS, then: 'If the person fills in the form in Plantnight’s view, it calls recommend_plan itself. Otherwise call recommend_plan with the answers, keyed by question id (a1, a2, … d4what).' };
   const lines = sections.flatMap((s) => [`## ${s.id}. ${s.title}`, ...s.questions.map((q) => `- ${q.id}: ${q.prompt}${q.condition ? ` (${q.condition})` : ''}`)]);
   return { text: [...lines, '', ...ASKING_TIPS.map((t) => `Tip: ${t}`), 'Full options and answer formats are in the structured result.'].join('\n'), data };
 }
@@ -522,7 +522,7 @@ const READ_ONLY = { readOnlyHint: true, openWorldHint: false };
 
 export const TOOLS = [
   { name: 'get_questionnaire', title: 'Get the Plantnight questionnaire', handler: getQuestionnaire,
-    description: 'The Plantnight questions (sections A–D) with ids, wording, answer options and tips for asking them in conversation. Call this first, then ask the questions one section at a time.',
+    description: 'The Plantnight questions (sections A–D) with ids, wording, answer options and tips for asking them. Call this first, without section, so apps that show Plantnight’s view can offer the questions as a form. Otherwise ask them one section at a time.',
     inputSchema: { type: 'object', properties: { section: { type: 'string', enum: ['A', 'B', 'C', 'D'], description: 'One section only (optional).' } }, additionalProperties: false } },
   { name: 'recommend_plan', title: 'Recommend a first plan', handler: recommendPlan,
     description: 'Scores questionnaire answers and builds the first two-week plan: the food, the dose, swap ideas, an if-then line, support tips, eating guidelines, the next check-in date, and a plan code for later calls.',

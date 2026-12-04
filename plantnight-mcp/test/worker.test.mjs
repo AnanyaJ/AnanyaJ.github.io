@@ -319,10 +319,10 @@ test('rate limit: over the per-IP limit gets 429 with Retry-After, keyed by CF-C
 });
 
 // MCP Apps view (optional; text results stay complete without it).
-test('view: five tools point to ui://plantnight/app, and resources/read serves it as an MCP App', async () => {
+test('view: six tools point to ui://plantnight/app, and resources/read serves it as an MCP App', async () => {
   const { result } = await rpc('tools/list', {});
   const withUi = result.tools.filter((t) => t._meta?.ui?.resourceUri === 'ui://plantnight/app').map((t) => t.name).sort();
-  assert.deepEqual(withUi, ['adjust_plan', 'check_in', 'next_change', 'progress', 'recommend_plan']);
+  assert.deepEqual(withUi, ['adjust_plan', 'check_in', 'get_questionnaire', 'next_change', 'progress', 'recommend_plan']);
   const read = await rpc('resources/read', { uri: 'ui://plantnight/app' });
   const c = read.result.contents[0];
   assert.equal(c.mimeType, 'text/html;profile=mcp-app');

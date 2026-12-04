@@ -2,10 +2,10 @@
 
 Plantnight as a connector for Claude and other AI apps that support MCP. People answer the questionnaire in conversation, get their plan, check in weekly and add next changes, with the same rules as the [browser version](../kind-eating-questionnaire/) (it imports `score.js` and `backup.js` from there).
 
-- **Endpoint:** `https://plantnight.ananyaj.workers.dev/mcp` (Streamable HTTP, JSON responses, stateless).
+- **Endpoint:** `https://plantnight.ananyaj74-ai.workers.dev/mcp` (Streamable HTTP, JSON responses, stateless).
 - **Tools:** `get_questionnaire`, `recommend_plan`, `adjust_plan`, `check_in`, `next_change`, `progress`, `explain`. Prompts: Start Plantnight, Weekly check-in, What should I order? Resources: `plantnight://method`, `plantnight://questionnaire`, `plantnight://guidelines`.
 - **State:** none on the server. Each tool returns a `plan_code`, which is the browser version's progress code, so `#restore=<code>` opens the same plan on the web page and a web progress link works as a plan code. The code is compressed, not encrypted.
-- **Interactive view (optional):** `ui://plantnight/app` (MCP Apps, spec 2026-01-26) draws the plan card, check-in form and feedback, next-change steps and progress, and calls the tools itself. Apps without MCP Apps get the same results as text.
+- **Interactive view (optional):** `ui://plantnight/app` (MCP Apps, spec 2026-01-26) draws the questionnaire as a form (tap-to-answer choices, one section at a time, with the browser version's conditions; submitting calls `recommend_plan`), the plan card, check-in form and feedback, next-change steps and progress, and calls the tools itself. Apps without MCP Apps get the same results as text.
 - **Rate limit:** 60 requests a minute per IP (`[[ratelimits]] PER_IP` in `wrangler.toml`), approximate and per Cloudflare location.
 - **Usage counts:** anonymous, in Workers Analytics Engine (`[[analytics_engine_datasets]] USAGE`, dataset `plantnight_usage`). One data point per connection or tool call: `blob1` event (`connect` or `tool`), `blob2` the app's self-reported name or the tool's name, `blob3` outcome (`ok`, `input_error`, `error`), `blob4` country. No answers, plan codes or IP addresses, and nothing links two calls. Kept 3 months.
 - **Old plan codes keep working.** When the saved format changes, raise `BACKUP_VERSION` in `backup.js` and add an upgrade from the previous version to `UPGRADES`; every older code is upgraded step by step. Only codes from a newer version are refused, with a message.

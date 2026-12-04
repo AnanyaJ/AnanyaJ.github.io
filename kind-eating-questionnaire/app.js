@@ -651,7 +651,7 @@ function restoreFilePicker(label) {
   return h('span', {}, input, h('button', { class: 'linkbtn', onclick: () => input.click() }, label));
 }
 // The Plantnight MCP connector's address (plantnight-mcp/ in this repo), once it's deployed.
-const CONNECTOR_URL = 'https://plantnight.ananyaj.workers.dev/mcp';
+const CONNECTOR_URL = 'https://plantnight.ananyaj74-ai.workers.dev/mcp';
 
 let claudeMsg = null;
 async function copyForClaude() {
