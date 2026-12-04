@@ -270,11 +270,11 @@ test('plan codes are the browser version’s backup codes, both ways', async () 
 
 test('bad input is refused with a clear message', async () => {
   for (const [name, args, re] of [
-    ['progress', { plan_code: 'not-a-code' }, /isn’t a Plantnight plan code/],
+    ['progress', { plan_code: 'not-a-code' }, /couldn’t be read.*start fresh/],
     ['recommend_plan', { answers: {} }, /a1/],
-    ['recommend_plan', { answers: { a1: { lamb: 3 } } }, /unknown key "lamb"/],
+    ['recommend_plan', { answers: { a1: { lamb: 3 } } }, /needs at least one of Plantnight’s foods/],
     ['recommend_plan', { answers: { a1: { chicken: 3 }, d1: 'ready' } }, /d1 should be one of/],
-    ['explain', { topic: 'why_this_food' }, /plan_code is required/],
+    ['explain', { topic: 'why_this_food' }, /plan_code is required.*saved/],
   ]) {
     const r = await call(name, args);
     assert.equal(r.isError, true, name);
@@ -415,4 +415,26 @@ test('directory requirements: every tool has a title, short name and read-only a
     assert.equal(t.annotations.readOnlyHint, true, t.name);
     assert.equal(t.annotations.destructiveHint, false, t.name);
   }
+});
+
+test('first plan: a weekly reminder to offer, and the code kept out of replies', async () => {
+  const r = await call('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const d = r.structuredContent;
+  assert.deepEqual(d.reminder, { title: 'Plantnight check-in', first_date: week(1), repeat: 'weekly', note: d.reminder.note });
+  assert.match(r.content[0].text, /Offer once to set a weekly reminder/);
+  assert.match(r.content[0].text, /Keep it out of your reply/);
+  const { result } = await rpc('initialize', { protocolVersion: '2025-06-18' });
+  assert.match(result.instructions, /First moment/);
+  assert.match(result.instructions, /look for their saved plan code/);
+});
+
+test('edge cases: already plant-based, other foods, common food names, missed weeks', async () => {
+  const none = await ok('recommend_plan', { answers: { a1: { chicken: 0, eggs: 0 }, d1: 'action' }, today: T0 });
+  assert.equal(none.status, 'already_plant_based');
+  assert.ok(none.ideas.some((x) => /baked goods/.test(x)));
+  const other = await ok('recommend_plan', { answers: { a1: { lamb: 3, shrimp: 4, bacon: '1-2' }, c2: { shellfish: 2 }, d1: 'pre-action', d2: 'one' }, today: '2026-01-05' });
+  assert.ok(other.assumptions.some((n) => /not counted: lamb/.test(n)));
+  assert.equal(other.plan.food, 'shrimp and shellfish');
+  const late = await call('progress', { plan_code: other.plan_code });
+  assert.match(late.content[0].text, /\(due now\)/);
 });

@@ -78,32 +78,35 @@ export const ASKING_TIPS = [
   'Answering in the chat: if this app lets you offer tap-to-answer choices (for example a multiple-choice question tool), use them, one question or one grid row at a time, showing each option’s label and recording its value (value = label above); “any number” questions take several picks. If the cards take at most 4 choices, use each question’s Cards line: its labels and the values to record. Never split a question across cards: the ones that don’t fit are asked on their own as an open question. Otherwise ask one section at a time in plain conversation, grouping a grid into one question ("Roughly how many times a week do you eat chicken, eggs, fish…?").',
   'People can skip anything. Only a1 (what they eat) is needed for a plan; c2 (how hard each food would be) and d1 (stage) make it fit much better.',
   'Don’t read out ids or numbers for scales unless it helps; turn their words into the answer values yourself.',
-  'Never pressure or judge. If they eat none of the listed foods, there is nothing to swap.',
+  'Never pressure or judge. If they eat none of the listed foods, recommend_plan says so kindly and suggests what else they can do.',
 ];
 
 export const INSTRUCTIONS = `Plantnight helps people eat fewer animal products, one small change at a time, starting with the foods that affect the most animals. It follows a research-backed questionnaire and two-week plans with weekly check-ins.
 
 How to run it:
+- First moment: when someone starts, open with one warm, short line in your own words before anything else: a few quick questions (about five minutes, and they can skip any), then one small change that fits how they eat, to try for two weeks, with a short check-in each week. No lecture about animals or health unless they ask.
 - To start, call get_questionnaire. Apps that show Plantnight's interactive view display it as a form: the person fills it in, it calls recommend_plan itself, and you get the plan and plan code. You can't see whether the form appeared, so mention it and offer to ask the questions here instead. Otherwise, or if they'd rather answer in the chat, ask the questions with this app's tap-to-answer choices if it has them (one question or grid at a time, with the listed options), or else in conversation, one section at a time. Let people skip questions. Then call recommend_plan with their answers.
 - Present the plan warmly and practically, with no guilt or lecturing. If they say it isn't for them, call adjust_plan with their main reason (too hard, don't want to give up that food, doesn't fit my routine).
-- Every tool that changes progress returns a new plan_code. Always pass the most recent plan_code to the next tool call. Never invent or edit a plan code. After a new code, offer to save it (for example to memory or a project). If they decline, show it so they can keep it. The code holds their answers, so it should be kept private.
-- Check-ins are weekly. Before calling check_in, ask the questions listed in the latest result's check_in_questions. Offer to set up a weekly reminder if this app can schedule one; Plantnight can't message anyone by itself.
+- Plan codes: every tool that changes progress returns a new plan_code. Pass the most recent one to the next tool call yourself, and never invent or edit one. Keep it out of your replies: people shouldn't have to handle it. After the first plan, ask once whether to save their Plantnight progress where this app can keep it between conversations (memory or this project), and if they agree, save it and keep it updated after each change. Show the code only if they ask, if they'd rather keep it themselves, or if this app has nowhere to keep it; then show it once with the browser link. The code holds their answers, so it should be kept private.
+- When someone comes back, look for their saved plan code (memory, this project or earlier in the chat) before asking for it. If there isn't one, offer to start fresh.
+- Weekly check-in nudges: after the first plan, offer once to set a weekly reminder from the result's reminder details, using this app's reminders, calendar or scheduled tasks. If this app can't, suggest a weekly reminder on their phone. Plantnight can't message anyone by itself.
+- Check-ins are weekly. Before calling check_in, ask the questions listed in the latest result's next_check_in. If they missed a few weeks, just check in on the past week, with no guilt.
 - Respect "I'm happy where I am". Only offer a next change when a check_in result says one is due, then call next_change.
 - When people ask what to eat or order, follow the eating_guidelines in the latest result (call progress if you don't have them). Check a chain's current menu with web search when you can, say when you're unsure, and never present a guess as a real menu item.
-- Plantnight never gives medical advice. If someone says a change made them feel unwell, suggest a smaller step and talking to a doctor or dietitian.
-- The same plan opens in the browser version: each result includes a restore_link.`;
+- Edge cases: if they already eat none of the listed foods, celebrate that and offer what the result suggests instead of a plan. If a plan code can't be read, say so kindly and offer to start fresh (about five minutes) or try the code again.
+- Plantnight never gives medical advice. If someone says a change made them feel unwell, suggest a smaller step and talking to a doctor or dietitian.`;
 
 export const PROMPTS = [
   { name: 'start_plantnight', title: 'Start Plantnight', description: 'Answer a short questionnaire and get one plant-based change to try for two weeks.',
     arguments: [],
-    text: () => 'I’d like to start Plantnight. Please use the Plantnight connector: get the questionnaire, ask me the questions a section at a time, then give me my plan.' },
+    text: () => 'I’d like to start Plantnight. Tell me in a line what to expect, then start the questionnaire and give me my plan.' },
   { name: 'weekly_check_in', title: 'Weekly check-in', description: 'Check in on your Plantnight changes for the past week.',
     arguments: [{ name: 'plan_code', description: 'Your Plantnight plan code, if you have it handy', required: false }],
-    text: (args) => `It’s time for my weekly Plantnight check-in.${args.plan_code ? ` My plan code is ${args.plan_code}.` : ' If you don’t have my plan code, ask me for it.'} Call progress to see which questions to ask, ask me them, then call check_in.` },
+    text: (args) => `It’s time for my weekly Plantnight check-in.${args.plan_code ? ` My plan code is ${args.plan_code}.` : ' If you don’t have my plan code, look for where it was saved before asking me.'} Call progress to see which questions to ask, ask me them, then call check_in.` },
   { name: 'what_to_order', title: 'What should I order?', description: 'Ideas for what to eat or order that fit your current Plantnight changes.',
     arguments: [{ name: 'plan_code', description: 'Your Plantnight plan code, if you have it handy', required: false },
       { name: 'where', description: 'Where you’re eating, e.g. a chain, a cuisine or home', required: false }],
-    text: (args) => `What should I order${args.where ? ` at ${args.where}` : ''}?${args.plan_code ? ` My Plantnight plan code is ${args.plan_code}.` : ' If you don’t have my Plantnight plan code, ask me for it.'} Call progress for my eating guidelines, then suggest a few options that follow them.` },
+    text: (args) => `What should I order${args.where ? ` at ${args.where}` : ''}?${args.plan_code ? ` My Plantnight plan code is ${args.plan_code}.` : ' If you don’t have my Plantnight plan code, look for where it was saved before asking me.'} Call progress for my eating guidelines, then suggest a few options that follow them.` },
 ];
 
 export const REFERENCES = {

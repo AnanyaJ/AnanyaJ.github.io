@@ -37,3 +37,14 @@ ORDER BY n DESC
 ```
 
 `connect` rows count conversations by app (Claude, ChatGPT and others name themselves when they connect); `tool` rows count plans started (`recommend_plan`), check-ins, next changes and so on. Tool calls made from the interactive view are counted too.
+
+## Directory listing (draft)
+
+- **Name:** Plantnight
+- **Tagline:** One small plant-based change at a time, sized to fit you.
+- **Description:** Plantnight helps you eat fewer animal products without going all-in. Answer a few quick questions about what you eat and what gets in the way, and get one change to try for two weeks, like skipping chicken at lunch, starting with the foods that affect the most animals. Weekly check-ins help you adjust, turn changes into habits and add the next step only when you're ready. Ask what to order or cook and Claude follows your plan. No account, and nothing is stored on the server.
+- **Categories:** Health and wellness; Food and drink; Lifestyle.
+- **Example prompts:** "Help me eat less meat without going vegan." · "Start Plantnight." · "It's time for my weekly Plantnight check-in." · "What should I order at Chipotle on my Plantnight plan?" · "Why did Plantnight start me with chicken?"
+- **Authentication:** none. **Test details:** no account needed; start with "Start Plantnight" and answer a few questions.
+- **Privacy policy:** https://plantnight.ananyaj74-ai.workers.dev/privacy
+- **Still needed:** a public help page, a support contact, an icon, screenshots of the interactive view, and the allowed link addresses for recipe links.

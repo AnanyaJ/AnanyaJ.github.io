@@ -44,12 +44,12 @@ function addDays(iso, n) {
 
 const MAX_CODE = 20000;
 async function readCode(code) {
-  if (typeof code !== 'string' || !code.trim()) fail('plan_code is required. Ask the person for their Plantnight plan code, or start with recommend_plan.');
+  if (typeof code !== 'string' || !code.trim()) fail('plan_code is required. Look for their saved Plantnight plan code (memory, this project or earlier in the chat) before asking them. If there isn’t one, offer to start fresh with get_questionnaire; it takes about five minutes.');
   const c = code.trim().replace(/^.*#restore=/, ''); // a whole restore link works too
   if (c.length > MAX_CODE) fail('That plan code is too long to be a Plantnight code.');
   let data;
   try { data = await decodeBackup(c); } catch (e) {
-    fail(e instanceof NewerVersionError ? 'That plan code was made by a newer version of Plantnight. Ask the person to use the web page for now.' : 'That isn’t a Plantnight plan code this connector can read. It may have been cut short when it was copied.');
+    fail(e instanceof NewerVersionError ? 'That plan code was made by a newer version of Plantnight. Ask the person to use the web page for now.' : 'That plan code couldn’t be read; it may have been cut short when it was copied. Say so kindly, and offer to try the whole code again or to start fresh with get_questionnaire (about five minutes).');
   }
   const { v, savedAt, ...state } = data;
   if (!state.plannedAt) fail('That plan code has answers but no plan yet. Call recommend_plan with the answers to make one.');
@@ -89,6 +89,12 @@ const arr = (v, name) => (v == null ? [] : Array.isArray(v) ? v : fail(`${name} 
 const text = (v, name, max = 300) => (v == null || v === '' ? undefined : typeof v === 'string' && v.length <= max ? v.trim() : fail(`${name} should be text up to ${max} characters.`));
 const ids = (list) => list.map(([k]) => k);
 const FOOD_IDS = PRODUCTS.map((p) => p.id);
+// Common names the AI might use for Plantnight's foods.
+const FOOD_ALIASES = {
+  shrimp: 'shellfish', prawns: 'shellfish', crab: 'shellfish', lobster: 'shellfish', clams: 'shellfish', mussels: 'shellfish', oysters: 'shellfish', scallops: 'shellfish',
+  salmon: 'fish', tuna: 'fish', cod: 'fish', tilapia: 'fish', seafood: 'fish',
+  bacon: 'pork', ham: 'pork', sausage: 'pork', steak: 'beef', burgers: 'beef', burger: 'beef', egg: 'eggs', yogurt: 'milk', yoghurt: 'milk', dairy: 'milk',
+};
 const keyIn = (k, allowed, name) => (allowed.includes(k) ? k : fail(`${name} has an unknown key "${k}". Use: ${allowed.join(', ')}.`));
 
 // Turns the AI's answers into the browser version's answer format. Returns notes on anything assumed.
@@ -98,7 +104,15 @@ export function normalizeAnswers(raw) {
   const a = { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {} };
   const a1 = obj(r.a1, 'a1');
   if (!Object.keys(a1).length) fail('a1 (how often they eat each food) is needed for a plan.');
-  for (const [k, v] of Object.entries(a1)) a.a1[keyIn(k, FOOD_IDS, 'a1')] = freqIndex(v, k);
+  const notListed = [];
+  for (const [raw, v] of Object.entries(a1)) {
+    const k = FOOD_IDS.includes(raw) ? raw : FOOD_ALIASES[String(raw).toLowerCase().trim()];
+    if (!k) { notListed.push(raw); continue; }
+    const i = freqIndex(v, raw);
+    a.a1[k] = Math.max(a.a1[k] ?? 0, i);
+  }
+  if (notListed.length) notes.push(`Not on Plantnight’s list yet, so not counted: ${listJoin(notListed)}.`);
+  if (!Object.keys(a.a1).length) fail(`a1 needs at least one of Plantnight’s foods: ${FOOD_IDS.join(', ')}.`);
   const missing = FOOD_IDS.filter((id) => a.a1[id] == null);
   for (const id of missing) a.a1[id] = 0;
   if (missing.length) notes.push(`Counted as 0 a week: ${listJoin(missing.map((id) => byId[id].label.toLowerCase()))}.`);
@@ -232,12 +246,12 @@ async function finish(state, out, lines) {
   const textOut = [
     ...lines,
     '',
-    `Next check-in: ${result.next_check_in.date} (weekly). Ask these, then call check_in:`,
+    `Next check-in: ${result.next_check_in.date}${result.next_check_in.date <= todayUTC() ? ' (due now)' : ''} (weekly). Ask these, then call check_in:`,
     ...result.next_check_in.questions.flatMap(checkInLines),
     `Eating guidelines: ${g.rules.join(' ')}`,
     '',
-    `Plan code (pass this to the next Plantnight call, and offer to save it; it holds their answers, so keep it private): ${code}`,
-    `Open in the browser version: ${result.restore_link}`,
+    `Plan code for the next Plantnight call. Keep it out of your reply unless they ask for it, want to keep it themselves, or this app can't save it (see the instructions): ${code}`,
+    `Browser link, only if they want the web page: ${result.restore_link}`,
   ].join('\n');
   return { text: textOut, data: result };
 }
@@ -327,13 +341,22 @@ export async function recommendPlan(args) {
   const state = { answers, plannedAt: today, startDate: start, override: null, ifThen: null, extra: [], weekly: [], rejects: 0, altShown: false };
   const p = buildPlan(answers, {});
   if (!p.target) {
-    return { text: 'They don’t eat any of the animal products on the list, so there’s nothing to swap. If they want to do more, sharing a favourite dish with friends who still eat meat is a nice place to start.', data: { plan: null, notes } };
+    const ideas = [
+      'Hidden animal ingredients are the last step for most people: eggs and dairy in baked goods, butter, and gelatin in sweets. ' + Object.values(HIDDEN_TIPS).join(' '),
+      'What to order when eating out: Plantnight’s eating guidelines at the fully plant-based level (fish sauce, dashi, lard, stock, butter, ghee and cheese are the usual hidden ones).',
+      'Sharing a favourite plant-based dish, or Plantnight itself, with a friend who still eats meat.',
+    ];
+    return { text: ['They already eat none of the animal products Plantnight plans for, so there’s nothing to swap: celebrate that! Instead of a plan, offer:', ...ideas.map((x) => `- ${x}`),
+      'If they eat animal products that aren’t on the list (such as lamb or goat), Plantnight can’t plan for those yet.', notes.length ? `Assumed: ${notes.join(' ')}` : ''].filter(Boolean).join('\n'),
+      data: { status: 'already_plant_based', plan: null, ideas, notes } };
   }
   logChoice(state, { type: 'pick', via: 'connector', dose: p.dose, style: p.style, target: p.target.id });
   const card = planCard(state);
   const ranking = p.ranking.map((r) => ({ food: r.label, per_week: FREQ[answers.a1[r.id]].label, tier: r.tier, ease: Number(r.ease.toFixed(1)), score: Number(r.score.toFixed(1)) }));
-  return finish(state, { plan: card, ranking, assumptions: notes, start_date: start },
-    [planText(card), notes.length ? `\nAssumed: ${notes.join(' ')}` : '', `\nTwo-week trial starting ${start}, with a short check-in every week.`]);
+  const reminder = { title: 'Plantnight check-in', first_date: nextCheckIn(state), repeat: 'weekly', note: 'Say “Weekly check-in” to Claude to check in on your Plantnight change.' };
+  return finish(state, { plan: card, ranking, assumptions: notes, start_date: start, reminder },
+    [planText(card), notes.length ? `\nAssumed: ${notes.join(' ')}` : '', `\nTwo-week trial starting ${start}, with a short check-in every week.`,
+      `Offer once to set a weekly reminder: “${reminder.title}”, every week from ${reminder.first_date}, with the note “${reminder.note}”`]);
 }
 
 export async function adjustPlan(args) {
