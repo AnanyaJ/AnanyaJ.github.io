@@ -370,3 +370,28 @@ test('get_questionnaire text has every option value, so apps without structured 
   assert.match(text, /- d4what \(free text\): What is it\? \[Only when d4 is "yes"\.\]/);
   assert.doesNotMatch(text, /D3|structured result/);
 });
+
+test('every question with more than 4 options has a card version with 4 choices at most per card', async () => {
+  const { cardLines } = await import('../src/tools.js');
+  const { QUESTIONNAIRE } = await import('../src/content.js');
+  for (const q of QUESTIONNAIRE.flatMap((s) => s.questions)) {
+    const line = cardLines(q);
+    if (!q.options || q.options.length <= 4) { assert.equal(line, null, q.id); continue; }
+    assert.ok(line, q.id);
+    if (q.id === 'b3') continue;
+    const cards = line.replace(/(, for each (row|change))?\. (Record|Combine).*$/, '').split(/ → then |; /).map((c) => c.replace(/^card \d+: /, '').split(' | '));
+    for (const c of cards) assert.ok(c.length >= 2 && c.length <= 4, `${q.id}: ${c.join(' | ')}`);
+    for (const o of q.options) assert.ok(cards.some((c) => c.includes(o.label)), `${q.id}: ${o.label} reachable`);
+  }
+});
+
+test('check-in questions are in the result text, with options and 4-choice cards', async () => {
+  const plan = await call('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const text = plan.content[0].text;
+  for (const q of plan.structuredContent.next_check_in.questions) {
+    assert.ok(text.includes(`- ${q.id} (`), q.id);
+    for (const o of q.options) assert.ok(text.includes(`${o.value} = ${o.label}`) || text.includes(` ${o.label}`), `${q.id}: ${o.label}`);
+  }
+  assert.match(text, /Cards \(4 choices at most\): All the way \| Mostly \| About half the time \| A little or Not at all → then A little \| Not at all/);
+  assert.match(text, /Cards \(4 choices at most\): first No \| Yes; after Yes, card 1: /);
+});

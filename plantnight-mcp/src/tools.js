@@ -180,12 +180,12 @@ function checkInQuestions(state) {
   const easeDue = changes.filter((c) => weekOf(state, c.id) >= askEaseFromWeek);
   const qs = [
     { id: 'changes[].stick', ask: changes.length === 1 ? `How well did you stick to your plan this past week? (Your plan: ${changeLabel(a, changes[0])}.)` : 'How well did each change go this past week?',
-      for_changes: changes.map((c) => ({ change_id: c.id, change: changeLabel(a, c) })), options: STICK.map(([v, l]) => ({ value: v, label: l })) },
-    { id: 'more', ask: 'Have you been eating more of any of these since you started?', options: [...others.map((o) => ({ value: o.id, label: o.label })), { value: 'none', label: 'No' }] },
+      type: 'choice', for_changes: changes.map((c) => ({ change_id: c.id, change: changeLabel(a, c) })), options: STICK.map(([v, l]) => ({ value: v, label: l })) },
+    { id: 'more', ask: 'Have you been eating more of any of these since you started?', type: 'multi', options: [...others.map((o) => ({ value: o.id, label: o.label })), { value: 'none', label: 'No' }] },
   ];
-  if (weekOf(state, 'c1') === 1) qs.push({ id: 'hardest', ask: 'What has been hardest so far?', options: [...BARRIERS, ['nothing', 'Nothing really']].map(([v, l]) => ({ value: v, label: l })) });
-  if (weekOf(state, 'c1') === 2) qs.push({ id: 'sustain', ask: 'Does this feel like something you could keep doing?', options: [{ value: 'yes', label: 'Yes' }, { value: 'tweaks', label: 'With a few tweaks' }, { value: 'no', label: 'Not really' }] });
-  if (easeDue.length) qs.push({ id: 'changes[].ease', ask: easeDue.length === 1 ? 'How easy is it to keep going? (1 = very easy, 5 = very hard)' : 'How easy is each change to keep going? (1 = very easy, 5 = very hard)', for_changes: easeDue.map((c) => ({ change_id: c.id, change: changeLabel(a, c) })) });
+  if (weekOf(state, 'c1') === 1) qs.push({ id: 'hardest', ask: 'What has been hardest so far?', type: 'choice', options: [...BARRIERS, ['nothing', 'Nothing really']].map(([v, l]) => ({ value: v, label: l })) });
+  if (weekOf(state, 'c1') === 2) qs.push({ id: 'sustain', ask: 'Does this feel like something you could keep doing?', type: 'choice', options: [{ value: 'yes', label: 'Yes' }, { value: 'tweaks', label: 'With a few tweaks' }, { value: 'no', label: 'Not really' }] });
+  if (easeDue.length) qs.push({ id: 'changes[].ease', ask: easeDue.length === 1 ? 'How easy is it to keep going? (1 = very easy, 5 = very hard)' : 'How easy is each change to keep going? (1 = very easy, 5 = very hard)', type: 'choice', for_changes: easeDue.map((c) => ({ change_id: c.id, change: changeLabel(a, c) })), options: [1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) })) });
   return qs;
 }
 function nextCheckIn(state) {
@@ -232,7 +232,8 @@ async function finish(state, out, lines) {
   const textOut = [
     ...lines,
     '',
-    `Next check-in: ${result.next_check_in.date} (weekly).`,
+    `Next check-in: ${result.next_check_in.date} (weekly). Ask these, then call check_in:`,
+    ...result.next_check_in.questions.flatMap(checkInLines),
     `Eating guidelines: ${g.rules.join(' ')}`,
     '',
     `Plan code (pass this to the next Plantnight call, and offer to save it; it holds their answers, so keep it private): ${code}`,
@@ -251,6 +252,50 @@ export async function getQuestionnaire(args) {
   return { text: [...lines, '', ...ASKING_TIPS.map((t) => `Tip: ${t}`)].join('\n'), data };
 }
 
+// For tap-to-answer cards that take at most 4 choices. Single choice: the first three options plus
+// one combined card ("6–10 or 11+") that leads to a follow-up card, so every answer value stays
+// exact. Any number: the options split across cards of up to 4, picks combined.
+export function cardLines(q) {
+  const opts = q.options || [];
+  if (opts.length <= 4 || q.type === 'text') return null;
+  if (q.id === 'b3') return 'only their b2 picks. Up to 4 fit on one card; with more, the first three plus “Something else” → then the rest.';
+  const labels = (xs) => xs.map((o) => o.label);
+  if (q.type === 'multi' || q.type === 'multi-grid') {
+    const none = opts.find((o) => o.value === 'none');
+    if (none) {
+      const rest = cardLines({ ...q, options: opts.filter((o) => o !== none) });
+      return `first ${none.label} | Yes; after Yes, ${rest || opts.filter((o) => o !== none).map((o) => o.label).join(' | ')}`;
+    }
+    const cards = [];
+    for (let i = 0; i < opts.length; i += 4) cards.push(labels(opts.slice(i, i + 4)).join(' | '));
+    if (cards.length > 1 && cards[cards.length - 1].split(' | ').length === 1) { // avoid a one-choice card: move one over
+      const last = opts.length - 1;
+      cards.splice(-2, 2, labels(opts.slice(last - 4, last - 1)).join(' | '), labels(opts.slice(last - 1)).join(' | '));
+    }
+    return `${cards.map((c, i) => `card ${i + 1}: ${c}`).join('; ')}. Combine the picks.`;
+  }
+  const step = (xs) => (xs.length <= 4 ? labels(xs).join(' | ')
+    : `${labels(xs.slice(0, 3)).join(' | ')} | ${xs.length === 5 ? `${xs[3].label} or ${xs[4].label}` : 'Something else'} → then ${step(xs.slice(3))}`);
+  return `${step(opts)}${q.type === 'grid' || q.for_changes ? `, for each ${q.for_changes ? 'change' : 'row'}` : ''}. Record the value of the final pick.`;
+}
+
+// A check-in question in plain text, like questionLines.
+const CHECK_IN_ANSWER = {
+  'changes[].stick': 'changes: [{ change_id, stick }] for every change listed',
+  'changes[].ease': 'add ease to those changes’ entries in changes',
+  more: 'more: array of values; ["none"] for no',
+  hardest: 'hardest: one value', sustain: 'sustain: one value',
+};
+function checkInLines(q) {
+  const out = [`- ${q.id} (${HOW[q.type]}): ${q.ask}`];
+  if (q.for_changes) out.push(`  For: ${valueList(q.for_changes.map((c) => ({ value: c.change_id, label: c.change })))}`);
+  out.push(`  Options: ${valueList(q.options)}`);
+  const cards = cardLines(q);
+  if (cards) out.push(`  Cards (4 choices at most): ${cards}`);
+  out.push(`  Answer: ${CHECK_IN_ANSWER[q.id]}`);
+  return out;
+}
+
 // The full question in plain text, options and answer values included, for apps that don't pass
 // structured results to the model. "value = label": answer with the value, show the label. Only ids
 // are used here (the web page's display codes differ: d4 is shown as D3).
@@ -261,6 +306,8 @@ function questionLines(q) {
   if (q.rows) out.push(`  Rows: ${valueList(q.rows.map((r) => ({ value: r.id, label: r.label })))}`);
   else if (q.type === 'multi-grid' || q.id === 'c2') out.push('  Rows: the a1 foods eaten 3–5 times a week or more (same ids as a1).');
   if (q.options) out.push(`  Options: ${valueList(q.options)}`);
+  const cards = cardLines(q);
+  if (cards) out.push(`  Cards (4 choices at most): ${cards}`);
   if (q.answer_format) out.push(`  Answer: ${q.answer_format}`);
   return out;
 }
