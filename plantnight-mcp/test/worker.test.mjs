@@ -56,7 +56,7 @@ test('notifications get 202, GET gets 405, bad JSON gets a parse error', async (
   assert.match(await (await worker.fetch(new Request('https://plantnight.test/'))).text(), /not encrypted/);
 });
 
-test('seven read-only tools, three prompts, three resources', async () => {
+test('seven read-only tools, three prompts, four resources', async () => {
   const { result } = await rpc('tools/list', {});
   assert.deepEqual(result.tools.map((t) => t.name), ['get_questionnaire', 'recommend_plan', 'adjust_plan', 'check_in', 'next_change', 'progress', 'explain']);
   for (const t of result.tools) assert.equal(t.annotations.readOnlyHint, true);
@@ -64,7 +64,7 @@ test('seven read-only tools, three prompts, three resources', async () => {
   const msg = (await rpc('prompts/get', { name: 'weekly_check_in', arguments: { plan_code: 'ABC' } })).result.messages[0].content.text;
   assert.match(msg, /ABC/);
   const res = (await rpc('resources/list', {})).result.resources.map((r) => r.uri);
-  assert.deepEqual(res, ['plantnight://method', 'plantnight://questionnaire', 'plantnight://guidelines']);
+  assert.deepEqual(res, ['plantnight://method', 'plantnight://questionnaire', 'plantnight://guidelines', 'ui://plantnight/app']);
 });
 
 test('method resource numbers references by first appearance', async () => {
@@ -329,9 +329,10 @@ test('view: six tools point to ui://plantnight/app, and resources/read serves it
   assert.match(c.text, /^<!doctype html>/);
   assert.match(c.text, /ui\/initialize/);
   assert.doesNotMatch(c.text, /<script[^>]+src=|<link[^>]+href=|https?:\/\/[^"' ]+\.(js|css)/, 'no external scripts or styles');
-  // not listed among ordinary resources
+  // listed like the official SDK does, and the older flat key is set too
   const list = await rpc('resources/list', {});
-  assert.ok(!list.result.resources.some((r) => r.uri.startsWith('ui://')));
+  assert.ok(list.result.resources.some((r) => r.uri === 'ui://plantnight/app' && r.mimeType === 'text/html;profile=mcp-app'));
+  assert.ok(result.tools.filter((t) => t._meta?.['ui/resourceUri'] === 'ui://plantnight/app').length === 6);
 });
 
 test('usage counts: event, tool or app name, outcome and country only; never answers or addresses', async () => {

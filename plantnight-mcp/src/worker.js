@@ -49,7 +49,8 @@ export async function handleRpc(msg, track = () => {}) {
       // Tools with an interactive view (MCP Apps) point to it in _meta.ui; apps without MCP Apps ignore it.
       return ok({ tools: TOOLS.map(({ name, title, description, inputSchema, annotations }) => ({
         name, title, description, inputSchema, annotations,
-        ...(VIEW_TOOLS.includes(name) ? { _meta: { ui: { resourceUri: VIEW_URI, visibility: ['model', 'app'] } } } : {}),
+        // Both the current key and the older flat "ui/resourceUri" one, as the official MCP Apps SDK sets them.
+        ...(VIEW_TOOLS.includes(name) ? { _meta: { ui: { resourceUri: VIEW_URI, visibility: ['model', 'app'] }, 'ui/resourceUri': VIEW_URI } } : {}),
       })) });
     case 'tools/call': {
       const tool = TOOLS.find((t) => t.name === params.name);
@@ -74,11 +75,11 @@ export async function handleRpc(msg, track = () => {}) {
       return ok({ description: p.description, messages: [{ role: 'user', content: { type: 'text', text: p.text(args) } }] });
     }
     case 'resources/list':
-      return ok({ resources: RESOURCES.map(({ read, ...r }) => r) });
+      return ok({ resources: [...RESOURCES.map(({ read, ...r }) => r),
+        { uri: VIEW_URI, name: 'view', title: 'Plantnight view', description: 'The interactive view (MCP Apps).', mimeType: VIEW_MIME }] });
     case 'resources/templates/list':
       return ok({ resourceTemplates: [] });
     case 'resources/read': {
-      // The view isn't listed in resources/list: apps find it through the tools' _meta.ui.
       if (params.uri === VIEW_URI) {
         return ok({ contents: [{ uri: VIEW_URI, mimeType: VIEW_MIME, text: viewHtml(), _meta: { ui: { prefersBorder: true } } }] });
       }
