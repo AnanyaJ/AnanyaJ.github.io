@@ -1,7 +1,7 @@
 // Progress links and backup files. Run with: node --test kind-eating-questionnaire/backup.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, BACKUP_VERSION } from './backup.js';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, BACKUP_VERSION, UPGRADES, NewerVersionError } from './backup.js';
 
 const state = {
   view: 'checkin', step: 3, shownResult: 1, ciDraft: { changes: { c1: { stick: 3 } } }, nextFlow: { stage: 'ease' },
@@ -35,4 +35,23 @@ test('broken links and other files are refused', async () => {
   assert.throws(() => checkBackup({ hello: 1 }));
   assert.throws(() => checkBackup({ v: BACKUP_VERSION + 1, answers: {} }), /newer version/);
   assert.equal(codeFromHash('#something-else'), null);
+});
+
+test('old codes are upgraded step by step, and only newer ones are refused', () => {
+  const upgrades = {
+    1: (d) => ({ ...d, answers: { ...d.answers, a7: 'none' } }),
+    2: (d) => ({ ...d, renamed: d.weekly, weekly: undefined }),
+  };
+  const v1 = { v: 1, answers: { a1: { chicken: 3 } }, weekly: [{ date: '2026-12-08' }] };
+  const out = checkBackup(v1, upgrades, 3);
+  assert.equal(out.v, 3);
+  assert.equal(out.answers.a7, 'none');
+  assert.deepEqual(out.renamed, [{ date: '2026-12-08' }]);
+  assert.equal(v1.v, 1, 'the original is left alone');
+  assert.equal(checkBackup({ v: 2, answers: {}, weekly: [] }, upgrades, 3).v, 3);
+  assert.throws(() => checkBackup({ v: 4, answers: {} }, upgrades, 3), NewerVersionError);
+});
+
+test('every version before the current one has an upgrade', () => {
+  for (let v = 1; v < BACKUP_VERSION; v++) assert.equal(typeof UPGRADES[v], 'function', `no upgrade from version ${v}`);
 });

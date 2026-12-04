@@ -333,3 +333,28 @@ test('view: five tools point to ui://plantnight/app, and resources/read serves i
   const list = await rpc('resources/list', {});
   assert.ok(!list.result.resources.some((r) => r.uri.startsWith('ui://')));
 });
+
+test('usage counts: event, tool or app name, outcome and country only; never answers or addresses', async () => {
+  const points = [];
+  const env = { USAGE: { writeDataPoint: (p) => points.push(p) } };
+  const send = (body) => {
+    const r = new Request('http://x/mcp', { method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '203.0.113.7' }, body: JSON.stringify(body) });
+    Object.defineProperty(r, 'cf', { value: { country: 'GB' } });
+    return worker.fetch(r, env);
+  };
+  await send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'claude-ai<script>', version: '1' } } });
+  await send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'recommend_plan', arguments: { answers: withLabels(case1), today: T0 } } });
+  await send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'check_in', arguments: { plan_code: 'nope' } } });
+  await send({ jsonrpc: '2.0', id: 4, method: 'ping' });
+  assert.deepEqual(points.map((p) => p.blobs), [
+    ['connect', 'claude-aiscript', '', 'GB'],
+    ['tool', 'recommend_plan', 'ok', 'GB'],
+    ['tool', 'check_in', 'input_error', 'GB'],
+  ]);
+  const all = JSON.stringify(points);
+  assert.ok(!all.includes('203.0.113.7') && !all.includes('chicken'));
+  // a failing analytics write never breaks a request
+  const broken = { USAGE: { writeDataPoint: () => { throw new Error('down'); } } };
+  const r = await worker.fetch(new Request('http://x/mcp', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'initialize', params: {} }) }), broken);
+  assert.equal(r.status, 200);
+});

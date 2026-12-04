@@ -1,6 +1,6 @@
 // "Copy prompt for an AI assistant": a plain-text summary of someone's plan and answers, plus ground
 // rules and a few starter requests, to paste into whichever assistant they use. Pure function, no DOM.
-import { PRODUCTS, FREQ, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, listJoin } from './score.js?v=2026-12-03a';
+import { PRODUCTS, FREQ, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, listJoin } from './score.js?v=2026-12-04a';
 
 const STICK_WORDS = { 4: 'all the way', 3: 'mostly', 2: 'about half the time', 1: 'a little', 0: 'not at all' };
 const label = (list, id) => (list.find(([k]) => k === id) || [])[1];

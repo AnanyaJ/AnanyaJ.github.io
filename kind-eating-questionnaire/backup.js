@@ -3,6 +3,13 @@
 
 export const BACKUP_VERSION = 1;
 
+// Old plan codes keep working forever. When the saved format changes: raise BACKUP_VERSION and add an
+// upgrade here that turns a backup of the previous version into the next one, e.g.
+//   1: (d) => ({ ...d, answers: { ...d.answers, a7: d.answers.a7 ?? 'none' } }),
+// checkBackup runs every upgrade from the code's version up, so a version-1 code still opens after
+// version 5. Only codes from a newer version (a stale page or connector) are refused.
+export const UPGRADES = {};
+
 // What a backup keeps: the answers and everything that follows from them. Screen state (which view
 // is open, half-filled forms) is left out.
 const KEEP = ['answers', 'plannedAt', 'startDate', 'override', 'ifThen', 'extra', 'weekly', 'pendingEvent', 'choiceLog', 'rejects', 'altShown'];
@@ -42,11 +49,20 @@ export async function decodeBackup(code) {
   return checkBackup(data);
 }
 
-// Throws on anything that isn't a Plantnight backup this page can read.
-export function checkBackup(data) {
-  if (!data || typeof data !== 'object' || typeof data.v !== 'number' || !data.answers || typeof data.answers !== 'object') throw new Error('not a Plantnight backup');
-  if (data.v > BACKUP_VERSION) throw new Error('made by a newer version of this page');
+// Throws on anything that isn't a Plantnight backup this page can read; upgrades older versions.
+export function checkBackup(data, upgrades = UPGRADES, current = BACKUP_VERSION) {
+  if (!data || typeof data !== 'object' || !Number.isInteger(data.v) || data.v < 0 || !data.answers || typeof data.answers !== 'object') throw new Error('not a Plantnight backup');
+  if (data.v > current) throw new NewerVersionError();
+  while (data.v < current) {
+    const up = upgrades[data.v];
+    if (!up) throw new Error(`no upgrade from version ${data.v}`);
+    data = { ...up(data), v: data.v + 1 };
+  }
   return data;
+}
+
+export class NewerVersionError extends Error {
+  constructor() { super('made by a newer version of Plantnight'); this.name = 'NewerVersionError'; }
 }
 
 export const restoreLink = (base, code) => `${base}#restore=${code}`;

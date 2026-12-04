@@ -4,9 +4,10 @@ import {
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
-} from './score.js?v=2026-12-03a'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-03a';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash } from './backup.js?v=2026-12-03a';
+} from './score.js?v=2026-12-04a'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-04a';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-04a';
+const NEWER = 'That was saved by a newer version of Plantnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
 
@@ -643,7 +644,7 @@ function restoreFilePicker(label) {
       const file = e.target.files?.[0];
       if (!file) return;
       try { if (applyBackup(checkBackup(JSON.parse(await file.text())))) { history.replaceState(null, '', location.pathname); } }
-      catch { flash = 'That file isn’t a Plantnight backup this page can read.'; }
+      catch (e) { flash = e instanceof NewerVersionError ? NEWER : 'That file isn’t a Plantnight backup this page can read.'; }
       render();
     },
   });
@@ -666,7 +667,7 @@ async function openPastedCode() {
   const code = raw.includes('#restore=') ? codeFromHash(raw.slice(raw.indexOf('#restore='))) : (raw.match(/[01][A-Za-z0-9_-]{20,}/) || [])[0];
   if (!code) { claudeMsg = 'That doesn’t look like a plan code. It starts with 1 and is a long run of letters and numbers.'; render(); return; }
   try { if (applyBackup(await decodeBackup(code))) { claudeMsg = null; window.scrollTo({ top: 0 }); } }
-  catch { claudeMsg = 'That plan code didn’t work. It may have been cut short when it was copied.'; }
+  catch (e) { claudeMsg = e instanceof NewerVersionError ? NEWER : 'That plan code didn’t work. It may have been cut short when it was copied.'; }
   render();
 }
 function continueInClaude() {
@@ -837,7 +838,7 @@ function restoreFromHash() {
   if (!code) return false;
   decodeBackup(code)
     .then((data) => { applyBackup(data); })
-    .catch(() => { flash = 'That progress link didn’t work. It may have been cut short when it was copied.'; })
+    .catch((e) => { flash = e instanceof NewerVersionError ? NEWER : 'That progress link didn’t work. It may have been cut short when it was copied.'; })
     .finally(() => { history.replaceState(null, '', location.pathname + location.search); window.scrollTo({ top: 0 }); render(); });
   return true;
 }

@@ -28,13 +28,14 @@ const RESOURCES = [
 
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 
-export async function handleRpc(msg) {
+export async function handleRpc(msg, track = () => {}) {
   if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return rpcError(msg?.id, -32600, 'Invalid request');
   const { id, method, params = {} } = msg;
   if (id === undefined) return null; // a notification: nothing to answer
   const ok = (result) => ({ jsonrpc: '2.0', id, result });
   switch (method) {
     case 'initialize': {
+      track('connect', params.clientInfo?.name);
       const asked = params.protocolVersion;
       return ok({
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[1],
@@ -55,9 +56,11 @@ export async function handleRpc(msg) {
       if (!tool) return rpcError(id, -32602, `Unknown tool: ${params.name}`);
       try {
         const { text, data } = await tool.handler(params.arguments || {});
+        track('tool', tool.name, 'ok');
         return ok({ content: [{ type: 'text', text }], structuredContent: data });
       } catch (e) {
-        if (e instanceof InputError) return ok({ content: [{ type: 'text', text: e.message }], isError: true });
+        if (e instanceof InputError) { track('tool', tool.name, 'input_error'); return ok({ content: [{ type: 'text', text: e.message }], isError: true }); }
+        track('tool', tool.name, 'error');
         console.error('tool failed', params.name, e?.stack || String(e)); // no arguments: they can hold answers
         return ok({ content: [{ type: 'text', text: 'Something went wrong in Plantnight. Please try again.' }], isError: true });
       }
@@ -88,11 +91,24 @@ export async function handleRpc(msg) {
   }
 }
 
+// Anonymous usage counts (wrangler.toml [[analytics_engine_datasets]] USAGE): one data point per
+// connection or tool call, holding only the event, the app's self-reported name or the tool's name,
+// the outcome and Cloudflare's country code. No answers, plan codes, IP addresses or anything that
+// links two calls to the same person.
+const clean = (s) => String(s ?? '').replace(/[^\w .-]/g, '').slice(0, 64) || 'unknown';
+export function tracker(env, request) {
+  if (!env.USAGE) return () => {};
+  const country = clean(request.cf?.country);
+  return (event, name, outcome = '') => {
+    try { env.USAGE.writeDataPoint({ indexes: [event], blobs: [event, clean(name), outcome, country], doubles: [1] }); } catch {}
+  };
+}
+
 const PRIVACY = `Plantnight connector
 
 This is the Model Context Protocol endpoint for Plantnight, which helps people eat fewer animal products one small change at a time. Add https://<this host>/mcp to an AI app as a custom connector.
 
-Privacy: there are no accounts and no database. Answers pass through the AI app and this server for each request and are not kept. Request bodies are never logged. Progress lives in a plan code that the AI app or the person keeps. The code is compressed, not encrypted, so anyone with it can read the answers in it: keep it private.
+Privacy: there are no accounts and no database. Answers pass through the AI app and this server for each request and are not kept. Request bodies are never logged. Plantnight keeps anonymous usage counts: which tool was called, which AI app called it (as the app names itself) and the country, with nothing that identifies a person or links one request to another. Progress lives in a plan code that the AI app or the person keeps. The code is compressed, not encrypted, so anyone with it can read the answers in it: keep it private.
 
 Plantnight doesn't give medical advice.
 
@@ -123,12 +139,13 @@ export default {
     let msg;
     try { msg = JSON.parse(raw); } catch { return json(rpcError(null, -32700, 'Parse error'), 400); }
 
+    const track = tracker(env, request);
     if (Array.isArray(msg)) {
       if (!msg.length || msg.length > 20) return json(rpcError(null, -32600, 'Invalid request'), 400);
-      const out = (await Promise.all(msg.map(handleRpc))).filter(Boolean);
+      const out = (await Promise.all(msg.map((m) => handleRpc(m, track)))).filter(Boolean);
       return out.length ? json(out) : new Response(null, { status: 202, headers: CORS });
     }
-    const res = await handleRpc(msg);
+    const res = await handleRpc(msg, track);
     return res ? json(res) : new Response(null, { status: 202, headers: CORS });
   },
 };

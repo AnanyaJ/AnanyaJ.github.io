@@ -18,3 +18,9 @@ namespace_id = "7401"
   [ratelimits.simple]
   limit = 60
   period = 60
+
+# Anonymous usage counts (Workers Analytics Engine): event, tool or app name, outcome and country only.
+# Query with the SQL API or a Grafana dashboard; see README.
+[[analytics_engine_datasets]]
+binding = "USAGE"
+dataset = "plantnight_usage"

@@ -8,7 +8,7 @@ import {
   changesList, planFor, changeLabel, entriesFor, weekOf, isHabit, setChangeOv, smallerOv,
   nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
 } from '../../kind-eating-questionnaire/score.js';
-import { backupData, encodeBackup, decodeBackup, restoreLink } from '../../kind-eating-questionnaire/backup.js';
+import { backupData, encodeBackup, decodeBackup, restoreLink, NewerVersionError } from '../../kind-eating-questionnaire/backup.js';
 import { QUESTIONNAIRE, ASKING_TIPS, MOTIVES, C1_STATEMENTS, WEB_URL, TIERS_TEXT, METHOD_TEXT, cite } from './content.js';
 
 export class InputError extends Error {}
@@ -49,7 +49,7 @@ async function readCode(code) {
   if (c.length > MAX_CODE) fail('That plan code is too long to be a Plantnight code.');
   let data;
   try { data = await decodeBackup(c); } catch (e) {
-    fail(String(e.message).includes('newer') ? 'That plan code was made by a newer version of Plantnight.' : 'That isn’t a Plantnight plan code this connector can read. It may have been cut short when it was copied.');
+    fail(e instanceof NewerVersionError ? 'That plan code was made by a newer version of Plantnight. Ask the person to use the web page for now.' : 'That isn’t a Plantnight plan code this connector can read. It may have been cut short when it was copied.');
   }
   const { v, savedAt, ...state } = data;
   if (!state.plannedAt) fail('That plan code has answers but no plan yet. Call recommend_plan with the answers to make one.');
