@@ -113,6 +113,16 @@ export function rankProducts(a) {
     .sort((x, y) => y.score - x.score || (y.liked - x.liked) || y.impact - x.impact);
 }
 
+// The short questionnaire asks C2 and A2 only about someone's top foods: those eaten 3+ times a
+// week, ranked by servings × weight before ease is known (ties keep the list's order).
+export function topFoods(a1, n) {
+  return PRODUCTS.map((p) => ({ p, impact: servings(a1?.[p.id]) * p.weight, s: servings(a1?.[p.id]) }))
+    .filter((x) => x.s >= 4)
+    .sort((x, y) => y.impact - x.impact)
+    .slice(0, n)
+    .map((x) => x.p.id);
+}
+
 export function topBarrier(c3) {
   const picked = new Set(c3 || []);
   return BARRIER_ORDER.find((b) => picked.has(b)) || null;

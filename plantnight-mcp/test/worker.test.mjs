@@ -26,6 +26,11 @@ async function ok(name, args) {
   assert.ok(!r.isError, r.content[0].text);
   return r.structuredContent;
 }
+async function bad(name, args, re) {
+  const r = await call(name, args);
+  assert.equal(r.isError, true, name);
+  assert.match(r.content[0].text, re);
+}
 // Design-doc answers use A1 indexes; the connector takes the labels (or times a week).
 const withLabels = (a) => ({ ...a, a1: Object.fromEntries(Object.entries(a.a1).map(([k, i]) => [k, FREQ[i].label])) });
 
@@ -76,11 +81,65 @@ test('method resource numbers references by first appearance', async () => {
   assert.equal(text.split('## References')[1].trim().split('\n').length, firsts.length);
 });
 
-test('get_questionnaire returns sections A–D', async () => {
-  const q = await ok('get_questionnaire', {});
+test('get_questionnaire version full returns sections A–D', async () => {
+  const q = await ok('get_questionnaire', { version: 'full' });
   assert.deepEqual(q.sections.map((s) => s.id), ['A', 'B', 'C', 'D']);
   assert.equal(q.sections[0].questions[0].rows.length, 9);
   assert.deepEqual((await ok('get_questionnaire', { section: 'c' })).sections.map((s) => s.id), ['C']);
+});
+
+test('the short version is the default: eight core questions in the spec’s order, then follow-ups', async () => {
+  const q = await ok('get_questionnaire', {});
+  assert.equal(q.version, 'short');
+  assert.deepEqual(q.sections.flatMap((s) => s.questions.map((x) => x.id)), ['a1', 'd1', 'd2', 'c2', 'a2', 'c3', 'reason', 'd4', 'd4what']);
+  assert.deepEqual(q.follow_ups.map((f) => f.ids.join('+')), ['a6+a5', 'a3', 'a4', 'c4+c4why', 'd4what', 'b1+c1']);
+  const c3 = q.sections[3].questions.find((x) => x.id === 'c3');
+  assert.equal(c3.type, 'choice');
+  assert.equal(q.sections[3].questions.find((x) => x.id === 'reason').options[0].label, 'How farm animals are treated');
+});
+
+test('with a1, the short version asks c2 about the top 3 foods and a2 about the top 2, by times a week × tier', async () => {
+  const q = await ok('get_questionnaire', { a1: { beef: 14, milk: 14, pork: 4, chicken: '3-5', eggs: 1, cheese: 7 } });
+  const [c2, a2] = q.sections[2].questions;
+  // chicken 4×10 = 40, beef 12, milk 12, pork 4×3 = 12, cheese 8: ties keep the list's order
+  assert.deepEqual(c2.rows.map((r) => r.id), ['chicken', 'pork', 'beef']);
+  assert.deepEqual(a2.rows.map((r) => r.id), ['chicken', 'pork']);
+  const none = await ok('get_questionnaire', { a1: { beef: 1 } });
+  assert.deepEqual(none.sections[2].questions[0].rows, []);
+  await bad('get_questionnaire', { section: 'A', version: 'short' }, /full/);
+});
+
+test('short answers: reason stands in for b2, b3 and b4; c3 is one pick; ease is only missed for the top 3', async () => {
+  const { normalizeAnswers } = await import('../src/tools.js');
+  const a1 = { chicken: 7, fish: 4, eggs: 4, beef: 4, cheese: 4 };
+  const { answers, notes } = normalizeAnswers({ a1, c2: { chicken: 2, fish: 3 }, c3: 'eatingout', reason: 'animals' });
+  assert.deepEqual([answers.b2, answers.b3, answers.b4, answers.c3], [['animals'], 'animals', 5, ['eatingout']]);
+  assert.ok(notes.some((n) => /No ease rating for eggs,/.test(n) && !/beef|cheese/.test(n)), notes.join(' '));
+  const health = normalizeAnswers({ a1, reason: 'health', b4: 2 }).answers;
+  assert.deepEqual([health.b2, health.b3, health.b4], [['health'], 'health', 2]);
+});
+
+test('short-version plans match the full engine and list the follow-ups that apply', async () => {
+  const r = await ok('recommend_plan', { answers: { a1: { chicken: 7, beef: 4 }, d1: 'post-action', d2: 'one', c2: { chicken: 2, beef: 2 }, a2: { chicken: ['dinner'] }, c3: 'people', reason: 'animals', d4: 'yes' }, today: T0 });
+  assert.equal(r.plan.dose, buildPlan({ a1: { chicken: 3, beef: 2 }, d1: 'post-action', d2: 'one', c2: { chicken: 2, beef: 2 }, a2: { chicken: ['dinner'] }, c3: ['people'], b2: ['animals'], b3: 'animals', b4: 5 }).dose);
+  assert.ok(r.plan.framing.some((f) => /more animals/.test(f)), 'animals counts as a high b4');
+  assert.deepEqual(r.follow_ups.map((f) => f.ids.join('+')), ['a6+a5', 'a4', 'c4+c4why', 'd4what']);
+  const t = (await call('recommend_plan', { answers: { a1: { chicken: 7 }, c3: 'eatingout' }, today: T0 })).content[0].text;
+  assert.match(t, /Follow-ups to ask after presenting the plan/);
+  assert.match(t, /- a3 \(one option per row\)/);
+  assert.match(t, /- a6 \(one option per row\)/);
+});
+
+test('adjust_plan add_answers refines the plan without changing the food', async () => {
+  const first = await ok('recommend_plan', { answers: { a1: { chicken: 4, fish: 4 }, d1: 'action', d2: 'one' }, today: T0 });
+  const food = first.plan.food;
+  const r = await ok('adjust_plan', { plan_code: first.plan_code, add_answers: { a6: { tofu: 'like', bean: 'dislike' }, a5: 'chicken curry', a4: 'me' } });
+  assert.equal(r.plan.food, food);
+  const { decodeBackup } = await import('../../kind-eating-questionnaire/backup.js');
+  const saved = await decodeBackup(r.plan_code);
+  assert.deepEqual([saved.answers.a6, saved.answers.a5, saved.answers.a4], [{ tofu: 'like', bean: 'dislike' }, 'chicken curry', 'me']);
+  assert.ok(!r.plan.ideas.some((x) => /bean/i.test(x.idea)), 'disliked foods are left out');
+  await bad('adjust_plan', { plan_code: first.plan_code, add_answers: { a1: { beef: 3 } } }, /unknown key "a1"/);
 });
 
 /* ---------- first plan (design-doc cases 1–12) ---------- */
@@ -361,7 +420,8 @@ test('usage counts: event, tool or app name, outcome and country only; never ans
 });
 
 test('get_questionnaire text has every option value, so apps without structured results can ask it', async () => {
-  const r = await call('get_questionnaire', {});
+  for (const version of ['short', 'full']) {
+  const r = await call('get_questionnaire', { version });
   const text = r.content[0].text;
   for (const s of r.structuredContent.sections) for (const q of s.questions) {
     assert.ok(text.includes(`- ${q.id} (`), q.id);
@@ -370,12 +430,13 @@ test('get_questionnaire text has every option value, so apps without structured 
   }
   assert.match(text, /- d4what \(free text\): What is it\? \[Only when d4 is "yes"\.\]/);
   assert.doesNotMatch(text, /D3|structured result/);
+  }
 });
 
 test('every question with more than 4 options has a card version with 4 choices at most per card', async () => {
   const { cardLines } = await import('../src/tools.js');
-  const { QUESTIONNAIRE } = await import('../src/content.js');
-  for (const q of QUESTIONNAIRE.flatMap((s) => s.questions)) {
+  const { QUESTIONNAIRE, SHORT_QUESTIONNAIRE, FOLLOW_UPS } = await import('../src/content.js');
+  for (const q of [...QUESTIONNAIRE, ...SHORT_QUESTIONNAIRE].flatMap((s) => s.questions).concat(FOLLOW_UPS.flatMap((f) => f.questions))) {
     const line = cardLines(q);
     if (!q.options || q.options.length <= 4) { assert.equal(line, null, q.id); continue; }
     assert.ok(line, q.id);

@@ -147,21 +147,30 @@ function viewMain() {
   }
 
   /* ---------- the questionnaire as a form (get_questionnaire) ---------- */
-  // Built from the connector's QUESTIONNAIRE data, with the browser version's conditions: A2 and C2
-  // only for foods eaten 3+ times a week, B3 only with 2+ reasons, follow-up boxes only after the
-  // matching answer. Everything but A1 can be skipped. Submitting calls recommend_plan.
-  let qAnswers = null, qStep = 0;
+  // Built from the connector's questionnaire data, with the browser version's conditions: A2 and C2
+  // only for foods eaten 3+ times a week (in the short version, only the top 3 or 2 of those),
+  // B3 only with 2+ reasons, follow-up boxes only after the matching answer. Everything but A1 can
+  // be skipped. Submitting calls recommend_plan.
+  let qAnswers = null, qStep = 0, qVersion = null;
   function questionnaireView(sc, result) {
     const sections = sc.sections || [];
-    if (!sections.some((s) => s.id === 'A')) {
+    if (!sections.some((s) => s.questions.some((q) => q.id === 'a1'))) {
       return h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Plantnight questions');
     }
     if (!qAnswers) { qAnswers = { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {} }; qStep = 0; }
+    const short = sc.version === 'short';
+    if (qVersion !== sc.version) { qVersion = sc.version; qStep = 0; } // answers carry over between versions
     const a = qAnswers;
+    if (!short && typeof a.c3 === 'string') a.c3 = [a.c3]; // the short version's one pick
     const a1q = sections[0].questions.find((q) => q.id === 'a1');
     const a1Rows = a1q.rows;
     const freqIndex = (label) => a1q.options.findIndex((o) => o.value === label);
     const frequent = () => a1Rows.filter((r) => a.a1[r.id] != null && freqIndex(a.a1[r.id]) >= 2);
+    // The short version asks about the top foods only: eaten 3+ times a week, by servings × weight.
+    const rk = sc.ranking || { servings: {}, weights: {} };
+    const impact = (r) => (rk.servings[a.a1[r.id]] || 0) * (rk.weights[r.id] || 0);
+    const top = (n) => frequent().map((r, i) => [r, i]).sort(([x, i], [y, j]) => impact(y) - impact(x) || i - j).slice(0, n).map(([r]) => r);
+    const rowsFor = (q) => (q.top ? top(q.top) : frequent());
     const box = h('div', { class: 'card main' });
     let errEl;
 
@@ -182,15 +191,15 @@ function viewMain() {
         (q.hint || extraHint) && h('p', { class: 'muted' }, [q.hint, extraHint].filter(Boolean).join(' ')), control);
       switch (q.id) {
         case 'a2': {
-          const f = frequent();
+          const f = rowsFor(q);
           if (!f.length) return null;
           return wrap(h('div', {}, f.map((r) => h('div', { class: 'gridrow' }, h('p', { class: 'rowlabel' }, r.label),
             pills(`a2-${r.id}`, q.options, (v) => (a.a2[r.id] || []).includes(v), (v, on) => { a.a2[r.id] = toggle(a.a2[r.id], v, on, q.options); }, true)))));
         }
         case 'c2': {
-          const f = frequent();
+          const f = rowsFor(q);
           if (!f.length) return null;
-          return wrap(gridOf(q, f), 'For the foods you eat 3+ times a week. This matters most for your plan.');
+          return wrap(gridOf(q, f), q.top ? 'For your top foods. This matters most for your plan.' : 'For the foods you eat 3+ times a week. This matters most for your plan.');
         }
         case 'b3': {
           const picked = q.options.filter((o) => (a.b2 || []).includes(o.value));
@@ -226,8 +235,8 @@ function viewMain() {
         if (typeof v === 'object') { const e = Object.entries(v).filter(([, x]) => x != null && !(Array.isArray(x) && !x.length)); if (e.length) out[k] = Object.fromEntries(e); continue; }
         out[k] = v;
       }
-      const f = new Set(frequent().map((r) => r.id));
-      for (const k of ['a2', 'c2']) if (out[k]) { for (const id of Object.keys(out[k])) if (!f.has(id)) delete out[k][id]; if (!Object.keys(out[k]).length) delete out[k]; }
+      const qs = sections.flatMap((s) => s.questions);
+      for (const k of ['a2', 'c2']) if (out[k]) { const q = qs.find((x) => x.id === k); const f = new Set((q ? rowsFor(q) : []).map((r) => r.id)); for (const id of Object.keys(out[k])) if (!f.has(id)) delete out[k][id]; if (!Object.keys(out[k]).length) delete out[k]; }
       if (!['partly', 'gaveup'].includes(out.c4)) delete out.c4why;
       if (out.d4 !== 'yes') delete out.d4what;
       if (out.b3 && !(out.b2 || []).includes(out.b3)) delete out.b3;
@@ -251,8 +260,16 @@ function viewMain() {
         h('div', { class: 'nav' },
           qStep > 0 && h('button', { class: 'secondary', onclick: () => { qStep -= 1; draw(); } }, 'Back'),
           h('button', { onclick: next }, last ? 'Get my plan' : 'Next')),
-        s.id === 'A' && h('p', { class: 'muted' }, 'Only the first question is needed; skip anything else. You can also answer in the chat instead.'),
+        qStep === 0 && h('p', { class: 'muted' }, 'Only the first question is needed; skip anything else. You can also answer in the chat instead.'),
+        short && qStep === 0 && h('p', {}, h('button', { class: 'secondary', onclick: fullVersion }, 'Answer a few more for a better fit')),
       ].filter(Boolean));
+    }
+    // Switches to the full questionnaire; the answers so far carry over.
+    async function fullVersion() {
+      try {
+        const r = await request('tools/call', { name: 'get_questionnaire', arguments: { version: 'full' } });
+        if (r && !r.isError) show(r);
+      } catch (e) { errEl.textContent = 'That didn’t load. You can also answer in the chat.'; }
     }
     draw();
     return box;

@@ -73,6 +73,43 @@ export const QUESTIONNAIRE = [
   },
 ];
 
+const Q = Object.fromEntries(QUESTIONNAIRE.flatMap((s) => s.questions).map((q) => [q.id, q]));
+const TOP_RULE = 'Ranked by times a week × impact weight (chicken, eggs, fish, shellfish 10; pork, turkey 3; beef, milk, cheese 1; 3–5 counts as 4, 6–10 as 8, 11+ as 12), ties in a1’s order. Call get_questionnaire with their a1 answer to get these rows filled in.';
+
+// The short version (the default): about eight taps before the plan, in the spec's order. Same ids
+// and answer values as the full version, plus "reason", which stands in for b2, b3 and b4.
+export const SHORT_QUESTIONNAIRE = [
+  { id: 'S1', title: 'What you eat now', intro: 'Roughly what you eat in a typical week.', questions: [Q.a1] },
+  { id: 'S2', title: 'Where you are now', intro: 'So the first step is the right size for you.', questions: [Q.d1, Q.d2] },
+  { id: 'S3', title: 'Your top foods', intro: 'Just the foods that matter most for your plan.', questions: [
+    { ...Q.c2, top: 3, condition: `Only for their top 3 foods: of the foods eaten 3 or more times a week in a1, the 3 that affect the most animals. ${TOP_RULE} This matters most for the plan, so try not to skip it.`,
+      answer_format: 'Object of food id → 1–5. Foods without an answer get a middle rating.' },
+    { ...Q.a2, top: 2, hint: 'For your top foods.', condition: `Only for their top 2 foods (the first 2 of c2’s rows). ${TOP_RULE}` },
+  ] },
+  { id: 'S4', title: 'A few last things', intro: 'Nearly there.', questions: [
+    { id: 'c3', code: 'C3', prompt: 'What would get in the way most?', type: 'choice', options: opts(BARRIERS), answer_format: 'One barrier id.' },
+    { id: 'reason', code: 'Reason', prompt: 'If you ate fewer animal products, what would be your main reason?', type: 'choice',
+      options: opts(REASONS.map(([v, l]) => [v, v === 'animals' ? 'How farm animals are treated' : l])),
+      answer_format: 'One reason id. "animals" also counts as strongly agreeing that how farm animals are treated matters.' },
+    Q.d4, Q.d4what,
+  ] },
+];
+
+// Asked after the plan, only when they help. The answers go to adjust_plan as add_answers.
+export const FOLLOW_UPS = [
+  { ids: ['a6', 'a5'], when: 'Right after the plan, as “Want swap ideas that fit your taste?”', applies: (a) => !Object.keys(a.a6 || {}).length && !a.a5 },
+  { ids: ['a3'], when: 'Only if their biggest obstacle (c3) is eating out, or when they ask what to order.', applies: (a) => (a.c3 || []).includes('eatingout') && !Object.keys(a.a3 || {}).length },
+  { ids: ['a4'], when: 'Only if their biggest obstacle (c3) is the people they live or eat with.', applies: (a) => (a.c3 || []).includes('people') && !a.a4 },
+  { ids: ['c4', 'c4why'], when: 'Only for people who cut back a while ago (d1 is post-action).', applies: (a) => a.d1 === 'post-action' && !a.c4 },
+  { ids: ['d4what'], when: 'Only after a yes to d4, if they didn’t say what it is.', applies: (a) => a.d4 === 'yes' && !a.d4what },
+  { ids: ['b1', 'c1'], when: 'Optional, and only if they’re keen: “Want to help improve Plantnight? Two more questions.” The plan doesn’t use them.', applies: () => false },
+].map((f) => ({ ...f, questions: f.ids.map((id) => Q[id]) }));
+
+export const SHORT_TIPS = [
+  'These are the core questions, about two minutes. Ask them in this order. Follow-ups come after the plan, only when they help (recommend_plan lists the ones that apply).',
+  'If they want the best fit from the start, call get_questionnaire with version "full" (“Answer a few more for a better fit”). Answers carry over: the ids are the same.',
+];
+
 export const ASKING_TIPS = [
   'Apps that show Plantnight’s interactive view display these questions as a form next to this result. You can’t see whether it appeared, so tell the person: if they see a Plantnight form they can fill it in there (it calls recommend_plan itself and you’ll get the plan), or they can answer here.',
   'Answering in the chat: if this app lets you offer tap-to-answer choices (for example a multiple-choice question tool), use them, one question or one grid row at a time, showing each option’s label and recording its value (value = label above); “any number” questions take several picks. If the cards take at most 4 choices, use each question’s Cards line: its labels and the values to record. Never split a question across cards: the ones that don’t fit are asked on their own as an open question. Otherwise ask one section at a time in plain conversation, grouping a grid into one question ("Roughly how many times a week do you eat chicken, eggs, fish…?").',
@@ -84,8 +121,9 @@ export const ASKING_TIPS = [
 export const INSTRUCTIONS = `Plantnight helps people eat fewer animal products, one small change at a time, starting with the foods that affect the most animals. It follows a research-backed questionnaire and two-week plans with weekly check-ins.
 
 How to run it:
-- First moment: when someone starts, open with one warm, short line in your own words before anything else: a few quick questions (about five minutes, and they can skip any), then one small change that fits how they eat, to try for two weeks, with a short check-in each week. No lecture about animals or health unless they ask.
-- To start, call get_questionnaire. Apps that show Plantnight's interactive view display it as a form: the person fills it in, it calls recommend_plan itself, and you get the plan and plan code. You can't see whether the form appeared, so mention it and offer to ask the questions here instead. Otherwise, or if they'd rather answer in the chat, ask the questions with this app's tap-to-answer choices if it has them (one question or grid at a time, with the listed options), or else in conversation, one section at a time. Let people skip questions. Then call recommend_plan with their answers.
+- First moment: when someone starts, open with one warm, short line in your own words before anything else: a few quick questions (about two minutes, and they can skip any), then one small change that fits how they eat, to try for two weeks, with a short check-in each week. No lecture about animals or health unless they ask.
+- To start, call get_questionnaire. Apps that show Plantnight's interactive view display it as a form: the person fills it in, it calls recommend_plan itself, and you get the plan and plan code. You can't see whether the form appeared, so mention it and offer to ask the questions here instead. Otherwise, or if they'd rather answer in the chat, ask the questions with this app's tap-to-answer choices if it has them (one question or grid at a time, with the listed options), or else in conversation, one section at a time. Let people skip questions. Then call recommend_plan with their answers. The questionnaire is the short version by default; call get_questionnaire with version "full" if they want the best fit.
+- Follow-ups: after presenting the first plan, ask the follow-ups the result lists (for example “Want swap ideas that fit your taste?”), then call adjust_plan with add_answers. They refine the plan's ideas and tips without changing the food.
 - Present the plan warmly and practically, with no guilt or lecturing. If they say it isn't for them, call adjust_plan with their main reason (too hard, don't want to give up that food, doesn't fit my routine).
 - Plan codes: every tool that changes progress returns a new plan_code. Pass the most recent one to the next tool call yourself, and never invent or edit one. Keep it out of your replies: people shouldn't have to handle it. After the first plan, ask once whether to save their Plantnight progress where this app can keep it between conversations (memory or this project), and if they agree, save it and keep it updated after each change. Show the code only if they ask, if they'd rather keep it themselves, or if this app has nowhere to keep it; then show it once with the browser link. The code holds their answers, so it should be kept private.
 - When someone comes back, look for their saved plan code (memory, this project or earlier in the chat) before asking for it. If there isn't one, offer to start fresh.
@@ -93,7 +131,7 @@ How to run it:
 - Check-ins are weekly. Before calling check_in, ask the questions listed in the latest result's next_check_in. If they missed a few weeks, just check in on the past week, with no guilt.
 - Respect "I'm happy where I am". Only offer a next change when a check_in result says one is due, then call next_change.
 - When people ask what to eat or order, follow the eating_guidelines in the latest result (call progress if you don't have them). Check a chain's current menu with web search when you can, say when you're unsure, and never present a guess as a real menu item.
-- Edge cases: if they already eat none of the listed foods, celebrate that and offer what the result suggests instead of a plan. If a plan code can't be read, say so kindly and offer to start fresh (about five minutes) or try the code again.
+- Edge cases: if they already eat none of the listed foods, celebrate that and offer what the result suggests instead of a plan. If a plan code can't be read, say so kindly and offer to start fresh (about two minutes) or try the code again.
 - Plantnight never gives medical advice. If someone says a change made them feel unwell, suggest a smaller step and talking to a doctor or dietitian.`;
 
 export const PROMPTS = [

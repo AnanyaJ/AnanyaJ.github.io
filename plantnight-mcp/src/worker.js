@@ -1,7 +1,7 @@
 // Plantnight MCP connector: a stateless MCP server (Streamable HTTP, JSON responses) on Cloudflare Workers.
 // No dependencies, no storage, and request bodies are never logged.
 import { TOOLS, InputError } from './tools.js';
-import { INSTRUCTIONS, PROMPTS, METHOD_TEXT, QUESTIONNAIRE, ASKING_TIPS, cite } from './content.js';
+import { INSTRUCTIONS, PROMPTS, METHOD_TEXT, QUESTIONNAIRE, SHORT_QUESTIONNAIRE, FOLLOW_UPS, SHORT_TIPS, ASKING_TIPS, cite } from './content.js';
 import { eatingGuidelinesReference } from './guidelines.js';
 import { VIEW_URI, VIEW_MIME, VIEW_TOOLS, viewHtml } from './view.js';
 
@@ -20,8 +20,8 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const RESOURCES = [
   { uri: 'plantnight://method', name: 'method', title: 'How Plantnight works', description: 'The evidence summary and references behind the method.', mimeType: 'text/markdown',
     read: () => cite(METHOD_TEXT).text },
-  { uri: 'plantnight://questionnaire', name: 'questionnaire', title: 'Plantnight questionnaire', description: 'The full question list with answer options.', mimeType: 'application/json',
-    read: () => JSON.stringify({ sections: QUESTIONNAIRE, asking_tips: ASKING_TIPS }, null, 1) },
+  { uri: 'plantnight://questionnaire', name: 'questionnaire', title: 'Plantnight questionnaire', description: 'Both versions with answer options: the short one (core questions and follow-ups) and the full one.', mimeType: 'application/json',
+    read: () => JSON.stringify({ short: { sections: SHORT_QUESTIONNAIRE, follow_ups: FOLLOW_UPS, asking_tips: SHORT_TIPS }, sections: QUESTIONNAIRE, asking_tips: ASKING_TIPS }, null, 1) },
   { uri: 'plantnight://guidelines', name: 'guidelines', title: 'Eating guidelines', description: 'The full eating rules and what each level allows.', mimeType: 'text/markdown',
     read: eatingGuidelinesReference },
 ];
