@@ -327,8 +327,15 @@ function viewMain() {
       request('ui/message', { role: 'user', content: [text] })
         .catch(() => request('ui/message', { role: 'user', content: text }))
         .then(() => { note.textContent = 'Asked in the chat.'; })
-        .catch((e) => {
-          note.textContent = `This app didn’t take the question${e && e.message ? ` (${e.message})` : ''}. You can type it in the chat instead: “${q}”`;
+        .catch(async (e) => {
+          // The app won't post it for us: tell Claude what they picked, and copy it so they can paste it.
+          request('ui/update-model-context', { content: [{ type: 'text', text: `In the Plantnight view, the person tapped this question to ask next: “${q}”. If their next message is short (like “yes” or “that one”), answer this question.` }] }).catch(() => {});
+          let copied = false;
+          try { await navigator.clipboard.writeText(q); copied = true; } catch (err) { /* clipboard blocked in this frame */ }
+          const why = e && e.message ? ` (${e.message})` : '';
+          note.textContent = copied
+            ? `Copied. Paste it in the chat to ask it.${why ? ` This app doesn’t let Plantnight post it for you${why}.` : ''}`
+            : `This app doesn’t let Plantnight post it for you${why}. Type it in the chat, or just say “yes”: “${q}”`;
         });
     };
     return h('div', { class: 'asknext' }, h('h3', {}, 'Ask next'),
