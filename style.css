@@ -114,3 +114,38 @@ footer {
     gap: 0.5rem;
   }
 }
+
+.post {
+  margin-top: 3rem;
+}
+
+.post h2 {
+  margin: 2.5rem 0 0.75rem;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.post p + p {
+  margin-top: 1.25rem;
+}
+
+a.cite {
+  text-decoration: none;
+  color: var(--muted);
+}
+
+.refs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.refs li + li {
+  margin-top: 0.5rem;
+}
+
+.refs a {
+  overflow-wrap: anywhere;
+}
