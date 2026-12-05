@@ -125,6 +125,26 @@ footer {
   font-weight: 600;
 }
 
+/* Blog: IBM Plex Mono for the frame (name, headings, dates), Newsreader for reading. */
+body.blog {
+  font-family: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.post p,
+.post .refs {
+  font-family: "Newsreader", Georgia, "Times New Roman", serif;
+}
+
+.post p {
+  font-size: 1.15625rem;
+  line-height: 1.6;
+}
+
+.post .refs {
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
 .post p + p {
   margin-top: 1.25rem;
 }
