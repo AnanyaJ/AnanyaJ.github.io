@@ -90,10 +90,14 @@ export const SHORT_QUESTIONNAIRE = [
     { id: 'likes', code: 'A6 (short)', prompt: 'Which of these do you already like?', hint: 'Tick any. Your ideas will lean on them.', type: 'multi', likes: true,
       condition: 'Options: plant foods that stand in for the food in a1 that affects the most animals (times a week × impact weight, as above). Call get_questionnaire with their a1 answer to get them.',
       answer_format: 'Array of plant food ids, e.g. ["tofu", "chickpea"]. They count as “Like” in a6.' },
+    { id: 'dislikes', code: 'A6 (short)', prompt: 'Any of these that aren’t for you?', hint: 'We’ll never suggest them.', type: 'multi', likes: true,
+      condition: 'The same options as likes.',
+      answer_format: 'Array of plant food ids. They count as “Not for me” in a6. Options picked in neither likes nor dislikes count as “Not sure”.' },
     { id: 'eatout', code: 'A3 (short)', prompt: 'Besides home cooking, where do you eat most often?', type: 'choice',
       options: opts([['none', 'Hardly anywhere else'], ['takeout', 'Takeout or delivery'], ['restaurant', 'Restaurants'], ['cafeteria', 'A work or school cafeteria']]),
       answer_format: 'One value. It counts as eating there often in a3.' },
-    { id: 'c3', code: 'C3', prompt: 'What would get in the way most?', type: 'choice', options: opts(BARRIERS), answer_format: 'One barrier id.' },
+    { id: 'c3', code: 'C3', prompt: 'What might get in the way?', hint: 'Tick all that apply.', type: 'multi', options: opts(BARRIERS),
+      answer_format: 'Array of barrier ids. The plan’s tips go to the one that matters most (feeling unwell, then nutrition worries, then cost, then the order listed).' },
     { id: 'reason', code: 'Reason', prompt: 'If you ate fewer animal products, what would be your main reason?', type: 'choice',
       options: opts(REASONS.map(([v, l]) => [v, v === 'animals' ? 'How farm animals are treated' : l])),
       answer_format: 'One reason id. "animals" also counts as strongly agreeing that how farm animals are treated matters.' },
@@ -104,8 +108,8 @@ export const SHORT_QUESTIONNAIRE = [
 // Asked after the plan, only when they help. The answers go to adjust_plan as add_answers.
 export const FOLLOW_UPS = [
   { ids: ['a6', 'a5'], when: 'Right after the plan, as “Want more swap ideas that fit your taste?”', applies: (a) => !a.a5 },
-  { ids: ['a3'], when: 'Only if their biggest obstacle (c3) is eating out and they didn’t answer eatout, or when they ask what to order.', applies: (a) => (a.c3 || []).includes('eatingout') && !Object.keys(a.a3 || {}).length },
-  { ids: ['a4'], when: 'Only if their biggest obstacle (c3) is the people they live or eat with.', applies: (a) => (a.c3 || []).includes('people') && !a.a4 },
+  { ids: ['a3'], when: 'Only if eating out is one of their obstacles (c3) and they didn’t answer eatout, or when they ask what to order.', applies: (a) => (a.c3 || []).includes('eatingout') && !Object.keys(a.a3 || {}).length },
+  { ids: ['a4'], when: 'Only if the people they live or eat with are one of their obstacles (c3).', applies: (a) => (a.c3 || []).includes('people') && !a.a4 },
   { ids: ['c4', 'c4why'], when: 'Only for people who cut back a while ago (d1 is post-action).', applies: (a) => a.d1 === 'post-action' && !a.c4 },
   { ids: ['d4what'], when: 'Only after a yes to d4, if they didn’t say what it is.', applies: (a) => a.d4 === 'yes' && !a.d4what },
   { ids: ['b1', 'c1'], when: 'Optional, and only if they’re keen: “Want to help improve Plantnight? Two more questions.” The plan doesn’t use them.', applies: () => false },
@@ -131,7 +135,7 @@ export const INSTRUCTIONS = `Plantnight helps people eat fewer animal products, 
 
 How to run it:
 - First moment: when someone starts, open with one warm, short line in your own words before anything else: a few quick questions (about two minutes, and they can skip any), then one small change that fits how they eat, to try for two weeks, with a short check-in each week. No lecture about animals or health unless they ask.
-- To start, call get_questionnaire. Apps that show Plantnight's interactive view display it as a form: the person fills it in, it calls recommend_plan itself, and you get the plan and plan code. You can't see whether the form appeared, so mention it and offer to ask the questions here instead. Otherwise, or if they'd rather answer in the chat, ask the questions with this app's tap-to-answer choices if it has them (one question or grid at a time, with the listed options), or else in conversation, one section at a time. Let people skip questions. Then call recommend_plan with their answers. The questionnaire is the short version by default; call get_questionnaire with version "full" if they want the best fit.
+- To start, call get_questionnaire. Apps that show Plantnight's interactive view display it as a form: the person fills it in, it calls recommend_plan itself, and you get the plan and plan code. You can't see whether the form appeared, so mention it and offer to ask the questions here instead. Otherwise, or if they'd rather answer in the chat, ask the questions with this app's tap-to-answer choices if it has them (one question or grid at a time, with the listed options), or else in conversation, one section at a time. Let people skip questions. If they come back to a form they didn't finish, call get_questionnaire with their answers so far (in your context) to fill it back in. Then call recommend_plan with their answers. The questionnaire is the short version by default; call get_questionnaire with version "full" if they want the best fit.
 - Follow-ups: after presenting the first plan, ask the follow-ups the result lists (for example “Want swap ideas that fit your taste?”), then call adjust_plan with add_answers. They refine the plan's ideas and tips without changing the food.
 - Present the plan warmly and practically, with no guilt or lecturing. If they say it isn't for them, call adjust_plan with their main reason (too hard, don't want to give up that food, doesn't fit my routine).
 - Plan codes: every tool that changes progress returns a new plan_code. Pass the most recent one to the next tool call yourself, and never invent or edit one. Keep it out of your replies: people shouldn't have to handle it. After the first plan, ask once whether to save their Plantnight progress where this app can keep it between conversations (memory or this project), and if they agree, save it and keep it updated after each change. Show the code only if they ask, if they'd rather keep it themselves, or if this app has nowhere to keep it; then show it once with the browser link. The code holds their answers, so it should be kept private.

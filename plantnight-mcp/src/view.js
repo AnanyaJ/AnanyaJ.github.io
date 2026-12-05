@@ -152,16 +152,30 @@ function viewMain() {
   // B3 only with 2+ reasons, follow-up boxes only after the matching answer. Everything but A1 can
   // be skipped. Submitting calls recommend_plan.
   let qAnswers = null, qStep = 0, qVersion = null;
+  const DRAFT_KEY = 'plantnight.draft.v1';
+  const DRAFT_DAYS = 14;
+  function loadDraft() {
+    try {
+      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+      return d && d.answers && Date.now() - (d.savedAt || 0) < DRAFT_DAYS * 864e5 ? d : null;
+    } catch (e) { return null; }
+  }
+  function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* storage blocked */ } }
   function questionnaireView(sc, result) {
     const sections = sc.sections || [];
     if (!sections.some((s) => s.questions.some((q) => q.id === 'a1'))) {
       return h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Plantnight questions');
     }
-    if (!qAnswers) { qAnswers = { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {} }; qStep = 0; }
+    if (!qAnswers) { // a draft saved in this app, else answers Claude passed back, else empty
+      const draft = loadDraft();
+      qAnswers = { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {}, ...((draft && draft.answers) || sc.prefill || {}) };
+      qStep = 0;
+      if (draft && draft.version === sc.version) { qVersion = sc.version; qStep = Math.min(draft.step || 0, sections.length - 1); }
+    }
     const short = sc.version === 'short';
     if (qVersion !== sc.version) { qVersion = sc.version; qStep = 0; } // answers carry over between versions
     const a = qAnswers;
-    if (!short && typeof a.c3 === 'string') a.c3 = [a.c3]; // the short version's one pick
+    if (typeof a.c3 === 'string') a.c3 = [a.c3]; // from an older draft, when c3 was one pick
     const a1q = sections[0].questions.find((q) => q.id === 'a1');
     const a1Rows = a1q.rows;
     const freqIndex = (label) => a1q.options.findIndex((o) => o.value === label);
@@ -171,8 +185,19 @@ function viewMain() {
     const impact = (r) => (rk.servings[a.a1[r.id]] || 0) * (rk.weights[r.id] || 0);
     const top = (n) => frequent().map((r, i) => [r, i]).sort(([x, i], [y, j]) => impact(y) - impact(x) || i - j).slice(0, n).map(([r]) => r);
     const rowsFor = (q) => (q.top ? top(q.top) : frequent());
-    const box = h('div', { class: 'card main' });
+    const box = h('div', { class: 'card main', onchange: () => saveDraft(), oninput: () => saveDraft() });
     let errEl;
+    // Keep an unfinished form: in this app's storage when it allows it, and in Claude's context, so
+    // Claude can pass the answers back (get_questionnaire's answers) if the form starts over.
+    let toldStep = -1;
+    function saveDraft() {
+      const out = answersOut();
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ answers: out, step: qStep, version: sc.version, savedAt: Date.now() })); } catch (e) { /* storage blocked */ }
+      if (toldStep !== qStep && Object.keys(out).length) {
+        toldStep = qStep;
+        request('ui/update-model-context', { content: [{ type: 'text', text: `The person is partway through the Plantnight form (part ${qStep + 1} of ${sections.length}, ${sc.version || 'full'} version). Answers so far: ${JSON.stringify(out)}. If the form shows up empty later, call get_questionnaire with these as answers to fill it back in.` }] }).catch(() => {});
+      }
+    }
 
     const pills = (name, options, isOn, onPick, multi) => h('div', { class: 'pills', role: multi ? 'group' : 'radiogroup' },
       options.map((o) => h('label', {}, h('input', { type: multi ? 'checkbox' : 'radio', name, value: String(o.value), checked: isOn(o.value),
@@ -201,11 +226,15 @@ function viewMain() {
           if (!f.length) return null;
           return wrap(gridOf(q, f), q.top ? 'For your top foods. This matters most for your plan.' : 'For the foods you eat 3+ times a week. This matters most for your plan.');
         }
-        case 'likes': { // plant foods that stand in for the food affecting the most animals in their week
+        case 'likes': case 'dislikes': { // plant foods that stand in for the food affecting the most animals in their week
           const eaten = a1Rows.filter((r) => impact(r) > 0).sort((x, y) => impact(y) - impact(x));
           const opts = eaten.length ? ((rk.likes || {})[eaten[0].id] || []) : [];
           if (!opts.length) return null;
-          return wrap(pills('likes', opts, (v) => (a.likes || []).includes(v), (v, on) => { a.likes = toggle(a.likes, v, on, opts); }, true));
+          const other = q.id === 'likes' ? 'dislikes' : 'likes';
+          return wrap(pills(q.id, opts, (v) => (a[q.id] || []).includes(v), (v, on) => {
+            a[q.id] = toggle(a[q.id], v, on, opts);
+            if (on && (a[other] || []).includes(v)) { a[other] = toggle(a[other], v, false, opts); draw(); } // one or the other
+          }, true));
         }
         case 'b3': {
           const picked = q.options.filter((o) => (a.b2 || []).includes(o.value));
@@ -255,9 +284,10 @@ function viewMain() {
       errEl = h('p', { class: 'err', role: 'alert' });
       const next = () => {
         if (s.id === 'A' && a1Rows.some((r) => a.a1[r.id] == null)) { errEl.textContent = 'Pick a number for every food in the first question (0 is fine).'; return; }
-        if (last) { callTool('recommend_plan', { answers: answersOut(), today: localDate() }, 'filled in the questionnaire'); return; }
+        if (last) { callTool('recommend_plan', { answers: answersOut(), today: localDate() }, 'filled in the questionnaire').then(() => { if (code) clearDraft(); }); return; }
         qStep += 1; draw();
       };
+      saveDraft();
       box.replaceChildren(...[
         h('p', { class: 'steps' }, `Part ${qStep + 1} of ${sections.length}`),
         h('h1', {}, s.title), s.intro && h('p', { class: 'muted' }, s.intro),

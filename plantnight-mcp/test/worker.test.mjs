@@ -91,10 +91,10 @@ test('get_questionnaire version full returns sections A–D', async () => {
 test('the short version is the default: the core questions in order, then follow-ups', async () => {
   const q = await ok('get_questionnaire', {});
   assert.equal(q.version, 'short');
-  assert.deepEqual(q.sections.flatMap((s) => s.questions.map((x) => x.id)), ['a1', 'd1', 'd2', 'c2', 'a2', 'likes', 'eatout', 'c3', 'reason', 'd4', 'd4what']);
+  assert.deepEqual(q.sections.flatMap((s) => s.questions.map((x) => x.id)), ['a1', 'd1', 'd2', 'c2', 'a2', 'likes', 'dislikes', 'eatout', 'c3', 'reason', 'd4', 'd4what']);
   assert.deepEqual(q.follow_ups.map((f) => f.ids.join('+')), ['a6+a5', 'a3', 'a4', 'c4+c4why', 'd4what', 'b1+c1']);
   const c3 = q.sections[3].questions.find((x) => x.id === 'c3');
-  assert.equal(c3.type, 'choice');
+  assert.equal(c3.type, 'multi');
   assert.equal(q.sections[3].questions.find((x) => x.id === 'reason').options[0].label, 'How farm animals are treated');
 });
 
@@ -105,10 +105,19 @@ test('with a1, the short version asks c2 and a2 about the top 3 foods, and likes
   assert.deepEqual(c2.rows.map((r) => r.id), ['chicken', 'pork', 'beef']);
   assert.deepEqual(a2.rows.map((r) => r.id), ['chicken', 'pork', 'beef']);
   const likes = q.sections[3].questions.find((x) => x.id === 'likes');
-  assert.deepEqual(likes.options.map((o) => o.value), ['tofu', 'seitan', 'chickpea', 'plantmeat']);
+  assert.deepEqual(likes.options.map((o) => o.value), ['tofu', 'seitan', 'chickpea', 'plantmeat', 'bean', 'lentil', 'mushroom', 'hummus']);
+  const milk = (await ok('get_questionnaire', { a1: { milk: 14 } })).sections[3].questions.find((x) => x.id === 'likes');
+  assert.deepEqual(milk.options.map((o) => o.value), ['soymilk', 'oatmilk', 'plantyogurt', 'plantcheese', 'nutyeast', 'tofu', 'chickpea', 'bean']);
   const none = await ok('get_questionnaire', { a1: { beef: 1 } });
   assert.deepEqual(none.sections[2].questions[0].rows, []);
   await bad('get_questionnaire', { section: 'A', version: 'short' }, /full/);
+});
+
+test('get_questionnaire passes unfinished answers back to the form', async () => {
+  const q = await ok('get_questionnaire', { answers: { a1: { chicken: '6–10' }, d1: 'action' } });
+  assert.deepEqual(q.prefill, { a1: { chicken: '6–10' }, d1: 'action' });
+  assert.deepEqual(q.sections[2].questions[0].rows.map((r) => r.id), ['chicken'], 'rows follow the prefilled a1');
+  assert.equal((await ok('get_questionnaire', {})).prefill, undefined);
 });
 
 test('short answers: reason stands in for b2, b3 and b4; c3 is one pick; ease is only missed for the top 3', async () => {
@@ -120,6 +129,9 @@ test('short answers: reason stands in for b2, b3 and b4; c3 is one pick; ease is
   const short = normalizeAnswers({ a1, likes: ['tofu'], eatout: 'takeout', a6: { tofu: 'dislike' } }).answers;
   assert.deepEqual([short.a6, short.a3], [{ tofu: 'dislike' }, { takeout: 3 }], 'a6 given in full wins over likes');
   assert.deepEqual(normalizeAnswers({ a1, eatout: 'none' }).answers.a3, { home: 4 });
+  const taste = normalizeAnswers({ a1, likes: ['tofu', 'chickpea'], dislikes: ['seitan'] }).answers.a6;
+  assert.deepEqual(taste, { tofu: 'like', seitan: 'dislike', chickpea: 'like', plantmeat: 'unsure', bean: 'unsure', lentil: 'unsure', mushroom: 'unsure', hummus: 'unsure' }, 'shown but unpicked counts as Not sure');
+  assert.deepEqual(normalizeAnswers({ a1 }).answers.a6, {}, 'skipping both records nothing');
   const health = normalizeAnswers({ a1, reason: 'health', b4: 2 }).answers;
   assert.deepEqual([health.b2, health.b3, health.b4], [['health'], 'health', 2]);
 });
@@ -456,6 +468,7 @@ test('every question with more than 4 options has a card version with 4 choices 
     if (!q.options || q.options.length <= 4) { assert.equal(line, null, q.id); continue; }
     assert.ok(line, q.id);
     if (q.id === 'a1') continue;
+    if (q.id === 'likes') { assert.match(line, /^two cards/); for (const c of line.split(': ').slice(1).join(': ').split(' → then ')) assert.ok(c.split(' | ').length <= 4, c); continue; }
     if (/^(only their b2|not on cards)/.test(line)) { assert.match(line, /open question/, q.id); continue; }
     assert.doesNotMatch(line, /→|card \d/, `${q.id}: one card only`);
     const cards = line.replace(/(, one card per (row|change))?\. (Record|Combine).*$|(, one card per (row|change))?\.$/, '').split(/ → then |; /).map((c) => c.replace(/^card \d+: /, '').split(' | '));

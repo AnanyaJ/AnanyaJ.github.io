@@ -133,16 +133,20 @@ export function topBarrier(c3) {
 const DAIRY = ['milk', 'cheese'];
 const GENERAL = [['tofu', 'tofu'], ['tempeh', 'tempeh'], ['seitan', 'seitan'], ['lentils', 'lentil'], ['beans', 'bean'], ['chickpeas', 'chickpea']];
 
-// The short questionnaire's "Which of these do you already like?": up to 4 plant foods that stand
-// in for the food that affects the most animals in their week (its own swaps, then general proteins).
+// The short questionnaire's "Which of these do you already like?": 8 plant foods, so there's plenty
+// to choose from. The food affecting the most animals in their week gets its own swaps first, then
+// the plant foods most people know (dairy alternatives first for milk and cheese).
+const POPULAR = ['tofu', 'chickpea', 'bean', 'lentil', 'mushroom', 'hummus', 'peanut', 'plantmeat', 'tempeh', 'seitan', 'oatmilk', 'soymilk', 'plantyogurt', 'plantcheese', 'nutyeast', 'jackfruit'];
+const DAIRY_ALTS = ['oatmilk', 'soymilk', 'plantyogurt', 'plantcheese', 'nutyeast'];
+export const LIKE_COUNT = 8;
 export function likeOptions(a1) {
   const top = PRODUCTS.filter((p) => servings(a1?.[p.id]) > 0).sort((x, y) => servings(a1[y.id]) * y.weight - servings(a1[x.id]) * x.weight)[0];
   return top ? likeOptionsFor(top) : [];
 }
 export function likeOptionsFor(product) {
   const ids = [...new Set(product.swaps.map(([, f]) => f))];
-  if (!DAIRY.includes(product.id)) for (const [, f] of GENERAL) if (!ids.includes(f)) ids.push(f);
-  return ids.slice(0, 4);
+  for (const f of [...(DAIRY.includes(product.id) ? DAIRY_ALTS : []), ...POPULAR]) if (!ids.includes(f)) ids.push(f);
+  return ids.slice(0, LIKE_COUNT);
 }
 
 const usable = (a6, f) => pref(a6, f) !== 'dislike';

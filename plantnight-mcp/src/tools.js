@@ -132,7 +132,11 @@ export function normalizeAnswers(raw) {
   }
   if (r.a4 != null) a.a4 = oneOf(r.a4, ['me', 'shared', 'other'], 'a4');
   a.a5 = text(r.a5, 'a5');
-  for (const k of arr(r.likes, 'likes')) a.a6[keyIn(k, ids(PLANT_FOODS), 'likes')] = 'like'; // the short version's "already like"
+  // The short version's likes and dislikes over the same few foods; ones shown but picked in neither
+  // count as "Not sure". The full a6 grid, if given, wins.
+  if ((r.likes != null || r.dislikes != null) && r.a6 == null) for (const k of likeOptions(a.a1)) a.a6[k] = 'unsure';
+  for (const k of arr(r.likes, 'likes')) a.a6[keyIn(k, ids(PLANT_FOODS), 'likes')] = 'like';
+  for (const k of arr(r.dislikes, 'dislikes')) a.a6[keyIn(k, ids(PLANT_FOODS), 'dislikes')] = 'dislike';
   for (const [k, v] of Object.entries(obj(r.a6, 'a6'))) a.a6[keyIn(k, ids(PLANT_FOODS), 'a6')] = oneOf(v, ['like', 'unsure', 'dislike'], `a6.${k}`);
   for (const [k, v] of Object.entries(obj(r.b1, 'b1'))) a.b1[keyIn(k, ids(MOTIVES), 'b1')] = scale(v, `b1.${k}`);
   if (r.b2 != null) a.b2 = [...new Set(arr(r.b2, 'b2').map((x) => oneOf(x, ids(REASONS), 'b2')))];
@@ -311,17 +315,21 @@ const followUpData = (f) => ({ ids: f.ids, when: f.when, questions: f.questions 
 
 export async function getQuestionnaire(args) {
   const version = args.version == null ? (args.section == null ? 'short' : 'full') : oneOf(args.version, ['short', 'full'], 'version');
+  // Answers from a form they didn't finish, to fill it back in (the view sends them to Claude's context).
+  const prefill = args.answers == null ? undefined : obj(args.answers, 'answers');
+  if (prefill && JSON.stringify(prefill).length > 5000) fail('answers is too long.');
   const then = 'If the person fills in the form in Plantnight’s view, it calls recommend_plan itself. Otherwise call recommend_plan with the answers, keyed by question id (a1, a2, … d4what; reason in the short version).';
   if (version === 'full') {
     const section = args.section == null ? null : oneOf(String(args.section).toUpperCase(), ['A', 'B', 'C', 'D'], 'section');
     const sections = section ? QUESTIONNAIRE.filter((s) => s.id === section) : QUESTIONNAIRE;
-    const data = { version, sections, asking_tips: ASKING_TIPS, then };
+    const data = { version, sections, prefill, asking_tips: ASKING_TIPS, then };
     const lines = sections.flatMap((s) => [`## ${s.id}. ${s.title}`, ...s.questions.flatMap(questionLines)]);
     return { text: ['Plantnight questionnaire, full version.', '', ...lines, '', ...ASKING_TIPS.map((t) => `Tip: ${t}`)].join('\n'), data };
   }
   if (args.section != null) fail('section only works with version "full". The short version is one list.');
   // With their a1 answer, fill in the rows of the questions about their top foods.
-  const a1 = args.a1 == null ? null : normalizeAnswers({ a1: args.a1 }).answers.a1;
+  const rawA1 = args.a1 ?? prefill?.a1;
+  const a1 = rawA1 == null ? null : normalizeAnswers({ a1: rawA1 }).answers.a1;
   const sections = SHORT_QUESTIONNAIRE.map((s) => ({ ...s, questions: s.questions.map((q) => {
     if (q.likes && a1) {
       const options = likeOptions(a1).map((id) => ({ value: id, label: PLANT_FOODS.find(([k]) => k === id)[1] }));
@@ -331,7 +339,7 @@ export async function getQuestionnaire(args) {
     const top = topFoods(a1, q.top);
     return { ...q, rows: top.map((id) => ({ id, label: byId[id].label })), condition: top.length ? undefined : 'Skip: they eat none of the foods 3 or more times a week.' };
   }) }));
-  const data = { version, sections, follow_ups: FOLLOW_UPS.map(followUpData), ranking: RANKING, asking_tips: [...SHORT_TIPS, ...ASKING_TIPS], then };
+  const data = { version, sections, prefill, follow_ups: FOLLOW_UPS.map(followUpData), ranking: RANKING, asking_tips: [...SHORT_TIPS, ...ASKING_TIPS], then };
   const lines = [
     'Plantnight questionnaire, short version: the core questions, in this order.', '',
     ...sections.flatMap((s) => s.questions).flatMap(questionLines), '',
@@ -372,6 +380,10 @@ export function cardLines(q) {
   const opts = q.options || [];
   if (opts.length <= 4 || q.type === 'text') return null;
   const open = (several) => `not on cards. Ask it on its own as an open question and record the matching ${several ? 'values' : 'value'} from Options${several ? ' (any number)' : ''}.`;
+  if (q.id === 'likes') {
+    const show4 = (xs) => xs.map((o) => `${o.label} = ${o.value}`).join(' | ');
+    return `two cards, any number on each: ${show4(opts.slice(0, 4))} → then ${show4(opts.slice(4, 8))}. Record every pick from both.`;
+  }
   if (q.id === 'b3') return `only their b2 picks: one card if they picked 4 or fewer; otherwise ${open(false).replace('not on cards. A', 'a')}`;
   const none = opts.find((o) => o.value === 'none');
   if (none) return `${none.label} | Yes. After Yes, ask which on its own as an open question and record the matching values from Options.`;
@@ -719,6 +731,7 @@ export const TOOLS = [
       version: { type: 'string', enum: ['short', 'full'], description: 'short (default) or full.' },
       section: { type: 'string', enum: ['A', 'B', 'C', 'D'], description: 'Full version only: one section.' },
       a1: { type: 'object', description: 'Short version only: their a1 answer, to fill in the questions that depend on it (c2 and a2 rows, likes options).' },
+      answers: { type: 'object', description: 'Answers from a form they started but didn’t finish (the view puts them in your context), to fill the form back in.' },
     }, additionalProperties: false } },
   { name: 'recommend_plan', title: 'Recommend a first plan', handler: recommendPlan,
     description: 'Scores questionnaire answers and builds the first two-week plan: the food, the dose, swap ideas, an if-then line, support tips, eating guidelines, the next check-in date, and a plan code for later calls.',
@@ -734,9 +747,10 @@ export const TOOLS = [
           b2: { type: 'array', items: { type: 'string', enum: ids(REASONS) } }, b3: { type: 'string', enum: ids(REASONS) },
           b4: { type: 'integer', minimum: 1, maximum: 5 }, c1: { type: 'object', description: 'Statement a–d → 1–5.' },
           c2: { type: 'object', description: 'Food id → 1 (very easy) to 5 (very hard) to skip for two weeks, for foods eaten 3+ times a week.' },
-          c3: { description: 'Barrier ids; the short version’s one pick can be a single id.', anyOf: [{ type: 'array', items: { type: 'string', enum: ids(BARRIERS) } }, { type: 'string', enum: ids(BARRIERS) }] },
+          c3: { description: 'Barrier ids (a single id also works).', anyOf: [{ type: 'array', items: { type: 'string', enum: ids(BARRIERS) } }, { type: 'string', enum: ids(BARRIERS) }] },
           reason: { type: 'string', enum: ids(REASONS), description: 'Short version: their main reason, in place of b2, b3 and b4. "animals" counts as b4 = 5.' },
           likes: { type: 'array', items: { type: 'string', enum: ids(PLANT_FOODS) }, description: 'Short version: plant foods they already like; they count as "like" in a6.' },
+          dislikes: { type: 'array', items: { type: 'string', enum: ids(PLANT_FOODS) }, description: 'Short version: plant foods that aren’t for them; they count as "dislike" in a6.' },
           eatout: { type: 'string', enum: ['none', 'takeout', 'restaurant', 'cafeteria'], description: 'Short version: where they eat most often besides home; counts as often in a3.' },
           c4: { type: 'string', enum: ['never', 'stuck', 'partly', 'gaveup'] }, c4why: { type: 'string', maxLength: 300 },
           d1: { type: 'string', enum: ids(STAGES) }, d2: { type: 'string', enum: ['one', 'meal'] },
