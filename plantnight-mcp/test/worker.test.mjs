@@ -88,22 +88,24 @@ test('get_questionnaire version full returns sections A–D', async () => {
   assert.deepEqual((await ok('get_questionnaire', { section: 'c' })).sections.map((s) => s.id), ['C']);
 });
 
-test('the short version is the default: eight core questions in the spec’s order, then follow-ups', async () => {
+test('the short version is the default: the core questions in order, then follow-ups', async () => {
   const q = await ok('get_questionnaire', {});
   assert.equal(q.version, 'short');
-  assert.deepEqual(q.sections.flatMap((s) => s.questions.map((x) => x.id)), ['a1', 'd1', 'd2', 'c2', 'a2', 'c3', 'reason', 'd4', 'd4what']);
+  assert.deepEqual(q.sections.flatMap((s) => s.questions.map((x) => x.id)), ['a1', 'd1', 'd2', 'c2', 'a2', 'likes', 'eatout', 'c3', 'reason', 'd4', 'd4what']);
   assert.deepEqual(q.follow_ups.map((f) => f.ids.join('+')), ['a6+a5', 'a3', 'a4', 'c4+c4why', 'd4what', 'b1+c1']);
   const c3 = q.sections[3].questions.find((x) => x.id === 'c3');
   assert.equal(c3.type, 'choice');
   assert.equal(q.sections[3].questions.find((x) => x.id === 'reason').options[0].label, 'How farm animals are treated');
 });
 
-test('with a1, the short version asks c2 about the top 3 foods and a2 about the top 2, by times a week × tier', async () => {
+test('with a1, the short version asks c2 and a2 about the top 3 foods, and likes about the top food’s swaps', async () => {
   const q = await ok('get_questionnaire', { a1: { beef: 14, milk: 14, pork: 4, chicken: '3-5', eggs: 1, cheese: 7 } });
   const [c2, a2] = q.sections[2].questions;
   // chicken 4×10 = 40, beef 12, milk 12, pork 4×3 = 12, cheese 8: ties keep the list's order
   assert.deepEqual(c2.rows.map((r) => r.id), ['chicken', 'pork', 'beef']);
-  assert.deepEqual(a2.rows.map((r) => r.id), ['chicken', 'pork']);
+  assert.deepEqual(a2.rows.map((r) => r.id), ['chicken', 'pork', 'beef']);
+  const likes = q.sections[3].questions.find((x) => x.id === 'likes');
+  assert.deepEqual(likes.options.map((o) => o.value), ['tofu', 'seitan', 'chickpea', 'plantmeat']);
   const none = await ok('get_questionnaire', { a1: { beef: 1 } });
   assert.deepEqual(none.sections[2].questions[0].rows, []);
   await bad('get_questionnaire', { section: 'A', version: 'short' }, /full/);
@@ -115,6 +117,9 @@ test('short answers: reason stands in for b2, b3 and b4; c3 is one pick; ease is
   const { answers, notes } = normalizeAnswers({ a1, c2: { chicken: 2, fish: 3 }, c3: 'eatingout', reason: 'animals' });
   assert.deepEqual([answers.b2, answers.b3, answers.b4, answers.c3], [['animals'], 'animals', 5, ['eatingout']]);
   assert.ok(notes.some((n) => /No ease rating for eggs,/.test(n) && !/beef|cheese/.test(n)), notes.join(' '));
+  const short = normalizeAnswers({ a1, likes: ['tofu'], eatout: 'takeout', a6: { tofu: 'dislike' } }).answers;
+  assert.deepEqual([short.a6, short.a3], [{ tofu: 'dislike' }, { takeout: 3 }], 'a6 given in full wins over likes');
+  assert.deepEqual(normalizeAnswers({ a1, eatout: 'none' }).answers.a3, { home: 4 });
   const health = normalizeAnswers({ a1, reason: 'health', b4: 2 }).answers;
   assert.deepEqual([health.b2, health.b3, health.b4], [['health'], 'health', 2]);
 });
@@ -128,6 +133,16 @@ test('short-version plans match the full engine and list the follow-ups that app
   assert.match(t, /Follow-ups to ask after presenting the plan/);
   assert.match(t, /- a3 \(one option per row\)/);
   assert.match(t, /- a6 \(one option per row\)/);
+});
+
+test('plans suggest up to 4 questions to tap, led by what’s likely hardest for them', async () => {
+  const r = await ok('recommend_plan', { answers: { a1: { chicken: 7 }, a2: { chicken: ['lunch'] }, c2: { chicken: 4 }, d1: 'pre-action', likes: ['chickpea'], eatout: 'takeout', c3: 'cravings', d4: 'yes', d4what: 'a work trip.' }, today: T0 });
+  assert.deepEqual(r.plan.ask_next, ['What helps when I’m craving chicken?', 'What can I get for takeout without chicken?', 'How do I stick with this during a work trip?', 'Plan my lunches for this week']);
+  const plain = await ok('recommend_plan', { answers: { a1: { chicken: 7 }, d1: 'action', likes: ['chickpea'] }, today: T0 });
+  assert.equal(plain.plan.ask_next.length, 3);
+  assert.ok(plain.plan.ask_next.includes('Give me an easy recipe with chickpeas'));
+  const t = (await call('recommend_plan', { answers: { a1: { chicken: 7 } }, today: T0 })).content[0].text;
+  assert.match(t, /Questions they might want to ask next/);
 });
 
 test('adjust_plan add_answers refines the plan without changing the food', async () => {

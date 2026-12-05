@@ -133,6 +133,18 @@ export function topBarrier(c3) {
 const DAIRY = ['milk', 'cheese'];
 const GENERAL = [['tofu', 'tofu'], ['tempeh', 'tempeh'], ['seitan', 'seitan'], ['lentils', 'lentil'], ['beans', 'bean'], ['chickpeas', 'chickpea']];
 
+// The short questionnaire's "Which of these do you already like?": up to 4 plant foods that stand
+// in for the food that affects the most animals in their week (its own swaps, then general proteins).
+export function likeOptions(a1) {
+  const top = PRODUCTS.filter((p) => servings(a1?.[p.id]) > 0).sort((x, y) => servings(a1[y.id]) * y.weight - servings(a1[x.id]) * x.weight)[0];
+  return top ? likeOptionsFor(top) : [];
+}
+export function likeOptionsFor(product) {
+  const ids = [...new Set(product.swaps.map(([, f]) => f))];
+  if (!DAIRY.includes(product.id)) for (const [, f] of GENERAL) if (!ids.includes(f)) ids.push(f);
+  return ids.slice(0, 4);
+}
+
 const usable = (a6, f) => pref(a6, f) !== 'dislike';
 const labels = (xs) => [...new Set(xs.map(([label]) => label))];
 

@@ -1,6 +1,6 @@
 // Fixed text the connector serves: the questionnaire, server instructions, prompts and resources.
 // Question wording matches the browser version (kind-eating-questionnaire/app.js).
-import { PRODUCTS, FREQ, MEALS, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS } from '../../kind-eating-questionnaire/score.js';
+import { PRODUCTS, FREQ, MEALS, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, likeOptionsFor } from '../../kind-eating-questionnaire/score.js';
 
 export const WEB_URL = 'https://ananyaj.github.io/kind-eating-questionnaire/';
 
@@ -84,9 +84,15 @@ export const SHORT_QUESTIONNAIRE = [
   { id: 'S3', title: 'Your top foods', intro: 'Just the foods that matter most for your plan.', questions: [
     { ...Q.c2, top: 3, condition: `Only for their top 3 foods: of the foods eaten 3 or more times a week in a1, the 3 that affect the most animals. ${TOP_RULE} This matters most for the plan, so try not to skip it.`,
       answer_format: 'Object of food id → 1–5. Foods without an answer get a middle rating.' },
-    { ...Q.a2, top: 2, hint: 'For your top foods.', condition: `Only for their top 2 foods (the first 2 of c2’s rows). ${TOP_RULE}` },
+    { ...Q.a2, top: 3, hint: 'For your top foods.', condition: `Only for their top 3 foods (the same rows as c2). ${TOP_RULE}` },
   ] },
   { id: 'S4', title: 'A few last things', intro: 'Nearly there.', questions: [
+    { id: 'likes', code: 'A6 (short)', prompt: 'Which of these do you already like?', hint: 'Tick any. Your ideas will lean on them.', type: 'multi', likes: true,
+      condition: 'Options: plant foods that stand in for the food in a1 that affects the most animals (times a week × impact weight, as above). Call get_questionnaire with their a1 answer to get them.',
+      answer_format: 'Array of plant food ids, e.g. ["tofu", "chickpea"]. They count as “Like” in a6.' },
+    { id: 'eatout', code: 'A3 (short)', prompt: 'Besides home cooking, where do you eat most often?', type: 'choice',
+      options: opts([['none', 'Hardly anywhere else'], ['takeout', 'Takeout or delivery'], ['restaurant', 'Restaurants'], ['cafeteria', 'A work or school cafeteria']]),
+      answer_format: 'One value. It counts as eating there often in a3.' },
     { id: 'c3', code: 'C3', prompt: 'What would get in the way most?', type: 'choice', options: opts(BARRIERS), answer_format: 'One barrier id.' },
     { id: 'reason', code: 'Reason', prompt: 'If you ate fewer animal products, what would be your main reason?', type: 'choice',
       options: opts(REASONS.map(([v, l]) => [v, v === 'animals' ? 'How farm animals are treated' : l])),
@@ -97,13 +103,16 @@ export const SHORT_QUESTIONNAIRE = [
 
 // Asked after the plan, only when they help. The answers go to adjust_plan as add_answers.
 export const FOLLOW_UPS = [
-  { ids: ['a6', 'a5'], when: 'Right after the plan, as “Want swap ideas that fit your taste?”', applies: (a) => !Object.keys(a.a6 || {}).length && !a.a5 },
-  { ids: ['a3'], when: 'Only if their biggest obstacle (c3) is eating out, or when they ask what to order.', applies: (a) => (a.c3 || []).includes('eatingout') && !Object.keys(a.a3 || {}).length },
+  { ids: ['a6', 'a5'], when: 'Right after the plan, as “Want more swap ideas that fit your taste?”', applies: (a) => !a.a5 },
+  { ids: ['a3'], when: 'Only if their biggest obstacle (c3) is eating out and they didn’t answer eatout, or when they ask what to order.', applies: (a) => (a.c3 || []).includes('eatingout') && !Object.keys(a.a3 || {}).length },
   { ids: ['a4'], when: 'Only if their biggest obstacle (c3) is the people they live or eat with.', applies: (a) => (a.c3 || []).includes('people') && !a.a4 },
   { ids: ['c4', 'c4why'], when: 'Only for people who cut back a while ago (d1 is post-action).', applies: (a) => a.d1 === 'post-action' && !a.c4 },
   { ids: ['d4what'], when: 'Only after a yes to d4, if they didn’t say what it is.', applies: (a) => a.d4 === 'yes' && !a.d4what },
   { ids: ['b1', 'c1'], when: 'Optional, and only if they’re keen: “Want to help improve Plantnight? Two more questions.” The plan doesn’t use them.', applies: () => false },
 ].map((f) => ({ ...f, questions: f.ids.map((id) => Q[id]) }));
+
+// For the view: each food's "already like" options, so the form can show them without a call.
+export const LIKE_OPTIONS = Object.fromEntries(PRODUCTS.map((p) => [p.id, likeOptionsFor(p).map((id) => ({ value: id, label: PLANT_FOODS.find(([k]) => k === id)[1] }))]));
 
 export const SHORT_TIPS = [
   'These are the core questions, about two minutes. Ask them in this order. Follow-ups come after the plan, only when they help (recommend_plan lists the ones that apply).',

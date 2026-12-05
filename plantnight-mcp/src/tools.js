@@ -6,10 +6,10 @@ import {
   CUT_LEVELS, MEAL_LEVELS, REJECT_REASONS, HIDDEN, ON_TRACK, offerDue, habitWeek, askEaseFromWeek,
   remainingServings, progress as foodsProgress, nextCandidates, nextChange, reaskFoods,
   changesList, planFor, changeLabel, entriesFor, weekOf, isHabit, setChangeOv, smallerOv,
-  nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback, topFoods,
+  nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback, topFoods, likeOptions,
 } from '../../kind-eating-questionnaire/score.js';
 import { backupData, encodeBackup, decodeBackup, restoreLink, NewerVersionError } from '../../kind-eating-questionnaire/backup.js';
-import { QUESTIONNAIRE, SHORT_QUESTIONNAIRE, FOLLOW_UPS, SHORT_TIPS, ASKING_TIPS, MOTIVES, C1_STATEMENTS, WEB_URL, TIERS_TEXT, METHOD_TEXT, cite } from './content.js';
+import { QUESTIONNAIRE, SHORT_QUESTIONNAIRE, FOLLOW_UPS, SHORT_TIPS, LIKE_OPTIONS, ASKING_TIPS, MOTIVES, C1_STATEMENTS, WEB_URL, TIERS_TEXT, METHOD_TEXT, cite } from './content.js';
 
 export class InputError extends Error {}
 const fail = (msg) => { throw new InputError(msg); };
@@ -121,6 +121,10 @@ export function normalizeAnswers(raw) {
     const meals = arr(v, `a2.${k}`).map((m) => oneOf(String(m).toLowerCase(), MEALS, `a2.${k}`));
     if (meals.length && a.a1[k] >= 2) a.a2[k] = [...new Set(meals)];
   }
+  if (r.eatout != null) { // the short version's one pick stands in for a3
+    const place = oneOf(r.eatout, ['none', 'takeout', 'restaurant', 'cafeteria'], 'eatout');
+    if (r.a3 == null) a.a3 = place === 'none' ? { home: 4 } : { [place]: 3 };
+  }
   for (const [k, v] of Object.entries(obj(r.a3, 'a3'))) {
     keyIn(k, ids(PLACES), 'a3');
     const i = typeof v === 'string' ? HOW_OFTEN.findIndex((h) => h.toLowerCase() === v.trim().toLowerCase()) : v;
@@ -128,6 +132,7 @@ export function normalizeAnswers(raw) {
   }
   if (r.a4 != null) a.a4 = oneOf(r.a4, ['me', 'shared', 'other'], 'a4');
   a.a5 = text(r.a5, 'a5');
+  for (const k of arr(r.likes, 'likes')) a.a6[keyIn(k, ids(PLANT_FOODS), 'likes')] = 'like'; // the short version's "already like"
   for (const [k, v] of Object.entries(obj(r.a6, 'a6'))) a.a6[keyIn(k, ids(PLANT_FOODS), 'a6')] = oneOf(v, ['like', 'unsure', 'dislike'], `a6.${k}`);
   for (const [k, v] of Object.entries(obj(r.b1, 'b1'))) a.b1[keyIn(k, ids(MOTIVES), 'b1')] = scale(v, `b1.${k}`);
   if (r.b2 != null) a.b2 = [...new Set(arr(r.b2, 'b2').map((x) => oneOf(x, ids(REASONS), 'b2')))];
@@ -215,6 +220,41 @@ function nextCheckIn(state) {
 
 /* ---------- shared result pieces ---------- */
 
+// Up to 4 questions the person can tap to ask next, starting with what's likely hardest for them:
+// their biggest barrier, where they eat, a routine change coming up, then the plan itself.
+const ORDER_AT = {
+  takeout: (n) => `What can I get for takeout without ${n}?`,
+  restaurant: (n) => `What can I order at restaurants without ${n}?`,
+  cafeteria: (n) => `What can I pick at the cafeteria without ${n}?`,
+};
+export function askNext(a, p) {
+  const n = p.target.name;
+  const meal = p.meal || 'dinner';
+  const one = meal === 'snacks' ? 'snack' : meal;
+  const many = meal === 'lunch' ? 'lunches' : meal === 'snacks' ? 'snacks' : `${meal}s`;
+  const barrier = {
+    dontknow: `What can I eat instead of ${n} this week?`,
+    time: `Give me a quick ${one} without ${n}, 15 minutes or less`,
+    cost: `What are some cheap swaps for ${n}?`,
+    eatingout: (ORDER_AT[p.place] || ORDER_AT.restaurant)(n),
+    people: 'How do I make this work with the people I eat with?',
+    nutrition: `How do I get enough protein without ${n}?`,
+    unwell: 'How do I ease into this so I keep feeling good?',
+    standout: `What can I say if someone asks why I’m skipping ${n}?`,
+    cravings: `What helps when I’m craving ${n}?`,
+  };
+  const liked = p.target.swaps.find(([, f]) => a.a6?.[f] === 'like');
+  const qs = [
+    p.barrier && barrier[p.barrier],
+    ORDER_AT[p.place]?.(n),
+    a.d4 === 'yes' && (a.d4what ? `How do I stick with this during ${a.d4what.replace(/[.!?]+$/, '')}?` : 'How do I stick with this when my routine changes?'),
+    p.style === 'meal' || p.level === 'mealtype' ? `Plan my ${many} for this week` : `Plan a week of meals without ${n}`,
+    liked ? `Give me an easy recipe with ${liked[0]}` : 'Give me an easy recipe to start with',
+    'Why did Plantnight pick this for me?',
+  ].filter(Boolean);
+  return [...new Set(qs)].slice(0, 4);
+}
+
 function planCard(state) {
   const a = state.answers;
   const p = buildPlan(a, state.override || {});
@@ -227,6 +267,7 @@ function planCard(state) {
     if_then: { if: ifThen.if, then: ifThen.then },
     support: { title: p.support.title, tips: p.support.items, extra: p.support.secondary || null },
     framing: p.framing,
+    ask_next: askNext(a, p),
     not_for_me: state.altShown ? 'This is the alternative they asked for. If it still isn’t right, adjust_plan shows a menu.' : 'If this isn’t right for them, call adjust_plan with their main reason.',
   };
 }
@@ -265,7 +306,7 @@ async function finish(state, out, lines) {
 /* ---------- tools ---------- */
 
 // For the view's short form: rank a1 the way topFoods does.
-const RANKING = { servings: Object.fromEntries(FREQ.map((f) => [f.label, f.mid])), weights: Object.fromEntries(PRODUCTS.map((p) => [p.id, p.weight])) };
+const RANKING = { servings: Object.fromEntries(FREQ.map((f) => [f.label, f.mid])), weights: Object.fromEntries(PRODUCTS.map((p) => [p.id, p.weight])), likes: LIKE_OPTIONS };
 const followUpData = (f) => ({ ids: f.ids, when: f.when, questions: f.questions });
 
 export async function getQuestionnaire(args) {
@@ -282,6 +323,10 @@ export async function getQuestionnaire(args) {
   // With their a1 answer, fill in the rows of the questions about their top foods.
   const a1 = args.a1 == null ? null : normalizeAnswers({ a1: args.a1 }).answers.a1;
   const sections = SHORT_QUESTIONNAIRE.map((s) => ({ ...s, questions: s.questions.map((q) => {
+    if (q.likes && a1) {
+      const options = likeOptions(a1).map((id) => ({ value: id, label: PLANT_FOODS.find(([k]) => k === id)[1] }));
+      return { ...q, options, condition: options.length ? undefined : 'Skip: they eat none of the listed foods.' };
+    }
     if (!q.top || !a1) return q;
     const top = topFoods(a1, q.top);
     return { ...q, rows: top.map((id) => ({ id, label: byId[id].label })), condition: top.length ? undefined : 'Skip: they eat none of the foods 3 or more times a week.' };
@@ -391,6 +436,7 @@ export async function recommendPlan(args) {
   return finish(state, { plan: card, ranking, assumptions: notes, start_date: start, reminder, follow_ups: followUps.map((f) => ({ ids: f.ids, when: f.when, questions: f.questions })) },
     [planText(card), notes.length ? `\nAssumed: ${notes.join(' ')}` : '', `\nTwo-week trial starting ${start}, with a short check-in every week.`,
       `Offer once to set a weekly reminder: “${reminder.title}”, every week from ${reminder.first_date}, with the note “${reminder.note}”`,
+      `Questions they might want to ask next, chosen for what’s likely hardest for them (Plantnight’s view shows them as buttons; if this app can offer suggested replies, offer these): ${card.ask_next.map((q) => `“${q}”`).join(' · ')}`,
       ...(followUps.length ? ['', 'Follow-ups to ask after presenting the plan, one at a time and skippable; then call adjust_plan with add_answers (they refine the ideas and tips, not the food):',
         ...followUps.flatMap((f) => [`${f.ids.join(' and ')}: ${f.when}`, ...f.questions.flatMap(questionLines)])] : [])]);
 }
@@ -672,7 +718,7 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: {
       version: { type: 'string', enum: ['short', 'full'], description: 'short (default) or full.' },
       section: { type: 'string', enum: ['A', 'B', 'C', 'D'], description: 'Full version only: one section.' },
-      a1: { type: 'object', description: 'Short version only: their a1 answer, to fill in the rows of the questions about their top foods (c2 and a2).' },
+      a1: { type: 'object', description: 'Short version only: their a1 answer, to fill in the questions that depend on it (c2 and a2 rows, likes options).' },
     }, additionalProperties: false } },
   { name: 'recommend_plan', title: 'Recommend a first plan', handler: recommendPlan,
     description: 'Scores questionnaire answers and builds the first two-week plan: the food, the dose, swap ideas, an if-then line, support tips, eating guidelines, the next check-in date, and a plan code for later calls.',
@@ -690,6 +736,8 @@ export const TOOLS = [
           c2: { type: 'object', description: 'Food id → 1 (very easy) to 5 (very hard) to skip for two weeks, for foods eaten 3+ times a week.' },
           c3: { description: 'Barrier ids; the short version’s one pick can be a single id.', anyOf: [{ type: 'array', items: { type: 'string', enum: ids(BARRIERS) } }, { type: 'string', enum: ids(BARRIERS) }] },
           reason: { type: 'string', enum: ids(REASONS), description: 'Short version: their main reason, in place of b2, b3 and b4. "animals" counts as b4 = 5.' },
+          likes: { type: 'array', items: { type: 'string', enum: ids(PLANT_FOODS) }, description: 'Short version: plant foods they already like; they count as "like" in a6.' },
+          eatout: { type: 'string', enum: ['none', 'takeout', 'restaurant', 'cafeteria'], description: 'Short version: where they eat most often besides home; counts as often in a3.' },
           c4: { type: 'string', enum: ['never', 'stuck', 'partly', 'gaveup'] }, c4why: { type: 'string', maxLength: 300 },
           d1: { type: 'string', enum: ids(STAGES) }, d2: { type: 'string', enum: ['one', 'meal'] },
           d4: { type: 'string', enum: ['yes', 'no'] }, d4what: { type: 'string', maxLength: 300 },

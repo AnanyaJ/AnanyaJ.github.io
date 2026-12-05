@@ -201,6 +201,12 @@ function viewMain() {
           if (!f.length) return null;
           return wrap(gridOf(q, f), q.top ? 'For your top foods. This matters most for your plan.' : 'For the foods you eat 3+ times a week. This matters most for your plan.');
         }
+        case 'likes': { // plant foods that stand in for the food affecting the most animals in their week
+          const eaten = a1Rows.filter((r) => impact(r) > 0).sort((x, y) => impact(y) - impact(x));
+          const opts = eaten.length ? ((rk.likes || {})[eaten[0].id] || []) : [];
+          if (!opts.length) return null;
+          return wrap(pills('likes', opts, (v) => (a.likes || []).includes(v), (v, on) => { a.likes = toggle(a.likes, v, on, opts); }, true));
+        }
         case 'b3': {
           const picked = q.options.filter((o) => (a.b2 || []).includes(o.value));
           if (picked.length < 2) return null;
@@ -302,10 +308,22 @@ function viewMain() {
               h('button', { onclick: () => callTool('adjust_plan', { if_then: { if: ifInput.value.trim(), then: thenInput.value.trim() } }, 'changed the if-then line') }, 'Save'),
               h('button', { class: 'secondary', onclick: () => { editing = false; draw(); } }, 'Cancel'))
             : h('p', {}, `If ${p.if_then.if}, then ${p.if_then.then}. `, h('button', { class: 'link', onclick: () => { editing = true; draw(); } }, 'Change it'))),
-        p.support && h('div', {}, h('h3', {}, p.support.title), h('ul', {}, (p.support.tips || []).map((t) => h('li', {}, t))), p.support.extra && h('p', { class: 'muted' }, p.support.extra)));
+        p.support && h('div', {}, h('h3', {}, p.support.title), h('ul', {}, (p.support.tips || []).map((t) => h('li', {}, t))), p.support.extra && h('p', { class: 'muted' }, p.support.extra)),
+        askNextView(p.ask_next));
     };
     draw();
     return box;
+  }
+
+  // Tap to ask Claude in the chat: sends the question as the person's own message.
+  function askNextView(qs) {
+    if (!qs || !qs.length) return null;
+    const note = h('p', { class: 'muted', role: 'status' });
+    const ask = (q) => request('ui/message', { role: 'user', content: { type: 'text', text: q } })
+      .then(() => { note.textContent = 'Asked in the chat.'; })
+      .catch(() => { note.textContent = 'Couldn’t send that here. You can type it in the chat instead.'; });
+    return h('div', { class: 'asknext' }, h('h3', {}, 'Ask next'),
+      h('div', { class: 'pills' }, qs.map((q) => h('button', { class: 'secondary', onclick: () => ask(q) }, q))), note);
   }
 
   function reasonPicker(onPick, onCancel) {
