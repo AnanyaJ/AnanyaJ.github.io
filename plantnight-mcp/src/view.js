@@ -319,9 +319,18 @@ function viewMain() {
   function askNextView(qs) {
     if (!qs || !qs.length) return null;
     const note = h('p', { class: 'muted', role: 'status' });
-    const ask = (q) => request('ui/message', { role: 'user', content: { type: 'text', text: q } })
-      .then(() => { note.textContent = 'Asked in the chat.'; })
-      .catch(() => { note.textContent = 'Couldn’t send that here. You can type it in the chat instead.'; });
+    // Hosts built on the MCP Apps SDK take content as a list of blocks; the spec's text shows a single
+    // block. Send the list first and fall back to the single block if the host rejects it.
+    const ask = (q) => {
+      const text = { type: 'text', text: q };
+      note.textContent = 'Sending…';
+      request('ui/message', { role: 'user', content: [text] })
+        .catch(() => request('ui/message', { role: 'user', content: text }))
+        .then(() => { note.textContent = 'Asked in the chat.'; })
+        .catch((e) => {
+          note.textContent = `This app didn’t take the question${e && e.message ? ` (${e.message})` : ''}. You can type it in the chat instead: “${q}”`;
+        });
+    };
     return h('div', { class: 'asknext' }, h('h3', {}, 'Ask next'),
       h('div', { class: 'pills' }, qs.map((q) => h('button', { class: 'secondary', onclick: () => ask(q) }, q))), note);
   }
