@@ -335,6 +335,7 @@ export async function getQuestionnaire(args) {
       const options = likeOptions(a1).map((id) => ({ value: id, label: PLANT_FOODS.find(([k]) => k === id)[1] }));
       return { ...q, options, condition: options.length ? undefined : 'Skip: they eat none of the listed foods.' };
     }
+    if (q.likes) return { ...q, options: [] }; // filled in by the view from ranking.likes; an empty list keeps older cached views working
     if (!q.top || !a1) return q;
     const top = topFoods(a1, q.top);
     return { ...q, rows: top.map((id) => ({ id, label: byId[id].label })), condition: top.length ? undefined : 'Skip: they eat none of the foods 3 or more times a week.' };

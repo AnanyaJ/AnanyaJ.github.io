@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
+import { VIEW_URI } from '../src/view.js';
 import { FREQ, buildPlan, alternativeFor } from '../../kind-eating-questionnaire/score.js';
 import { decodeBackup, encodeBackup, backupData } from '../../kind-eating-questionnaire/backup.js';
 
@@ -69,7 +70,8 @@ test('seven read-only tools, three prompts, four resources', async () => {
   const msg = (await rpc('prompts/get', { name: 'weekly_check_in', arguments: { plan_code: 'ABC' } })).result.messages[0].content.text;
   assert.match(msg, /ABC/);
   const res = (await rpc('resources/list', {})).result.resources.map((r) => r.uri);
-  assert.deepEqual(res, ['plantnight://method', 'plantnight://questionnaire', 'plantnight://guidelines', 'ui://plantnight/app']);
+  assert.deepEqual(res, ['plantnight://method', 'plantnight://questionnaire', 'plantnight://guidelines', VIEW_URI]);
+  assert.match(VIEW_URI, /^ui:\/\/plantnight\/app-[0-9a-z]+$/);
 });
 
 test('method resource numbers references by first appearance', async () => {
@@ -405,11 +407,11 @@ test('rate limit: over the per-IP limit gets 429 with Retry-After, keyed by CF-C
 });
 
 // MCP Apps view (optional; text results stay complete without it).
-test('view: six tools point to ui://plantnight/app, and resources/read serves it as an MCP App', async () => {
+test('view: six tools point to the view’s versioned address, and resources/read serves it as an MCP App', async () => {
   const { result } = await rpc('tools/list', {});
-  const withUi = result.tools.filter((t) => t._meta?.ui?.resourceUri === 'ui://plantnight/app').map((t) => t.name).sort();
+  const withUi = result.tools.filter((t) => t._meta?.ui?.resourceUri === VIEW_URI).map((t) => t.name).sort();
   assert.deepEqual(withUi, ['adjust_plan', 'check_in', 'get_questionnaire', 'next_change', 'progress', 'recommend_plan']);
-  const read = await rpc('resources/read', { uri: 'ui://plantnight/app' });
+  const read = await rpc('resources/read', { uri: VIEW_URI });
   const c = read.result.contents[0];
   assert.equal(c.mimeType, 'text/html;profile=mcp-app');
   assert.match(c.text, /^<!doctype html>/);
@@ -417,8 +419,25 @@ test('view: six tools point to ui://plantnight/app, and resources/read serves it
   assert.doesNotMatch(c.text, /<script[^>]+src=|<link[^>]+href=|https?:\/\/[^"' ]+\.(js|css)/, 'no external scripts or styles');
   // listed like the official SDK does, and the older flat key is set too
   const list = await rpc('resources/list', {});
-  assert.ok(list.result.resources.some((r) => r.uri === 'ui://plantnight/app' && r.mimeType === 'text/html;profile=mcp-app'));
-  assert.ok(result.tools.filter((t) => t._meta?.['ui/resourceUri'] === 'ui://plantnight/app').length === 6);
+  assert.ok(list.result.resources.some((r) => r.uri === VIEW_URI && r.mimeType === 'text/html;profile=mcp-app'));
+  assert.ok(result.tools.filter((t) => t._meta?.['ui/resourceUri'] === VIEW_URI).length === 6);
+  // older addresses (the plain one, or an earlier hash) still get the current view
+  for (const uri of ['ui://plantnight/app', 'ui://plantnight/app-old1']) {
+    const r = (await rpc('resources/read', { uri })).result.contents[0];
+    assert.equal(r.uri, uri);
+    assert.equal(r.text, c.text);
+  }
+});
+
+// A view cached from before a question was added must still be able to move past it: every
+// choice question in the data carries an options list, even when the view fills it in itself.
+test('view data: every choice question has an options list, so older cached views can draw it', async () => {
+  for (const args of [{}, { version: 'full' }, { a1: { chicken: '6–10' } }]) {
+    const { result } = await rpc('tools/call', { name: 'get_questionnaire', arguments: args });
+    for (const q of result.structuredContent.sections.flatMap((s) => s.questions)) {
+      if (['multi', 'choice', 'scale'].includes(q.type)) assert.ok(Array.isArray(q.options), `${JSON.stringify(args)} ${q.id}`);
+    }
+  }
 });
 
 test('usage counts: event, tool or app name, outcome and country only; never answers or addresses', async () => {

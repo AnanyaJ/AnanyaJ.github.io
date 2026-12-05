@@ -3,7 +3,7 @@
 import { TOOLS, InputError } from './tools.js';
 import { INSTRUCTIONS, PROMPTS, METHOD_TEXT, QUESTIONNAIRE, SHORT_QUESTIONNAIRE, FOLLOW_UPS, SHORT_TIPS, ASKING_TIPS, cite } from './content.js';
 import { eatingGuidelinesReference } from './guidelines.js';
-import { VIEW_URI, VIEW_MIME, VIEW_TOOLS, viewHtml } from './view.js';
+import { VIEW_URI, VIEW_MIME, VIEW_TOOLS, viewHtml, isViewUri } from './view.js';
 
 export const SERVER_INFO = { name: 'Plantnight', title: 'Plantnight', version: '1.0.0', websiteUrl: 'https://ananyaj.github.io/kind-eating-questionnaire/' };
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -80,8 +80,8 @@ export async function handleRpc(msg, track = () => {}) {
     case 'resources/templates/list':
       return ok({ resourceTemplates: [] });
     case 'resources/read': {
-      if (params.uri === VIEW_URI) {
-        return ok({ contents: [{ uri: VIEW_URI, mimeType: VIEW_MIME, text: viewHtml(), _meta: { ui: { prefersBorder: true } } }] });
+      if (isViewUri(params.uri)) {
+        return ok({ contents: [{ uri: params.uri, mimeType: VIEW_MIME, text: viewHtml(), _meta: { ui: { prefersBorder: true } } }] });
       }
       const r = RESOURCES.find((x) => x.uri === params.uri);
       if (!r) return rpcError(id, -32002, `Resource not found: ${params.uri}`);

@@ -5,7 +5,10 @@
 // call it tells the model the new plan code (ui/update-model-context), so the chat stays in step.
 // Apps without MCP Apps ignore it: every tool still returns full text.
 
-export const VIEW_URI = 'ui://plantnight/app';
+// The view's address carries a hash of its own code, so an app that caches views by address picks up
+// a new copy whenever the view changes, rather than drawing new questions with an old view.
+// resources/read still answers the plain address and older hashed ones with the current view.
+export const VIEW_BASE = 'ui://plantnight/app';
 export const VIEW_MIME = 'text/html;profile=mcp-app';
 // Tools whose results the view draws. The view may also call these itself.
 export const VIEW_TOOLS = ['get_questionnaire', 'recommend_plan', 'adjust_plan', 'check_in', 'next_change', 'progress'];
@@ -64,6 +67,7 @@ function viewMain() {
   const request = (method, params) => new Promise((resolve, reject) => { const id = nextId++; pending.set(id, { resolve, reject }); send({ jsonrpc: '2.0', id, method, params }); });
   const notify = (method, params) => send({ jsonrpc: '2.0', method, params: params || {} });
 
+  let lastHostResult = null;
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent) return;
     const m = e.data;
@@ -73,7 +77,14 @@ function viewMain() {
       if (m.error) p.reject(new Error(m.error.message || 'Request failed')); else p.resolve(m.result);
       return;
     }
-    if (m.method === 'ui/notifications/tool-result') return show(m.params);
+    if (m.method === 'ui/notifications/tool-result') {
+      // A host may send the same result again (say, after the view updates the model's context).
+      // Drawing it again would start the form over or put the form back over a plan, so skip repeats.
+      let key; try { key = JSON.stringify(m.params); } catch (e) { key = null; }
+      if (key && key === lastHostResult) return;
+      lastHostResult = key;
+      return show(m.params);
+    }
     if (m.method === 'ui/notifications/host-context-changed') return applyTheme(m.params);
     if (m.method === 'ui/resource-teardown' || m.method === 'ping') { if (m.id != null) send({ jsonrpc: '2.0', id: m.id, result: {} }); return; }
     if (m.id != null && m.method) send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found' } });
@@ -152,6 +163,7 @@ function viewMain() {
   // B3 only with 2+ reasons, follow-up boxes only after the matching answer. Everything but A1 can
   // be skipped. Submitting calls recommend_plan.
   let qAnswers = null, qStep = 0, qVersion = null;
+  let toldStep = -1; // the part Claude was last told about, kept across redraws
   const DRAFT_KEY = 'plantnight.draft.v1';
   const DRAFT_DAYS = 14;
   function loadDraft() {
@@ -189,7 +201,6 @@ function viewMain() {
     let errEl;
     // Keep an unfinished form: in this app's storage when it allows it, and in Claude's context, so
     // Claude can pass the answers back (get_questionnaire's answers) if the form starts over.
-    let toldStep = -1;
     function saveDraft() {
       const out = answersOut();
       try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ answers: out, step: qStep, version: sc.version, savedAt: Date.now() })); } catch (e) { /* storage blocked */ }
@@ -246,6 +257,7 @@ function viewMain() {
         default:
       }
       if (q.type === 'grid') return wrap(gridOf(q, q.rows));
+      if ((q.type === 'multi' || q.type === 'choice' || q.type === 'scale') && !(q.options || []).length) return null;
       if (q.type === 'multi') {
         return wrap(pills(q.id, q.options, (v) => (a[q.id] || []).includes(v), (v, on) => {
           a[q.id] = toggle(a[q.id], v, on, q.options);
@@ -259,6 +271,12 @@ function viewMain() {
         return wrap(h('input', { type: 'text', value: a[q.id] || '', maxLength: 300, 'aria-label': q.prompt, oninput: (e) => { a[q.id] = e.target.value; } }));
       }
       return null;
+    }
+
+    // A question this view can't draw (say, one added after this copy of the view was cached) is
+    // left out rather than stopping the whole part, so Next always works.
+    function safeQuestion(q) {
+      try { return question(q); } catch (e) { return null; }
     }
 
     function answersOut() {
@@ -285,13 +303,14 @@ function viewMain() {
       const next = () => {
         if (s.id === 'A' && a1Rows.some((r) => a.a1[r.id] == null)) { errEl.textContent = 'Pick a number for every food in the first question (0 is fine).'; return; }
         if (last) { callTool('recommend_plan', { answers: answersOut(), today: localDate() }, 'filled in the questionnaire').then(() => { if (code) clearDraft(); }); return; }
-        qStep += 1; draw();
+        qStep += 1;
+        try { draw(); } catch (e) { qStep -= 1; draw(); errEl.textContent = 'Something went wrong showing the next part. You can answer in the chat instead.'; }
       };
       saveDraft();
       box.replaceChildren(...[
         h('p', { class: 'steps' }, `Part ${qStep + 1} of ${sections.length}`),
         h('h1', {}, s.title), s.intro && h('p', { class: 'muted' }, s.intro),
-        ...s.questions.map(question),
+        ...s.questions.map(safeQuestion),
         errEl,
         h('div', { class: 'nav' },
           qStep > 0 && h('button', { class: 'secondary', onclick: () => { qStep -= 1; draw(); } }, 'Back'),
@@ -488,3 +507,11 @@ function viewMain() {
 export function viewHtml() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Plantnight</title><style>${CSS}</style></head><body><div id="app"><main><p class="muted">Loading your plan…</p></main></div><script>var __name = function (f) { return f; };(${viewMain.toString()})();</script></body></html>`;
 }
+
+function fnv1a(str) {
+  let x = 0x811c9dc5;
+  for (let i = 0; i < str.length; i += 1) { x ^= str.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; }
+  return x.toString(36);
+}
+export const VIEW_URI = `${VIEW_BASE}-${fnv1a(viewHtml())}`;
+export const isViewUri = (uri) => uri === VIEW_BASE || (typeof uri === 'string' && uri.startsWith(`${VIEW_BASE}-`));
