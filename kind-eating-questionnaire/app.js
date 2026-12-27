@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions,
-} from './score.js?v=2026-12-27e'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-27e';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27e';
+} from './score.js?v=2026-12-27f'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-27f';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27f';
 const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -70,6 +70,8 @@ function go(v, step) {
   showErrors = false;
   save();
   render();
+  view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter');
+  clearTimeout(go.t); go.t = setTimeout(() => view.classList.remove('enter'), 400);
   window.scrollTo({ top: document.getElementById('view').offsetTop - 24 });
 }
 
@@ -340,19 +342,23 @@ const VIEWS = {
   intro() {
     const has = !!state.plannedAt;
     return [
-      h('p', {}, 'A few quick questions, about two minutes. You’ll get one change to try for two weeks, chosen to help animals most while fitting your life.'),
-      h('p', { class: 'muted' }, 'Your answers stay on this device. Nothing is sent anywhere.'),
-      h('p', { class: 'muted' }, 'Saved your progress before, or started in Claude? Open your progress link, ', restoreFilePicker('restore from a backup file'), ', or paste your plan code:'),
-      h('div', { class: 'ifthen', style: 'grid-template-columns: 1fr auto' },
-        h('input', { id: 'paste-code', type: 'text', placeholder: 'Plan code' }),
-        h('button', { class: 'secondary', onclick: openPastedCode }, 'Open it')),
-      claudeMsg && h('p', { role: 'status' }, claudeMsg),
-      h('div', { class: 'actions' },
-        has
-          ? [h('button', { onclick: () => go('results') }, 'See your plan'),
-            h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in'),
-            h('button', { class: 'secondary', onclick: startOver }, 'Start over')]
-          : h('button', { onclick: () => go('step', 0) }, state.answers.a1 && Object.keys(state.answers.a1).length ? 'Continue' : 'Start')),
+      h('div', { class: 'card headline' },
+        h('p', { class: 'big' }, 'One small change to what you eat, for two weeks.'),
+        h('p', {}, 'A few quick questions, about two minutes. You’ll get one change chosen to help animals most while fitting your life.'),
+        h('div', { class: 'actions' },
+          has
+            ? [h('button', { onclick: () => go('results') }, 'See your plan'),
+              h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in'),
+              h('button', { class: 'secondary', onclick: startOver }, 'Start over')]
+            : h('button', { onclick: () => go('step', 0) }, state.answers.a1 && Object.keys(state.answers.a1).length ? 'Continue' : 'Start')),
+        h('p', { class: 'muted' }, 'Your answers stay on this device. Nothing is sent anywhere.')),
+      h('div', { class: 'card' },
+        h('h3', {}, 'Picking up where you left off?'),
+        h('p', { class: 'muted' }, 'Open your progress link, ', restoreFilePicker('restore from a backup file'), ', or paste your plan code:'),
+        h('div', { class: 'ifthen', style: 'grid-template-columns: 1fr auto' },
+          h('input', { id: 'paste-code', type: 'text', placeholder: 'Plan code' }),
+          h('button', { class: 'secondary', onclick: openPastedCode }, 'Open it')),
+        claudeMsg && h('p', { role: 'status' }, claudeMsg)),
       useInClaude(),
     ];
   },
@@ -424,12 +430,14 @@ const VIEWS = {
           h('label', { for: 'then' }, 'then'),
           h('input', { id: 'then', type: 'text', value: ifThen.then, oninput: (e) => { state.ifThen = { ...(state.ifThen || ifThen), then: e.target.value }; save(); } }))),
 
-      h('h2', {}, p.support.title),
-      h('ul', { class: 'plain' }, p.support.items.map((i) => h('li', {}, withLinks(i)))),
-      p.support.secondary && h('p', { class: 'muted' }, p.support.secondary),
+      h('div', { class: 'card' },
+        h('h2', {}, p.support.title),
+        h('ul', { class: 'plain' }, p.support.items.map((i) => h('li', {}, withLinks(i)))),
+        p.support.secondary && h('p', { class: 'muted' }, p.support.secondary)),
 
       aiHelp(a, p),
 
+      h('div', { class: 'card' },
       h('h2', {}, `Why ${p.style === 'meal' ? (p.mealKnown ? p.meal : 'this meal') : t.name}`),
       p.style === 'meal' && p.slotFor && h('p', {}, p.mealKnown
         ? `It’s built around ${p.slotFor.name}: ${p.meal} is when you usually have it.`
@@ -445,10 +453,11 @@ const VIEWS = {
           h('td', {}, r.label), h('td', { class: 'num' }, FREQ[a.a1[r.id]].label), h('td', {}, r.tier),
           h('td', { class: 'num' }, r.ease.toFixed(1)), h('td', { class: 'num' }, fmt(r.score))))))),
       h('p', { class: 'muted' }, 'Impact tiers follow published rankings of how many animals each serving affects.'),
-      h('p', { class: 'muted' }, 'Swapping beef or pork for chicken or fish means more animals, not fewer.'),
+      h('p', { class: 'muted' }, 'Swapping beef or pork for chicken or fish means more animals, not fewer.')),
 
       yourChanges(a),
 
+      h('div', { class: 'card' },
       h('h2', {}, 'Making it last'),
       h('p', {}, 'There’s a short check-in every week. If you slip, just carry on at the next meal.'),
       h('div', { class: 'ifthen', style: 'grid-template-columns: 7rem 12rem' },
@@ -457,7 +466,7 @@ const VIEWS = {
       h('p', { class: 'muted' }, `First check-in: ${niceDate(addDays(state.startDate || todayISO(), 7))}, then every week after.`),
       h('div', { class: 'actions' },
         h('button', { onclick: () => downloadICS(p) }, 'Add weekly check-ins to my calendar'),
-        h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in')),
+        h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in'))),
 
       keepProgress(),
       resultActions(),
@@ -552,7 +561,7 @@ function yourChanges(a) {
   const changes = changesList(a);
   if (changes.length === 1 && !(state.weekly || []).length) return null;
   const prog = progress(a, changes);
-  return h('div', {},
+  return h('div', { class: 'card' },
     h('h2', {}, 'Your changes'),
     h('ul', { class: 'plain' }, changes.map((c) => h('li', {},
       cap(changeLabel(a, c)),
@@ -695,7 +704,7 @@ async function copyText(text) {
 }
 function aiHelp(a, p) {
   const text = () => document.getElementById('ai-prompt')?.value ?? aiPromptText(a, p);
-  return h('div', {},
+  return h('div', { class: 'card' },
     h('h2', {}, 'Get help from an AI assistant'),
     h('p', {}, 'Paste a summary of your plan into Claude, ChatGPT or another assistant for grocery lists, meal ideas or help with a tricky moment.'),
     h('div', { class: 'actions' },
@@ -792,7 +801,7 @@ async function openPastedCode() {
 let addressMsg = null;
 function useInClaude() {
   if (!CONNECTOR_URL) return null;
-  return h('section', { class: 'in-claude', style: 'margin-top:3rem' },
+  return h('section', { class: 'card in-claude' },
     h('h3', {}, 'Or use it in Claude'),
     h('p', {}, 'The same questions, plan and check-ins, in a chat.'),
     h('ol', {},
@@ -819,7 +828,7 @@ function continueInClaude() {
 }
 
 function keepProgress() {
-  return h('div', {},
+  return h('div', { class: 'card' },
     h('h2', {}, 'Keep your progress'),
     h('p', {}, 'Your progress is saved in this browser only. Save a progress link to keep it on other devices.'),
     h('div', { class: 'actions' },
