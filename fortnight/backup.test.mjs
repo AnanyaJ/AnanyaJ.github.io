@@ -1,4 +1,4 @@
-// Progress links and backup files. Run with: node --test kind-eating-questionnaire/backup.test.mjs
+// Progress links and backup files. Run with: node --test fortnight/backup.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, BACKUP_VERSION, UPGRADES, NewerVersionError } from './backup.js';
@@ -25,7 +25,7 @@ test('a progress link round-trips and stays short enough to share', async () => 
   const d = backupData(state, '2026-12-20T12:00:00Z');
   const code = await encodeBackup(d);
   assert.match(code, /^[01][A-Za-z0-9_-]+$/, 'URL-safe');
-  const link = restoreLink('https://example.org/kind-eating-questionnaire/', code);
+  const link = restoreLink('https://example.org/fortnight/', code);
   assert.ok(link.length < 4000, `link is ${link.length} characters after 12 weekly check-ins`);
   assert.deepEqual(await decodeBackup(codeFromHash(new URL(link).hash)), d);
 });

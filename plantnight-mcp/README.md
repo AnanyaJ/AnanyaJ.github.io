@@ -1,6 +1,6 @@
 # Fortnight MCP connector
 
-Fortnight as a connector for Claude and other AI apps that support MCP. People answer the questionnaire in conversation, get their plan, check in weekly and add next changes, with the same rules as the [browser version](../kind-eating-questionnaire/) (it imports `score.js` and `backup.js` from there).
+Fortnight as a connector for Claude and other AI apps that support MCP. People answer the questionnaire in conversation, get their plan, check in weekly and add next changes, with the same rules as the [browser version](../fortnight/) (it imports `score.js` and `backup.js` from there).
 
 - **Endpoint:** `https://plantnight.ananyaj74-ai.workers.dev/mcp` (Streamable HTTP, JSON responses, stateless).
 - **Tools:** `get_questionnaire`, `recommend_plan`, `adjust_plan`, `check_in`, `next_change`, `progress`, `explain`. Prompts: Start Fortnight, Weekly check-in, What should I order? Resources: `fortnight://method`, `fortnight://questionnaire`, `fortnight://guidelines`.
@@ -14,7 +14,7 @@ Fortnight as a connector for Claude and other AI apps that support MCP. People a
 - **Rate limit:** 60 requests a minute per IP (`[[ratelimits]] PER_IP` in `wrangler.toml`), approximate and per Cloudflare location.
 - **Usage counts:** anonymous, in Workers Analytics Engine (`[[analytics_engine_datasets]] USAGE`, dataset `plantnight_usage`). One data point per connection or tool call: `blob1` event (`connect` or `tool`), `blob2` the app's self-reported name or the tool's name, `blob3` outcome (`ok`, `input_error`, `error`), `blob4` country. No answers, plan codes or IP addresses, and nothing links two calls. Kept 3 months.
 - **Old plan codes keep working.** When the saved format changes, raise `BACKUP_VERSION` in `backup.js` and add an upgrade from the previous version to `UPGRADES`; every older code is upgraded step by step. Only codes from a newer version are refused, with a message.
-- **Shared rules:** the scoring, change, check-in and next-change rules (including the check-in feedback wording) live in `kind-eating-questionnaire/score.js`, used by both this connector and the web page.
+- **Shared rules:** the scoring, change, check-in and next-change rules (including the check-in feedback wording) live in `fortnight/score.js`, used by both this connector and the web page.
 - **No dependencies.** The MCP handler is hand-written, so there is nothing to install.
 
 ## Test
@@ -27,7 +27,7 @@ node --test plantnight-mcp/test/*.test.mjs
 
 Either connect this repo in the Cloudflare dashboard (Workers & Pages → Create → Import a repository, root directory `plantnight-mcp`, deploy command `npx wrangler deploy`), or run `npx wrangler deploy` from this folder after `npx wrangler login`.
 
-Then add the `/mcp` URL as a custom connector: in Claude, under Settings → Connectors. Apps that don't show the interactive view (such as the Gemini app, as far as we know) ask the questions in the chat. It isn't listed in any connector directory. `CONNECTOR_URL` in `kind-eating-questionnaire/app.js` holds this URL so the web page's "Or use it in your AI assistant" and "Continue in a chat" sections say how to add it.
+Then add the `/mcp` URL as a custom connector: in Claude, under Settings → Connectors. Apps that don't show the interactive view (such as the Gemini app, as far as we know) ask the questions in the chat. It isn't listed in any connector directory. `CONNECTOR_URL` in `fortnight/app.js` holds this URL so the web page's "Or use it in your AI assistant" and "Continue in a chat" sections say how to add it.
 
 ## Usage
 

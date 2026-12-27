@@ -7,8 +7,8 @@ import {
   remainingServings, progress as foodsProgress, nextCandidates, nextChange, reaskFoods,
   changesList, planFor, changeLabel, entriesFor, weekOf, isHabit, setChangeOv, smallerOv,
   nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback, topFoods, likeOptions,
-} from '../../kind-eating-questionnaire/score.js';
-import { backupData, encodeBackup, decodeBackup, restoreLink, NewerVersionError } from '../../kind-eating-questionnaire/backup.js';
+} from '../../fortnight/score.js';
+import { backupData, encodeBackup, decodeBackup, restoreLink, NewerVersionError } from '../../fortnight/backup.js';
 import { QUESTIONNAIRE, SHORT_QUESTIONNAIRE, FOLLOW_UPS, SHORT_TIPS, LIKE_OPTIONS, ASKING_TIPS, MOTIVES, C1_STATEMENTS, WEB_URL, TIERS_TEXT, METHOD_TEXT, cite } from './content.js';
 
 export class InputError extends Error {}

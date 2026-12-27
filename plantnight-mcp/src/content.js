@@ -1,8 +1,8 @@
 // Fixed text the connector serves: the questionnaire, server instructions, prompts and resources.
-// Question wording matches the browser version (kind-eating-questionnaire/app.js).
-import { PRODUCTS, FREQ, MEALS, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, likeOptionsFor } from '../../kind-eating-questionnaire/score.js';
+// Question wording matches the browser version (fortnight/app.js).
+import { PRODUCTS, FREQ, MEALS, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, likeOptionsFor } from '../../fortnight/score.js';
 
-export const WEB_URL = 'https://ananyaj.github.io/kind-eating-questionnaire/';
+export const WEB_URL = 'https://ananyaj.github.io/fortnight/';
 
 const opts = (pairs) => pairs.map(([value, label]) => ({ value, label }));
 const SCALE5 = [1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }));

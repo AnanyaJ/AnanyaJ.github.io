@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import { VIEW_URI } from '../src/view.js';
-import { FREQ, buildPlan, alternativeFor } from '../../kind-eating-questionnaire/score.js';
-import { decodeBackup, encodeBackup, backupData } from '../../kind-eating-questionnaire/backup.js';
+import { FREQ, buildPlan, alternativeFor } from '../../fortnight/score.js';
+import { decodeBackup, encodeBackup, backupData } from '../../fortnight/backup.js';
 
 let nextId = 1;
 async function post(body, headers = {}) {
@@ -167,7 +167,7 @@ test('adjust_plan add_answers refines the plan without changing the food', async
   const food = first.plan.food;
   const r = await ok('adjust_plan', { plan_code: first.plan_code, add_answers: { a6: { tofu: 'like', bean: 'dislike' }, a5: 'chicken curry', a4: 'me' } });
   assert.equal(r.plan.food, food);
-  const { decodeBackup } = await import('../../kind-eating-questionnaire/backup.js');
+  const { decodeBackup } = await import('../../fortnight/backup.js');
   const saved = await decodeBackup(r.plan_code);
   assert.deepEqual([saved.answers.a6, saved.answers.a5, saved.answers.a4], [{ tofu: 'like', bean: 'dislike' }, 'chicken curry', 'me']);
   assert.ok(!r.plan.ideas.some((x) => /bean/i.test(x.idea)), 'disliked foods are left out');
@@ -183,7 +183,7 @@ test('1: recommend_plan matches the engine: skip chicken at lunch', async () => 
   assert.deepEqual(r.ranking.map((x) => [x.food.split(' ')[0], x.score]), [['Chicken', 32], ['Pork', 9.6], ['Beef', 3.2]]);
   assert.equal(r.next_check_in.date, week(1));
   assert.equal(r.eating_guidelines.level, 'vegetarian');
-  assert.ok(r.restore_link.startsWith('https://ananyaj.github.io/kind-eating-questionnaire/#restore=1'));
+  assert.ok(r.restore_link.startsWith('https://ananyaj.github.io/fortnight/#restore=1'));
 });
 
 test('times a week are bucketed like the A1 grid; missing foods count as 0', async () => {
@@ -355,8 +355,11 @@ test('plan codes are the browser version’s backup codes, both ways', async () 
   assert.equal(data.answers.a1.chicken, 3);
   assert.equal(data.startDate, T0);
   const web = await encodeBackup(backupData({ ...data, weekly: [{ date: week(1), changes: { c1: { stick: 3 } }, more: ['none'] }] }));
-  const p = await ok('progress', { plan_code: `https://ananyaj.github.io/kind-eating-questionnaire/#restore=${web}` });
+  const p = await ok('progress', { plan_code: `https://ananyaj.github.io/fortnight/#restore=${web}` });
   assert.equal(p.check_ins_done, 1);
+  // A progress link from before the page moved to /fortnight/ still works.
+  const old = await ok('progress', { plan_code: `https://ananyaj.github.io/kind-eating-questionnaire/#restore=${web}` });
+  assert.equal(old.check_ins_done, 1);
 });
 
 test('bad input is refused with a clear message', async () => {
@@ -386,7 +389,7 @@ test('explain: why this food, tiers and evidence', async () => {
 });
 
 // The connector's check-in feedback is the web page's, word for word.
-import { checkinFeedback } from '../../kind-eating-questionnaire/score.js';
+import { checkinFeedback } from '../../fortnight/score.js';
 test('check_in feedback matches the web page (shared checkinFeedback)', async () => {
   const plan = await ok('recommend_plan', { answers: { a1: { chicken: 8, pork: 4, beef: 4 }, a2: { chicken: ['lunch'] }, c2: { chicken: 4, pork: 2, beef: 2 }, d1: 'pre-action', d2: 'one' }, today: '2026-12-01' });
   const ci = await ok('check_in', { plan_code: plan.plan_code, date: '2026-12-08', changes: [{ change_id: 'c1', stick: 1 }], more: ['fish'], hardest: 'cravings' });
