@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions,
-} from './score.js?v=2026-12-27a'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-27a';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27a';
+} from './score.js?v=2026-12-27b'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-27b';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27b';
 const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -353,6 +353,7 @@ const VIEWS = {
             h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in'),
             h('button', { class: 'secondary', onclick: startOver }, 'Start over')]
           : h('button', { onclick: () => go('step', 0) }, state.answers.a1 && Object.keys(state.answers.a1).length ? 'Continue' : 'Start')),
+      useInClaude(),
     ];
   },
 
@@ -775,6 +776,24 @@ async function openPastedCode() {
   catch (e) { claudeMsg = e instanceof NewerVersionError ? NEWER : 'That plan code didn’t work. It may have been cut short when it was copied.'; }
   render();
 }
+// On the first page: how to use Fortnight in Claude instead of on this page.
+let addressMsg = null;
+function useInClaude() {
+  if (!CONNECTOR_URL) return null;
+  return h('section', { class: 'in-claude', style: 'margin-top:3rem' },
+    h('h3', {}, 'Or use it in Claude'),
+    h('p', {}, 'Fortnight also works as a connector in Claude: the same questions, plan and weekly check-ins, in a chat.'),
+    h('ol', {},
+      h('li', {}, 'In Claude, open Settings → Connectors and add a custom connector. Name it Fortnight and paste in this address: ', h('code', {}, CONNECTOR_URL),
+        h('div', { class: 'actions', style: 'margin-top:0.5rem' }, h('button', { class: 'secondary', onclick: async () => {
+          addressMsg = (await copyText(CONNECTOR_URL)) ? 'Copied.' : 'Your browser didn’t allow copying. Select the address above instead.'; render();
+        } }, 'Copy the address')),
+        addressMsg && h('p', { role: 'status' }, addressMsg)),
+      h('li', {}, 'Start a new chat with the Fortnight connector turned on, and say “Start Fortnight”.'),
+      h('li', {}, 'Answer the questions in the form Claude shows, or right in the chat. Claude gives you your plan and can check in with you each week.')),
+    h('p', { class: 'muted' }, 'Started here and want to move to Claude, or the other way round? Your plan code works in both: paste it in above, or in a chat.'));
+}
+
 function continueInClaude() {
   return h('div', {},
     h('h3', {}, 'Continue in Claude'),
