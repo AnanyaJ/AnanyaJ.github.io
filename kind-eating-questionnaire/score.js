@@ -471,8 +471,7 @@ export function buildPlan(a, ov = {}) {
   const inPlan = slot ? slot.items.map((x) => x.r.id) : [target.id];
   const steppingStone = inPlan.includes(topImpact.id) ? null : topImpact;
   if (steppingStone) {
-    notes.push(`This is a first step. ${cap(topImpact.name)} makes the biggest difference in what you eat, so once this is going well, the next change will be a small step with it.`);
-    notes.push('Going slowly is fine. People who change gradually are just as likely to stick with it.');
+    notes.push('Fortnight works one change at a time. After two weeks, if this is going well, you can pick a next step.');
   }
   if (a.d4 === 'yes') notes.push(a.d4what ? `You mentioned ${a.d4what} coming up, so it might be easier to start after that.` : 'You mentioned a change to your routine coming up, so it might be easier to start after that.');
 

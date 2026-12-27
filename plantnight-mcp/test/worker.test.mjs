@@ -195,7 +195,7 @@ test('times a week are bucketed like the A1 grid; missing foods count as 0', asy
 test('2: ease² for pre-decision and stepping-stone notes', async () => {
   const r = await ok('recommend_plan', { answers: withLabels(case2), today: T0 });
   assert.equal(r.plan.dose, 'replace pork at 3 meals');
-  assert.ok(r.plan.notes.some((n) => /first step/.test(n)));
+  assert.ok(r.plan.notes.some((n) => /one change at a time/.test(n)));
 });
 
 test('4: one-meal style, pre-decision: breakfast 3 days a week', async () => {
@@ -213,7 +213,7 @@ test('9–12: "not for me" gives one alternative, then the menu, then a pick', a
   assert.deepEqual(menu.menu.map((m) => m.food), ['chicken', 'pork', 'beef']);
   const picked = await ok('adjust_plan', { plan_code: menu.plan_code, menu_pick: { food: 'pork', style: 'one' } });
   assert.equal(picked.plan.food, 'pork');
-  assert.ok(picked.plan.notes.some((n) => /first step/.test(n)), 'a pick that isn’t the top food gets stepping-stone notes');
+  assert.ok(picked.plan.notes.some((n) => /one change at a time/.test(n)), 'a pick that isn’t the top food gets stepping-stone notes');
 });
 
 test('10 and 11: keep → next food; routine → the meal style', async () => {
