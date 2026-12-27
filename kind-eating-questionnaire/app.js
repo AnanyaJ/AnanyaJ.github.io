@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions,
-} from './score.js?v=2026-12-27d'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-27d';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27d';
+} from './score.js?v=2026-12-27e'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-27e';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27e';
 const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -340,7 +340,7 @@ const VIEWS = {
   intro() {
     const has = !!state.plannedAt;
     return [
-      h('p', {}, 'A few quick questions, about two minutes, and you can skip most of them. At the end you’ll get one change to try for two weeks, chosen to do the most for animals while still fitting your life. Want the best fit? You can answer more questions as you go.'),
+      h('p', {}, 'A few quick questions, about two minutes. You’ll get one change to try for two weeks, chosen to help animals most while fitting your life.'),
       h('p', { class: 'muted' }, 'Your answers stay on this device. Nothing is sent anywhere.'),
       h('p', { class: 'muted' }, 'Saved your progress before, or started in Claude? Open your progress link, ', restoreFilePicker('restore from a backup file'), ', or paste your plan code:'),
       h('div', { class: 'ifthen', style: 'grid-template-columns: 1fr auto' },
@@ -435,22 +435,22 @@ const VIEWS = {
         ? `It’s built around ${p.slotFor.name}: ${p.meal} is when you usually have it.`
         : `It’s built around ${p.slotFor.name}, at whichever meal you usually have it.`),
       p.style === 'meal' && !p.slotFor && h('p', {}, p.slotHasHigh
-        ? `Of the meals you ticked, ${p.meal} is where you eat the most chicken, eggs, fish and shellfish, the products that affect the most animals per serving.`
+        ? `Of the meals you ticked, ${p.meal} is where you eat the most chicken, eggs, fish and shellfish.`
         : `Of the meals you ticked, ${p.meal} is where your animal products have the biggest impact.`),
       p.framing.map((f) => h('p', {}, f)),
-      h('p', {}, `${p.style === 'meal' ? 'Here’s how everything you eat compares. ' : ''}Each score is how often you eat something × its impact tier × how easy you said it would be to change${p.stage === 'pre-decision' ? ' (ease counts double while you’re just trying things out)' : ''}.${p.style === 'meal' ? '' : ` ${t.label} came out on top.`}`),
+      h('p', {}, `Each score combines how often you eat a food, its impact on animals and how easy it would be to change.${p.style === 'meal' ? '' : ` ${t.label} came out on top.`}`),
       h('div', { class: 'scroll' }, h('table', { class: 'table' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Product'), h('th', { class: 'num' }, 'Per week'), h('th', {}, 'Impact tier'), h('th', { class: 'num' }, 'Ease'), h('th', { class: 'num' }, 'Score'))),
         h('tbody', {}, p.ranking.map((r) => h('tr', { class: r.id === t.id ? 'target' : '' },
           h('td', {}, r.label), h('td', { class: 'num' }, FREQ[a.a1[r.id]].label), h('td', {}, r.tier),
           h('td', { class: 'num' }, r.ease.toFixed(1)), h('td', { class: 'num' }, fmt(r.score))))))),
-      h('p', { class: 'muted' }, 'Chicken, eggs, fish and shellfish are high impact; pork and turkey are middle; beef and dairy are low. That follows published rankings of how many animals each serving affects (turkey isn’t ranked on its own, so its tier is a best guess). The scores just put your options in order. They aren’t a count of animals.'),
-      h('p', { class: 'muted' }, 'One thing to avoid: swapping beef or pork for chicken or fish. It can feel like progress, but it means more animals, not fewer.'),
+      h('p', { class: 'muted' }, 'Impact tiers follow published rankings of how many animals each serving affects.'),
+      h('p', { class: 'muted' }, 'Swapping beef or pork for chicken or fish means more animals, not fewer.'),
 
       yourChanges(a),
 
       h('h2', {}, 'Making it last'),
-      h('p', {}, 'Two weeks won’t make a habit on its own, so there’s a short check-in every week. If you slip, just carry on at the next meal.'),
+      h('p', {}, 'There’s a short check-in every week. If you slip, just carry on at the next meal.'),
       h('div', { class: 'ifthen', style: 'grid-template-columns: 7rem 12rem' },
         h('label', { for: 'start' }, 'Start date'),
         h('input', { id: 'start', type: 'date', value: state.startDate || todayISO(), onchange: (e) => { state.startDate = e.target.value; save(); render(); } })),
@@ -697,13 +697,13 @@ function aiHelp(a, p) {
   const text = () => document.getElementById('ai-prompt')?.value ?? aiPromptText(a, p);
   return h('div', {},
     h('h2', {}, 'Get help from an AI assistant'),
-    h('p', {}, 'Copy a summary of your plan and answers to paste into an AI assistant you already use, such as Claude or ChatGPT. It’s a good starting point for a grocery list, meal ideas or help with a tricky moment.'),
+    h('p', {}, 'Paste a summary of your plan into Claude, ChatGPT or another assistant for grocery lists, meal ideas or help with a tricky moment.'),
     h('div', { class: 'actions' },
       h('button', { onclick: async () => { const ok = await copyText(text()); aiMsg = ok ? 'Copied. Paste it into a new chat with your assistant.' : 'Your browser didn’t allow copying. Select the text below and copy it.'; if (!ok) state.aiOpen = true; save(); render(); } }, 'Copy prompt'),
       h('button', { class: 'linkbtn', onclick: () => { state.aiOpen = !state.aiOpen; save(); render(); } }, state.aiOpen ? 'Hide it' : 'See and edit it first')),
     aiMsg && h('p', { role: 'status' }, aiMsg),
     state.aiOpen && h('textarea', { id: 'ai-prompt', value: aiPromptText(a, p), style: 'min-height:16rem; margin-top:0.75rem; font-size:0.8125rem' }),
-    h('p', { class: 'muted' }, 'It includes your answers and check-ins. Nothing is sent anywhere until you paste it, and then it’s covered by that assistant’s own terms.'));
+    h('p', { class: 'muted' }, 'It includes your answers. Nothing is sent until you paste it.'));
 }
 
 /* ---------- keep your progress (no account) ---------- */
@@ -794,23 +794,23 @@ function useInClaude() {
   if (!CONNECTOR_URL) return null;
   return h('section', { class: 'in-claude', style: 'margin-top:3rem' },
     h('h3', {}, 'Or use it in Claude'),
-    h('p', {}, 'Fortnight also works as a connector in Claude: the same questions, plan and weekly check-ins, in a chat.'),
+    h('p', {}, 'The same questions, plan and check-ins, in a chat.'),
     h('ol', {},
-      h('li', {}, 'In Claude, open Settings → Connectors and add a custom connector. Name it Fortnight and paste in this address: ', h('code', {}, CONNECTOR_URL),
+      h('li', {}, 'In Claude, open Settings → Connectors and add a custom connector with this address: ', h('code', {}, CONNECTOR_URL),
         h('div', { class: 'actions', style: 'margin-top:0.5rem' }, h('button', { class: 'secondary', onclick: async () => {
           addressMsg = (await copyText(CONNECTOR_URL)) ? 'Copied.' : 'Your browser didn’t allow copying. Select the address above instead.'; render();
         } }, 'Copy the address')),
         addressMsg && h('p', { role: 'status' }, addressMsg)),
       h('li', {}, 'Start a new chat with the Fortnight connector turned on, and say “Start Fortnight”.'),
-      h('li', {}, 'Answer the questions in the form Claude shows, or right in the chat. Claude gives you your plan and can check in with you each week.')),
-    h('p', { class: 'muted' }, 'Started here and want to move to Claude, or the other way round? Your plan code works in both: paste it in above, or in a chat.'));
+      h('li', {}, 'Answer the questions, and Claude gives you your plan and weekly check-ins.')),
+    h('p', { class: 'muted' }, 'Your plan code works in both places.'));
 }
 
 function continueInClaude() {
   return h('div', {},
     h('h3', {}, 'Continue in Claude'),
-    h('p', {}, 'Fortnight also works as a connector in Claude, so you can do your check-ins and next changes in a chat. Copy your plan and paste it in to pick up where you left off.',
-      CONNECTOR_URL ? [' To set it up, add a custom connector in Claude with this address: ', h('code', {}, CONNECTOR_URL), '.'] : ''),
+    h('p', {}, 'Do your check-ins in a chat: copy your plan and paste it into Claude with the Fortnight connector.',
+      CONNECTOR_URL ? [' Connector address: ', h('code', {}, CONNECTOR_URL), '.'] : ''),
     h('div', { class: 'actions' }, h('button', { class: 'secondary', onclick: copyForClaude }, 'Copy for Claude')),
     claudeMsg && h('p', { role: 'status' }, claudeMsg),
     h('div', { class: 'ifthen', style: 'grid-template-columns: 1fr auto; margin-top:0.75rem' },
@@ -821,7 +821,7 @@ function continueInClaude() {
 function keepProgress() {
   return h('div', {},
     h('h2', {}, 'Keep your progress'),
-    h('p', {}, 'Your answers and check-ins are saved in this browser only. To keep them if you switch devices or clear your browser, save a progress link. Opening it anywhere brings everything back.'),
+    h('p', {}, 'Your progress is saved in this browser only. Save a progress link to keep it on other devices.'),
     h('div', { class: 'actions' },
       h('button', { onclick: copyLink }, 'Copy my progress link'),
       h('button', { class: 'secondary', onclick: emailLink }, 'Email it to myself'),
@@ -829,8 +829,8 @@ function keepProgress() {
     keepMsg && h('p', { role: 'status' }, keepMsg),
     state.showLink && h('input', { id: 'progress-link', type: 'text', readonly: true, value: state.showLink, onfocus: (e) => e.target.select(), style: 'margin-top:0.75rem' }),
     h('p', { class: 'muted' },
-      state.lastBackup ? `Last saved ${niceDate(state.lastBackup.slice(0, 10))}. Save again after a check-in so the link stays up to date. ` : 'Save again after each check-in so the link stays up to date. ',
-      'The link holds your answers, so keep it private. Or ', restoreFilePicker('restore from a backup file'), '.'),
+      state.lastBackup ? `Last saved ${niceDate(state.lastBackup.slice(0, 10))}. Save again after check-ins. ` : 'Save again after check-ins. ',
+      'Keep the link private. Or ', restoreFilePicker('restore from a backup file'), '.'),
     continueInClaude());
 }
 
