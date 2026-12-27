@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions,
-} from './score.js?v=2026-12-27f'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-27f';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27f';
+} from './score.js?v=2026-12-27g'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-27g';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27g';
 const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -73,7 +73,23 @@ function go(v, step) {
   view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter');
   clearTimeout(go.t); go.t = setTimeout(() => view.classList.remove('enter'), 400);
   window.scrollTo({ top: document.getElementById('view').offsetTop - 24 });
+  if (v === 'step') focusAnswer(view);
 }
+
+// Keyboard use: on a new part, focus goes to the first question's answer (its picked one if any),
+// so arrow keys can choose right away. Text boxes are skipped, so phones don't pop up a keyboard.
+function focusAnswer(root) {
+  const first = root.querySelector('.q');
+  const el = first && (first.querySelector('input:checked') || first.querySelector('input[type=radio], input[type=checkbox]'));
+  el?.focus({ preventScroll: true });
+}
+// Enter goes to the next part from anywhere in the form, except in a text box or on another button.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+  if (state.view !== 'step' || e.target.closest?.('textarea, button, a, select')) return;
+  const btn = document.getElementById('next-btn');
+  if (btn) { e.preventDefault(); btn.click(); }
+});
 
 /* radio chips; value stored via set(value) */
 function radios(name, options, current, set, { stack = false, label } = {}) {
@@ -378,17 +394,21 @@ const VIEWS = {
       h('div', { class: 'actions' },
         h('button', { class: 'secondary', onclick: () => (i === 0 ? go('intro') : go('step', i - 1)) }, 'Back'),
         h('button', {
+          id: 'next-btn',
           onclick: () => {
             const errs = s.errors(a);
             if (Object.keys(errs).length) {
               showErrors = true; render();
-              document.getElementById(`q-${Object.keys(errs)[0]}`)?.scrollIntoView({ block: 'start' });
+              const bad = document.getElementById(`q-${Object.keys(errs)[0]}`);
+              bad?.scrollIntoView({ block: 'start' });
+              if (bad) focusAnswer({ querySelector: (sel) => (sel === '.q' ? bad : bad.querySelector(sel)) });
               return;
             }
             if (i < STEPS.length - 1) go('step', i + 1);
             else { state.plannedAt = todayISO(); state.startDate ??= todayISO(); state.ifThen = null; resetChoice(); go('results'); }
           },
         }, i < STEPS.length - 1 ? 'Next' : 'See my plan')),
+      h('p', { class: 'muted kbd-hint' }, 'Keyboard: Tab moves between questions, Space or arrow keys choose, Enter goes on.'),
       isShort()
         ? h('p', { class: 'muted' }, 'Want a plan that fits even better? ', h('button', { class: 'linkbtn', onclick: () => switchVersion(false) }, 'Answer more questions'), ' (about six minutes; your answers so far carry over).')
         : h('p', { class: 'muted' }, 'Short on time? ', h('button', { class: 'linkbtn', onclick: () => switchVersion(true) }, 'Switch to the quick version'), ' (about two minutes; your answers carry over).'),

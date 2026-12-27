@@ -73,6 +73,8 @@ legend { font-weight: 600; padding: 0; }
 .gridrow { padding: 8px 0; border-top: 1px solid var(--rule); }
 .gridrow:first-child { border-top: 0; padding-top: 4px; }
 .gridrow .rowlabel { margin: 0 0 6px; font-weight: 500; }
+.kbd-hint { display: none; font-size: .8rem; margin-top: 8px; }
+@media (hover: hover) and (pointer: fine) { .kbd-hint { display: block; } }
 .steps { color: var(--muted); font-size: .85rem; margin: 0 0 2px; }
 .nav { margin-top: 12px; display: flex; gap: 8px; }
 .nav button { margin: 0; }
@@ -225,8 +227,22 @@ function viewMain() {
     const top = (n) => frequent().map((r, i) => [r, i]).sort(([x, i], [y, j]) => impact(y) - impact(x) || i - j).slice(0, n).map(([r]) => r);
     const rowsFor = (q) => (q.top ? top(q.top) : frequent());
     // A short rise and fade when moving between parts, from the top of the form.
-    const glide = () => { box.classList.remove('enter'); void box.offsetWidth; box.classList.add('enter'); try { box.scrollIntoView({ block: 'start' }); } catch (e) { /* not in view */ } };
+    const glide = () => { box.classList.remove('enter'); void box.offsetWidth; box.classList.add('enter'); try { box.scrollIntoView({ block: 'start' }); } catch (e) { /* not in view */ } focusAnswer(); };
+    // Keyboard use: focus the first question's answer (its picked one if any), so arrow keys choose
+    // right away. Text boxes are skipped, so phones don't pop up a keyboard.
+    const focusAnswer = () => {
+      const first = box.querySelector('.q');
+      const el = first && (first.querySelector('input:checked') || first.querySelector('input[type=radio], input[type=checkbox]'));
+      if (el) el.focus({ preventScroll: true });
+    };
     const box = h('div', { class: 'form', onchange: () => saveDraft(), oninput: () => saveDraft() });
+    // Enter goes to the next part from anywhere in the form, except in a text box or on another button.
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+      if (e.target.closest && e.target.closest('textarea, button, a, select')) return;
+      const btn = box.querySelector('button.next');
+      if (btn) { e.preventDefault(); btn.click(); }
+    });
     let errEl;
     // Keep an unfinished form: in this app's storage when it allows it, and in Claude's context, so
     // Claude can pass the answers back (get_questionnaire's answers) if the form starts over.
@@ -330,7 +346,7 @@ function viewMain() {
       const last = qStep === sections.length - 1;
       errEl = h('p', { class: 'err', role: 'alert' });
       const next = () => {
-        if (s.id === 'A' && a1Rows.some((r) => a.a1[r.id] == null)) { errEl.textContent = 'Pick a number for every food in the first question (0 is fine).'; return; }
+        if (s.id === 'A' && a1Rows.some((r) => a.a1[r.id] == null)) { errEl.textContent = 'Pick a number for every food in the first question (0 is fine).'; const miss = a1Rows.find((r) => a.a1[r.id] == null); const el = miss && box.querySelector(`input[name="a1-${miss.id}"]`); if (el) el.focus(); return; }
         if (last) { callTool('recommend_plan', { answers: answersOut(), today: localDate() }, 'filled in the questionnaire').then(() => { if (code) clearDraft(); }); return; }
         qStep += 1;
         try { draw(); glide(); } catch (e) { qStep -= 1; draw(); errEl.textContent = 'Something went wrong showing the next part. You can answer in the chat instead.'; }
@@ -344,7 +360,8 @@ function viewMain() {
         errEl,
         h('div', { class: 'nav' },
           qStep > 0 && h('button', { class: 'secondary', onclick: () => { qStep -= 1; draw(); glide(); } }, 'Back'),
-          h('button', { onclick: next }, last ? 'Get my plan' : 'Next')),
+          h('button', { class: 'next', onclick: next }, last ? 'Get my plan' : 'Next')),
+        h('p', { class: 'muted kbd-hint' }, 'Keyboard: Tab moves between questions, Space or arrow keys choose, Enter goes on.'),
         qStep === 0 && h('p', { class: 'muted' }, 'Only the first question is needed; skip anything else. You can also answer in the chat instead.'),
         short && qStep === 0 && h('p', {}, h('button', { class: 'secondary', onclick: fullVersion }, 'Answer a few more for a better fit')),
       ].filter(Boolean));

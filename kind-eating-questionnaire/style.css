@@ -239,3 +239,6 @@ footer { margin-top: 3rem; color: var(--muted); font-size: 0.875rem; }
 @media (max-width: 34rem) {
   .actions > button:not(.linkbtn) { flex: 1 1 100%; }
 }
+/* Keyboard tip: only where there's likely a keyboard (a mouse or trackpad) */
+.kbd-hint { display: none; font-size: 0.8125rem; margin-top: 0.75rem; }
+@media (hover: hover) and (pointer: fine) { .kbd-hint { display: block; } }
