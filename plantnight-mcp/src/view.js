@@ -97,6 +97,17 @@ function viewMain() {
   const notify = (method, params) => send({ jsonrpc: '2.0', method, params: params || {} });
 
   let lastHostResult = null;
+  let lastFormResult = null; // the questionnaire the host opened this view with
+  let movedOn = false; // the view has drawn something other than the questionnaire
+  // The result of the form just finished in this app, kept for a short while in case the host
+  // reloads the view (storage permitting; nothing is sent anywhere).
+  const DONE_KEY = 'fortnight.done.v1';
+  const DONE_MINUTES = 30;
+  function saveDone(r) { try { localStorage.setItem(DONE_KEY, JSON.stringify({ result: { content: r.content, structuredContent: r.structuredContent }, at: Date.now() })); } catch (e) { /* storage blocked */ } }
+  function loadDone() {
+    try { const d = JSON.parse(localStorage.getItem(DONE_KEY) || 'null'); return d && d.result && Date.now() - (d.at || 0) < DONE_MINUTES * 6e4 ? d.result : null; } catch (e) { return null; }
+  }
+  function clearDone() { try { localStorage.removeItem(DONE_KEY); } catch (e) { /* storage blocked */ } }
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent) return;
     const m = e.data;
@@ -109,9 +120,18 @@ function viewMain() {
     if (m.method === 'ui/notifications/tool-result') {
       // A host may send the same result again (say, after the view updates the model's context).
       // Drawing it again would start the form over or put the form back over a plan, so skip repeats.
-      let key; try { key = JSON.stringify(m.params); } catch (e) { key = null; }
+      // Compare what's drawn (structuredContent), since a host may add or change other fields.
+      let key; try { key = JSON.stringify((m.params && m.params.structuredContent) || m.params); } catch (e) { key = null; }
       if (key && key === lastHostResult) return;
       lastHostResult = key;
+      const isForm = !!(m.params && m.params.structuredContent && m.params.structuredContent.sections);
+      if (isForm) lastFormResult = m.params;
+      // Once the person has moved on from the form (a plan, a check-in), the questionnaire coming back
+      // can only be the host replaying the call this view was opened for: keep what's on screen.
+      if (isForm && movedOn) return;
+      // A host that reloads the view replays that call too. If the form was just finished here,
+      // show the plan it made rather than an empty form.
+      if (isForm && !lastResult) { const done = loadDone(); if (done) { movedOn = true; return show(done, true); } }
       return show(m.params);
     }
     if (m.method === 'ui/notifications/host-context-changed') return applyTheme(m.params);
@@ -155,6 +175,8 @@ function viewMain() {
     try {
       const r = await request('tools/call', { name, arguments: { ...(code && name !== 'recommend_plan' ? { plan_code: code } : {}), ...args } });
       if (r && r.isError) { status((r.content && r.content[0] && r.content[0].text) || 'Something went wrong.', true); return; }
+      if (!(r.structuredContent && r.structuredContent.sections)) movedOn = true;
+      if (name === 'recommend_plan') { clearDraft(); saveDone(r); }
       show(r);
       const text = (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
       request('ui/update-model-context', {
@@ -169,7 +191,7 @@ function viewMain() {
   function status(text, isErr) { if (statusEl) { statusEl.textContent = text; statusEl.className = isErr ? 'err' : 'muted'; } }
 
   /* ---------- rendering ---------- */
-  function show(result) {
+  function show(result, restored) {
     const sc = (result && result.structuredContent) || {};
     if (sc.plan_code) code = sc.plan_code;
     lastResult = sc;
@@ -182,7 +204,9 @@ function viewMain() {
     else if (sc.menu) body = menuView(sc.menu, (pick) => callTool('adjust_plan', { menu_pick: pick }, 'picked from the menu'));
     else if (sc.plan) body = planView(sc.plan);
     else body = h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Fortnight');
-    app.replaceChildren(h('main', { class: 'enter' }, body, statusEl,
+    const again = restored && h('p', { class: 'muted' }, 'This is the plan from the form you just filled in. ',
+      h('button', { class: 'link', onclick: () => { clearDone(); movedOn = false; qAnswers = null; show(lastFormResult || result); } }, 'Start the questions again'));
+    app.replaceChildren(h('main', { class: 'enter' }, again, body, statusEl,
       code && h('details', { class: 'muted' }, h('summary', {}, 'Your plan code'), h('p', {}, 'It holds your answers, so keep it private. Your assistant has the latest one.'), h('p', { class: 'code' }, code))));
   }
 
@@ -347,7 +371,7 @@ function viewMain() {
       errEl = h('p', { class: 'err', role: 'alert' });
       const next = () => {
         if (s.id === 'A' && a1Rows.some((r) => a.a1[r.id] == null)) { errEl.textContent = 'Pick a number for every food in the first question (0 is fine).'; const miss = a1Rows.find((r) => a.a1[r.id] == null); const el = miss && box.querySelector(`input[name="a1-${miss.id}"]`); if (el) el.focus(); return; }
-        if (last) { callTool('recommend_plan', { answers: answersOut(), today: localDate() }, 'filled in the questionnaire').then(() => { if (code) clearDraft(); }); return; }
+        if (last) { callTool('recommend_plan', { answers: answersOut(), today: localDate() }, 'filled in the questionnaire'); return; }
         qStep += 1;
         try { draw(); glide(); } catch (e) { qStep -= 1; draw(); errEl.textContent = 'Something went wrong showing the next part. You can answer in the chat instead.'; }
       };

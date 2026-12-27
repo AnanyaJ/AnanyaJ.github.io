@@ -6,7 +6,8 @@
 //   - every part of the short and the full questionnaire draws, and Next moves on each time;
 //   - "Get my plan" calls recommend_plan and the plan card appears with its Ask next buttons;
 //   - tapping an Ask next button sends a well-formed ui/message;
-//   - the page logs no errors.
+//   - the page logs no errors;
+//   - the plan stays on screen when the host replays the opening call, or reloads the view and replays it.
 // Each flow also runs with a host that re-sends the tool result whenever the view updates the
 // model's context (as a host that re-renders might), and with the view from an earlier commit
 // (E2E_OLD_REF, default HEAD~1) fed today's data, as when an app keeps a cached copy of the view.
@@ -38,7 +39,7 @@ async function oldViewHtml(ref) {
 
 const A1 = { Chicken: '6–10', Turkey: '0', Eggs: '3–5', Fish: '1–2', Shrimp: '0', Pork: '3–5', Beef: '3–5', Milk: '11+', Cheese: '3–5' };
 
-async function flow(browser, { html, version, rerender }) {
+async function flow(browser, { html, version, rerender, after }) {
   const problems = [];
   const page = await browser.newPage({ viewport: { width: 420, height: 1400 } });
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
@@ -49,7 +50,10 @@ async function flow(browser, { html, version, rerender }) {
     if (method === 'tools/call') return run(params.name, params.arguments);
     return {};
   });
-  await page.setContent(`<iframe id=f sandbox="allow-scripts allow-forms" style="width:400px;height:1300px;border:0"></iframe><script>
+  // A host that reloads the view needs it on a real origin, so the view's storage works (as on Claude's own view domain).
+  const reload = after === 'reload';
+  if (reload) await page.route('http://view.test/**', (r) => r.fulfill({ contentType: 'text/html', body: html }));
+  await page.setContent(`<iframe id=f sandbox="allow-scripts allow-forms${reload ? ' allow-same-origin' : ''}" style="width:400px;height:1300px;border:0"></iframe><script>
     const f = document.getElementById('f'); let last = null;
     window.deliver = (p) => { last = p; f.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: p }, '*'); };
     window.addEventListener('message', async (e) => {
@@ -59,9 +63,11 @@ async function flow(browser, { html, version, rerender }) {
       if (${rerender ? 'true' : 'false'} && m.method === 'ui/update-model-context' && last) setTimeout(() => window.deliver(last), 50);
     });
   </script>`);
-  await page.evaluate((h) => { document.getElementById('f').srcdoc = h; }, html);
+  if (reload) await page.evaluate(() => { document.getElementById('f').src = 'http://view.test/'; });
+  else await page.evaluate((h) => { document.getElementById('f').srcdoc = h; }, html);
   await page.waitForTimeout(400);
-  await page.evaluate((p) => window.deliver(p), await run('get_questionnaire', version ? { version } : {}));
+  const opened = await run('get_questionnaire', version ? { version } : {});
+  await page.evaluate((p) => window.deliver(p), opened);
   await page.waitForTimeout(300);
   const fr = page.frameLocator('#f');
   const stepText = async () => (await fr.locator('.steps').first().textContent({ timeout: 2000 }).catch(() => null));
@@ -89,6 +95,19 @@ async function flow(browser, { html, version, rerender }) {
   }
   await page.waitForTimeout(500);
   if (!sent.some(([m, p]) => m === 'tools/call' && p.name === 'recommend_plan')) problems.push('recommend_plan was never called');
+  // After the plan: a host that replays the call the view was opened for (with a field changed), or
+  // reloads the view and replays it. Either way the plan should stay on screen, not the form.
+  if (after === 'replay') {
+    await page.evaluate((p) => window.deliver({ ...p, _meta: { replayed: true } }), opened);
+    await page.waitForTimeout(300);
+  }
+  if (after === 'reload') {
+    await page.evaluate(() => { const f = document.getElementById('f'); f.src = 'about:blank'; setTimeout(() => { f.src = 'http://view.test/'; }, 50); });
+    await page.waitForTimeout(600);
+    await page.evaluate((p) => window.deliver(p), opened);
+    await page.waitForTimeout(400);
+  }
+  if (after && await fr.locator('.steps').count().catch(() => 0)) problems.push(`after a ${after}, the form came back instead of the plan`);
   const asks = fr.locator('.asknext button');
   if (await asks.count().catch(() => 0)) {
     await asks.first().click({ timeout: 3000 }).catch(() => problems.push('couldn’t press an Ask next button'));
@@ -110,6 +129,8 @@ const cases = [
   ['full', { html: viewHtml(), version: 'full' }],
   ['short, host re-renders on context updates', { html: viewHtml(), rerender: true }],
   ['full, host re-renders on context updates', { html: viewHtml(), version: 'full', rerender: true }],
+  ['short, host replays the form after the plan', { html: viewHtml(), after: 'replay' }],
+  ['short, host reloads the view after the plan', { html: viewHtml(), after: 'reload' }],
   ...(oldHtml ? [[`short, cached view from ${oldRef}`, { html: oldHtml }], [`full, cached view from ${oldRef}`, { html: oldHtml, version: 'full' }]] : []),
 ];
 for (const [name, opts] of cases) {
