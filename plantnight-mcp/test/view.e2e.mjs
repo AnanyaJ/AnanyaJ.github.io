@@ -7,6 +7,7 @@
 //   - "Get my plan" calls recommend_plan and the plan card appears with its Ask next buttons;
 //   - tapping an Ask next button sends a well-formed ui/message;
 //   - the page logs no errors;
+//   - the keyboard works: Tab and Space after a click, Shift+Tab, arrow keys, Enter;
 //   - the plan stays on screen when the host replays the opening call, or reloads the view and replays it.
 // Each flow also runs with a host that re-sends the tool result whenever the view updates the
 // model's context (as a host that re-renders might), and with the view from an earlier commit
@@ -120,6 +121,40 @@ async function flow(browser, { html, version, rerender, after }) {
   return { parts, problems };
 }
 
+// Keyboard: click an answer, then Tab and Space should pick the next food's first answer; Shift+Tab
+// goes back a food; Enter on a part with every food answered moves on.
+async function keyboard(browser, html) {
+  const problems = [];
+  const page = await browser.newPage({ viewport: { width: 420, height: 1400 } });
+  page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+  await page.exposeFunction('hostCall', async (method, params) => (method === 'tools/call' ? run(params.name, params.arguments) : {}));
+  await page.setContent(`<iframe id=f sandbox="allow-scripts allow-forms" style="width:400px;height:1300px;border:0"></iframe><script>
+    const f = document.getElementById('f');
+    window.deliver = (p) => f.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: p }, '*');
+    window.addEventListener('message', async (e) => { const m = e.data; if (!m || m.id == null || !m.method) return; const result = await window.hostCall(m.method, m.params); f.contentWindow.postMessage({ jsonrpc: '2.0', id: m.id, result }, '*'); });
+  </script>`);
+  await page.evaluate((h) => { document.getElementById('f').srcdoc = h; }, html);
+  await page.waitForTimeout(400);
+  await page.evaluate((p) => window.deliver(p), await run('get_questionnaire', {}));
+  await page.waitForTimeout(300);
+  const frame = page.frames()[1];
+  const fr = page.frameLocator('#f');
+  const picked = () => frame.evaluate(() => Object.fromEntries([...document.querySelectorAll('.gridrow input:checked')].map((i) => [i.name, i.value])));
+  await fr.locator('.gridrow').nth(0).locator('label').nth(2).click();
+  await page.keyboard.press('Tab'); await page.keyboard.press('Space');
+  const second = await frame.evaluate(() => document.querySelectorAll('.gridrow')[1].querySelector('input').name);
+  if (!(await picked())[second]) problems.push(`Tab then Space after a click didn't answer the second food (${JSON.stringify(await picked())})`);
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('ArrowRight');
+  const first = await frame.evaluate(() => document.querySelector('.gridrow input').name);
+  if ((await picked())[first] !== '6–10') problems.push(`Shift+Tab then an arrow key didn't change the first food (${(await picked())[first]})`);
+  for (let i = 0; i < 20; i += 1) { await page.keyboard.press('Tab'); await page.keyboard.press('Space'); if (await frame.evaluate(() => document.activeElement.tagName === 'BUTTON')) break; }
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  const step = await fr.locator('.steps').first().textContent().catch(() => '');
+  if (!/Part 2/.test(step)) problems.push(`Enter didn't move on to part 2 (${step})`);
+  await page.close();
+  return problems;
+}
+
 const oldRef = process.env.E2E_OLD_REF || 'HEAD~1';
 const oldHtml = await oldViewHtml(oldRef);
 const browser = await chromium.launch();
@@ -137,6 +172,11 @@ for (const [name, opts] of cases) {
   const { parts, problems } = await flow(browser, opts);
   if (problems.length) failed += 1;
   console.log(`${problems.length ? 'FAIL' : 'ok  '} ${name} (${parts} parts)${problems.map((p) => `\n     - ${p}`).join('')}`);
+}
+{
+  const problems = await keyboard(browser, viewHtml());
+  if (problems.length) failed += 1;
+  console.log(`${problems.length ? 'FAIL' : 'ok  '} keyboard: click, Tab, Space, Shift+Tab, arrows, Enter${problems.map((p) => `\n     - ${p}`).join('')}`);
 }
 await browser.close();
 process.exit(failed ? 1 : 0);

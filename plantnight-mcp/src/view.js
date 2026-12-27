@@ -151,6 +151,43 @@ function viewMain() {
     capabilities: {},
   }).then((r) => { applyTheme(r && r.hostContext); notify('ui/notifications/initialized'); watchSize(); }).catch(() => { notify('ui/notifications/initialized'); watchSize(); });
 
+  // Keyboard helpers for a form root (used by the page and the connector view).
+  // - Clicking an answer focuses it, so Space and the arrow keys carry on from there (Safari and
+  //   label clicks otherwise leave focus behind).
+  // - Tab and Shift+Tab move between questions here rather than leaving it to the browser, so it
+  //   also works in Safari, which skips answers on Tab by default. A group of radios is one stop.
+  function stops(root) {
+    const seen = new Set(), out = [];
+    for (const el of root.querySelectorAll('input, textarea, select, button')) {
+      if (el.disabled || el.type === 'hidden' || !(el.offsetWidth || el.offsetHeight || el.getClientRects().length)) continue;
+      if (el.type === 'radio') {
+        if (seen.has(el.name)) continue; seen.add(el.name);
+        const group = [...root.querySelectorAll('input[type=radio]')].filter((r) => r.name === el.name);
+        out.push(group.find((r) => r.checked) || group[0]);
+      } else out.push(el);
+    }
+    return out;
+  }
+  function keyboardHelpers(root) {
+    root.addEventListener('click', (e) => {
+      const label = e.target.closest && e.target.closest('label');
+      const input = label && (label.control || label.querySelector('input'));
+      if (input && (input.type === 'radio' || input.type === 'checkbox') && document.activeElement !== input) input.focus({ preventScroll: true });
+    });
+    root.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
+      const list = stops(root);
+      const cur = e.target.type === 'radio' ? list.find((x) => x.type === 'radio' && x.name === e.target.name) : e.target;
+      const i = list.indexOf(cur);
+      if (i < 0) return;
+      const next = list[i + (e.shiftKey ? -1 : 1)];
+      if (!next) return; // leave the form the browser's way
+      e.preventDefault();
+      next.focus();
+    });
+  }
+  keyboardHelpers(app);
+
   /* ---------- small DOM helpers (text only; nothing is parsed as HTML) ---------- */
   function h(tag, props, ...kids) {
     const el = document.createElement(tag);
@@ -366,6 +403,13 @@ function viewMain() {
     }
 
     function draw() {
+      // Answering can redraw the part (a follow-up appears): keep focus on the same answer.
+      const act = document.activeElement;
+      const keep = act && box.contains(act) && act.name ? [act.name, act.value] : null;
+      drawPart();
+      if (keep) { const el = [...box.querySelectorAll('input')].find((i) => i.name === keep[0] && i.value === keep[1]); if (el) el.focus({ preventScroll: true }); }
+    }
+    function drawPart() {
       const s = sections[qStep];
       const last = qStep === sections.length - 1;
       errEl = h('p', { class: 'err', role: 'alert' });

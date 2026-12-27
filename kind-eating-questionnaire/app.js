@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions,
-} from './score.js?v=2026-12-27h'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-27h';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27h';
+} from './score.js?v=2026-12-27i'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-27i';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27i';
 const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -83,6 +83,43 @@ function focusAnswer(root) {
   const el = first && (first.querySelector('input:checked') || first.querySelector('input[type=radio], input[type=checkbox]'));
   el?.focus({ preventScroll: true });
 }
+// Keyboard helpers for a form root (used by the page and the connector view).
+// - Clicking an answer focuses it, so Space and the arrow keys carry on from there (Safari and
+//   label clicks otherwise leave focus behind).
+// - Tab and Shift+Tab move between questions here rather than leaving it to the browser, so it
+//   also works in Safari, which skips answers on Tab by default. A group of radios is one stop.
+function stops(root) {
+  const seen = new Set(), out = [];
+  for (const el of root.querySelectorAll('input, textarea, select, button')) {
+    if (el.disabled || el.type === 'hidden' || !(el.offsetWidth || el.offsetHeight || el.getClientRects().length)) continue;
+    if (el.type === 'radio') {
+      if (seen.has(el.name)) continue; seen.add(el.name);
+      const group = [...root.querySelectorAll('input[type=radio]')].filter((r) => r.name === el.name);
+      out.push(group.find((r) => r.checked) || group[0]);
+    } else out.push(el);
+  }
+  return out;
+}
+function keyboardHelpers(root) {
+  root.addEventListener('click', (e) => {
+    const label = e.target.closest && e.target.closest('label');
+    const input = label && (label.control || label.querySelector('input'));
+    if (input && (input.type === 'radio' || input.type === 'checkbox') && document.activeElement !== input) input.focus({ preventScroll: true });
+  });
+  root.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
+    const list = stops(root);
+    const cur = e.target.type === 'radio' ? list.find((x) => x.type === 'radio' && x.name === e.target.name) : e.target;
+    const i = list.indexOf(cur);
+    if (i < 0) return;
+    const next = list[i + (e.shiftKey ? -1 : 1)];
+    if (!next) return; // leave the form the browser's way
+    e.preventDefault();
+    next.focus();
+  });
+}
+keyboardHelpers(view);
+
 // Enter goes to the next part from anywhere in the form, except in a text box or on another button.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
