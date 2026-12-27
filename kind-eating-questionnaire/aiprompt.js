@@ -13,7 +13,7 @@ export function buildAIPrompt(a, ctx) {
   const L = [];
   const section = (title, lines) => { const xs = lines.filter(Boolean); if (xs.length) L.push('', `## ${title}`, ...xs); };
 
-  L.push('I’m using Plantnight, a questionnaire that picks one plant-based change at a time to eat fewer animal products, starting with the ones that affect the most animals. Here is my plan and some background. Please help me stick with it.');
+  L.push('I’m using Fortnight, a questionnaire that picks one plant-based change at a time to eat fewer animal products, starting with the ones that affect the most animals. Here is my plan and some background. Please help me stick with it.');
 
   section('My current changes', ctx.changes.map((c) => `- ${c.label.charAt(0).toUpperCase()}${c.label.slice(1)} (since ${c.since}${c.habit ? ', now a habit' : ''})`));
   if (ctx.ifThen) section('My plan for tricky moments', [`- If ${ctx.ifThen.if}, then ${ctx.ifThen.then}.`]);

@@ -1,4 +1,4 @@
-// The Plantnight design doc's test cases, run through the connector's tools. Run with: node --test plantnight-mcp/test/*.test.mjs
+// The Fortnight design doc's test cases, run through the connector's tools. Run with: node --test plantnight-mcp/test/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
@@ -8,7 +8,7 @@ import { decodeBackup, encodeBackup, backupData } from '../../kind-eating-questi
 
 let nextId = 1;
 async function post(body, headers = {}) {
-  return worker.fetch(new Request('https://plantnight.test/mcp', {
+  return worker.fetch(new Request('https://fortnight.test/mcp', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify(body),
   }));
 }
@@ -42,9 +42,9 @@ const week = (n) => { const d = new Date(`${T0}T00:00:00Z`); d.setUTCDate(d.getU
 
 /* ---------- protocol ---------- */
 
-test('initialize names the server Plantnight and sends instructions', async () => {
+test('initialize names the server Fortnight and sends instructions', async () => {
   const { result } = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
-  assert.equal(result.serverInfo.name, 'Plantnight');
+  assert.equal(result.serverInfo.name, 'Fortnight');
   assert.equal(result.protocolVersion, '2025-06-18');
   assert.match(result.instructions, /plan_code/);
   assert.ok(result.capabilities.tools && result.capabilities.prompts && result.capabilities.resources);
@@ -54,12 +54,12 @@ test('initialize names the server Plantnight and sends instructions', async () =
 
 test('notifications get 202, GET gets 405, bad JSON gets a parse error', async () => {
   assert.equal((await post({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
-  assert.equal((await worker.fetch(new Request('https://plantnight.test/mcp'))).status, 405);
-  const bad = await worker.fetch(new Request('https://plantnight.test/mcp', { method: 'POST', body: '{' }));
+  assert.equal((await worker.fetch(new Request('https://fortnight.test/mcp'))).status, 405);
+  const bad = await worker.fetch(new Request('https://fortnight.test/mcp', { method: 'POST', body: '{' }));
   assert.equal((await bad.json()).error.code, -32700);
-  const big = await worker.fetch(new Request('https://plantnight.test/mcp', { method: 'POST', body: 'x'.repeat(70000) }));
+  const big = await worker.fetch(new Request('https://fortnight.test/mcp', { method: 'POST', body: 'x'.repeat(70000) }));
   assert.equal(big.status, 413);
-  assert.match(await (await worker.fetch(new Request('https://plantnight.test/'))).text(), /not encrypted/);
+  assert.match(await (await worker.fetch(new Request('https://fortnight.test/'))).text(), /not encrypted/);
 });
 
 test('seven read-only tools, three prompts, four resources', async () => {
@@ -69,13 +69,16 @@ test('seven read-only tools, three prompts, four resources', async () => {
   assert.equal((await rpc('prompts/list', {})).result.prompts.length, 3);
   const msg = (await rpc('prompts/get', { name: 'weekly_check_in', arguments: { plan_code: 'ABC' } })).result.messages[0].content.text;
   assert.match(msg, /ABC/);
+  // names from before the rename to Fortnight still work
+  assert.ok((await rpc('prompts/get', { name: 'start_plantnight', arguments: {} })).result.messages.length);
+  assert.match((await rpc('resources/read', { uri: 'plantnight://method' })).result.contents[0].text, /\S/);
   const res = (await rpc('resources/list', {})).result.resources.map((r) => r.uri);
-  assert.deepEqual(res, ['plantnight://method', 'plantnight://questionnaire', 'plantnight://guidelines', VIEW_URI]);
-  assert.match(VIEW_URI, /^ui:\/\/plantnight\/app-[0-9a-z]+$/);
+  assert.deepEqual(res, ['fortnight://method', 'fortnight://questionnaire', 'fortnight://guidelines', VIEW_URI]);
+  assert.match(VIEW_URI, /^ui:\/\/fortnight\/app-[0-9a-z]+$/);
 });
 
 test('method resource numbers references by first appearance', async () => {
-  const text = (await rpc('resources/read', { uri: 'plantnight://method' })).result.contents[0].text;
+  const text = (await rpc('resources/read', { uri: 'fortnight://method' })).result.contents[0].text;
   const body = text.split('## References')[0];
   const firsts = [];
   for (const m of body.matchAll(/\[(\d+)\]/g)) if (!firsts.includes(Number(m[1]))) firsts.push(Number(m[1]));
@@ -360,7 +363,7 @@ test('bad input is refused with a clear message', async () => {
   for (const [name, args, re] of [
     ['progress', { plan_code: 'not-a-code' }, /couldn’t be read.*start fresh/],
     ['recommend_plan', { answers: {} }, /a1/],
-    ['recommend_plan', { answers: { a1: { lamb: 3 } } }, /needs at least one of Plantnight’s foods/],
+    ['recommend_plan', { answers: { a1: { lamb: 3 } } }, /needs at least one of Fortnight’s foods/],
     ['recommend_plan', { answers: { a1: { chicken: 3 }, d1: 'ready' } }, /d1 should be one of/],
     ['explain', { topic: 'why_this_food' }, /plan_code is required.*saved/],
   ]) {
@@ -422,7 +425,7 @@ test('view: six tools point to the view’s versioned address, and resources/rea
   assert.ok(list.result.resources.some((r) => r.uri === VIEW_URI && r.mimeType === 'text/html;profile=mcp-app'));
   assert.ok(result.tools.filter((t) => t._meta?.['ui/resourceUri'] === VIEW_URI).length === 6);
   // older addresses (the plain one, or an earlier hash) still get the current view
-  for (const uri of ['ui://plantnight/app', 'ui://plantnight/app-old1']) {
+  for (const uri of ['ui://fortnight/app', 'ui://fortnight/app-old1', 'ui://plantnight/app', 'ui://plantnight/app-old1']) {
     const r = (await rpc('resources/read', { uri })).result.contents[0];
     assert.equal(r.uri, uri);
     assert.equal(r.text, c.text);
@@ -528,7 +531,7 @@ test('directory requirements: every tool has a title, short name and read-only a
 test('first plan: a weekly reminder to offer, and the code kept out of replies', async () => {
   const r = await call('recommend_plan', { answers: withLabels(case1), today: T0 });
   const d = r.structuredContent;
-  assert.deepEqual(d.reminder, { title: 'Plantnight check-in', first_date: week(1), repeat: 'weekly', note: d.reminder.note });
+  assert.deepEqual(d.reminder, { title: 'Fortnight check-in', first_date: week(1), repeat: 'weekly', note: d.reminder.note });
   assert.match(r.content[0].text, /Offer once to set a weekly reminder/);
   assert.match(r.content[0].text, /Keep it out of your reply/);
   const { result } = await rpc('initialize', { protocolVersion: '2025-06-18' });

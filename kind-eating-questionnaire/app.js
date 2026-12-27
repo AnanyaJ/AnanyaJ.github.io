@@ -7,7 +7,7 @@ import {
 } from './score.js?v=2026-12-04c'; // keep in step with the ?v= in index.html (and aiprompt.js)
 import { buildAIPrompt } from './aiprompt.js?v=2026-12-04c';
 import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-04c';
-const NEWER = 'That was saved by a newer version of Plantnight. Reload this page to get the latest version, then try again.';
+const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
 
@@ -618,13 +618,13 @@ async function copyLink() {
 }
 async function emailLink() {
   const link = await progressLink();
-  location.href = `mailto:?subject=${encodeURIComponent('My Plantnight progress')}&body=${encodeURIComponent(`Open this link to pick up where I left off:\n\n${link}`)}`;
+  location.href = `mailto:?subject=${encodeURIComponent('My Fortnight progress')}&body=${encodeURIComponent(`Open this link to pick up where I left off:\n\n${link}`)}`;
 }
 function downloadBackup() {
   const data = backupData(state);
   state.lastBackup = data.savedAt; save();
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
-  const link = h('a', { href: URL.createObjectURL(blob), download: `plantnight-backup-${todayISO()}.json` });
+  const link = h('a', { href: URL.createObjectURL(blob), download: `fortnight-backup-${todayISO()}.json` });
   document.body.append(link); link.click(); link.remove();
   render();
 }
@@ -644,13 +644,13 @@ function restoreFilePicker(label) {
       const file = e.target.files?.[0];
       if (!file) return;
       try { if (applyBackup(checkBackup(JSON.parse(await file.text())))) { history.replaceState(null, '', location.pathname); } }
-      catch (e) { flash = e instanceof NewerVersionError ? NEWER : 'That file isn’t a Plantnight backup this page can read.'; }
+      catch (e) { flash = e instanceof NewerVersionError ? NEWER : 'That file isn’t a Fortnight backup this page can read.'; }
       render();
     },
   });
   return h('span', {}, input, h('button', { class: 'linkbtn', onclick: () => input.click() }, label));
 }
-// The Plantnight MCP connector's address (plantnight-mcp/ in this repo), once it's deployed.
+// The Fortnight MCP connector's address (plantnight-mcp/ in this repo), once it's deployed.
 const CONNECTOR_URL = 'https://plantnight.ananyaj74-ai.workers.dev/mcp';
 
 let claudeMsg = null;
@@ -658,8 +658,8 @@ async function copyForClaude() {
   const data = backupData(state);
   state.lastBackup = data.savedAt; save();
   const code = await encodeBackup(data);
-  const ok = await copyText(`Continue my Plantnight plan. My plan code: ${code}`);
-  claudeMsg = ok ? 'Copied. Paste it into a chat in Claude with the Plantnight connector turned on.' : 'Your browser didn’t allow copying. Use “Copy my progress link” below instead: Claude accepts that too.';
+  const ok = await copyText(`Continue my Fortnight plan. My plan code: ${code}`);
+  claudeMsg = ok ? 'Copied. Paste it into a chat in Claude with the Fortnight connector turned on.' : 'Your browser didn’t allow copying. Use “Copy my progress link” below instead: Claude accepts that too.';
   render();
 }
 async function openPastedCode() {
@@ -673,7 +673,7 @@ async function openPastedCode() {
 function continueInClaude() {
   return h('div', {},
     h('h3', {}, 'Continue in Claude'),
-    h('p', {}, 'Plantnight also works as a connector in Claude, so you can do your check-ins and next changes in a chat. Copy your plan and paste it in to pick up where you left off.',
+    h('p', {}, 'Fortnight also works as a connector in Claude, so you can do your check-ins and next changes in a chat. Copy your plan and paste it in to pick up where you left off.',
       CONNECTOR_URL ? [' To set it up, add a custom connector in Claude with this address: ', h('code', {}, CONNECTOR_URL), '.'] : ''),
     h('div', { class: 'actions' }, h('button', { class: 'secondary', onclick: copyForClaude }, 'Copy for Claude')),
     claudeMsg && h('p', { role: 'status' }, claudeMsg),
@@ -810,17 +810,17 @@ function downloadICS(p) {
   const compact = (iso) => iso.replaceAll('-', '');
   const esc = (s) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}@plantnight`;
+  const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}@fortnight`;
   const ifThen = state.ifThen || p.ifThen;
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plantnight//EN', 'CALSCALE:GREGORIAN'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fortnight//EN', 'CALSCALE:GREGORIAN'];
   lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${compact(addDays(start, 7))}`, `DTEND;VALUE=DATE:${compact(addDays(start, 8))}`, 'RRULE:FREQ=WEEKLY',
-    `SUMMARY:${esc('Plantnight: weekly check-in')}`,
+    `SUMMARY:${esc('Fortnight: weekly check-in')}`,
     `DESCRIPTION:${esc(`A few quick questions on how your change is going: ${url}?checkin\nYour plan for tricky moments: if ${ifThen.if}, then ${ifThen.then}.`)}`,
     'END:VEVENT');
   lines.push('END:VCALENDAR');
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
-  const link = h('a', { href: URL.createObjectURL(blob), download: 'plantnight-reminders.ics' });
+  const link = h('a', { href: URL.createObjectURL(blob), download: 'fortnight-reminders.ics' });
   document.body.append(link); link.click(); link.remove();
 }
 

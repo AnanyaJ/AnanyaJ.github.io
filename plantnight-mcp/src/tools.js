@@ -1,4 +1,4 @@
-// The Plantnight tools. Each takes a plan code (the browser version's progress code) and returns a new
+// The Fortnight tools. Each takes a plan code (the browser version's progress code) and returns a new
 // one, so nothing is stored on the server. All plan rules come from the browser version's engine.
 import {
   PRODUCTS, FREQ, MEALS, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, byId,
@@ -44,12 +44,12 @@ function addDays(iso, n) {
 
 const MAX_CODE = 20000;
 async function readCode(code) {
-  if (typeof code !== 'string' || !code.trim()) fail('plan_code is required. Look for their saved Plantnight plan code (memory, this project or earlier in the chat) before asking them. If there isn’t one, offer to start fresh with get_questionnaire; it takes about two minutes.');
+  if (typeof code !== 'string' || !code.trim()) fail('plan_code is required. Look for their saved Fortnight plan code (memory, this project or earlier in the chat) before asking them. If there isn’t one, offer to start fresh with get_questionnaire; it takes about two minutes.');
   const c = code.trim().replace(/^.*#restore=/, ''); // a whole restore link works too
-  if (c.length > MAX_CODE) fail('That plan code is too long to be a Plantnight code.');
+  if (c.length > MAX_CODE) fail('That plan code is too long to be a Fortnight code.');
   let data;
   try { data = await decodeBackup(c); } catch (e) {
-    fail(e instanceof NewerVersionError ? 'That plan code was made by a newer version of Plantnight. Ask the person to use the web page for now.' : 'That plan code couldn’t be read; it may have been cut short when it was copied. Say so kindly, and offer to try the whole code again or to start fresh with get_questionnaire (about two minutes).');
+    fail(e instanceof NewerVersionError ? 'That plan code was made by a newer version of Fortnight. Ask the person to use the web page for now.' : 'That plan code couldn’t be read; it may have been cut short when it was copied. Say so kindly, and offer to try the whole code again or to start fresh with get_questionnaire (about two minutes).');
   }
   const { v, savedAt, ...state } = data;
   if (!state.plannedAt) fail('That plan code has answers but no plan yet. Call recommend_plan with the answers to make one.');
@@ -89,7 +89,7 @@ const arr = (v, name) => (v == null ? [] : Array.isArray(v) ? v : fail(`${name} 
 const text = (v, name, max = 300) => (v == null || v === '' ? undefined : typeof v === 'string' && v.length <= max ? v.trim() : fail(`${name} should be text up to ${max} characters.`));
 const ids = (list) => list.map(([k]) => k);
 const FOOD_IDS = PRODUCTS.map((p) => p.id);
-// Common names the AI might use for Plantnight's foods.
+// Common names the AI might use for Fortnight's foods.
 const FOOD_ALIASES = {
   shrimp: 'shellfish', prawns: 'shellfish', crab: 'shellfish', lobster: 'shellfish', clams: 'shellfish', mussels: 'shellfish', oysters: 'shellfish', scallops: 'shellfish',
   salmon: 'fish', tuna: 'fish', cod: 'fish', tilapia: 'fish', seafood: 'fish',
@@ -111,8 +111,8 @@ export function normalizeAnswers(raw) {
     const i = freqIndex(v, raw);
     a.a1[k] = Math.max(a.a1[k] ?? 0, i);
   }
-  if (notListed.length) notes.push(`Not on Plantnight’s list yet, so not counted: ${listJoin(notListed)}.`);
-  if (!Object.keys(a.a1).length) fail(`a1 needs at least one of Plantnight’s foods: ${FOOD_IDS.join(', ')}.`);
+  if (notListed.length) notes.push(`Not on Fortnight’s list yet, so not counted: ${listJoin(notListed)}.`);
+  if (!Object.keys(a.a1).length) fail(`a1 needs at least one of Fortnight’s foods: ${FOOD_IDS.join(', ')}.`);
   const missing = FOOD_IDS.filter((id) => a.a1[id] == null);
   for (const id of missing) a.a1[id] = 0;
   if (missing.length) notes.push(`Counted as 0 a week: ${listJoin(missing.map((id) => byId[id].label.toLowerCase()))}.`);
@@ -254,7 +254,7 @@ export function askNext(a, p) {
     a.d4 === 'yes' && (a.d4what ? `How do I stick with this during ${a.d4what.replace(/[.!?]+$/, '')}?` : 'How do I stick with this when my routine changes?'),
     p.style === 'meal' || p.level === 'mealtype' ? `Plan my ${many} for this week` : `Plan a week of meals without ${n}`,
     liked ? `Give me an easy recipe with ${liked[0]}` : 'Give me an easy recipe to start with',
-    'Why did Plantnight pick this for me?',
+    'Why did Fortnight pick this for me?',
   ].filter(Boolean);
   return [...new Set(qs)].slice(0, 4);
 }
@@ -301,7 +301,7 @@ async function finish(state, out, lines) {
     ...result.next_check_in.questions.flatMap(checkInLines),
     `Eating guidelines: ${g.rules.join(' ')}`,
     '',
-    `Plan code for the next Plantnight call. Keep it out of your reply unless they ask for it, want to keep it themselves, or this app can't save it (see the instructions): ${code}`,
+    `Plan code for the next Fortnight call. Keep it out of your reply unless they ask for it, want to keep it themselves, or this app can't save it (see the instructions): ${code}`,
     `Browser link, only if they want the web page: ${result.restore_link}`,
   ].join('\n');
   return { text: textOut, data: result };
@@ -318,13 +318,13 @@ export async function getQuestionnaire(args) {
   // Answers from a form they didn't finish, to fill it back in (the view sends them to Claude's context).
   const prefill = args.answers == null ? undefined : obj(args.answers, 'answers');
   if (prefill && JSON.stringify(prefill).length > 5000) fail('answers is too long.');
-  const then = 'If the person fills in the form in Plantnight’s view, it calls recommend_plan itself. Otherwise call recommend_plan with the answers, keyed by question id (a1, a2, … d4what; reason in the short version).';
+  const then = 'If the person fills in the form in Fortnight’s view, it calls recommend_plan itself. Otherwise call recommend_plan with the answers, keyed by question id (a1, a2, … d4what; reason in the short version).';
   if (version === 'full') {
     const section = args.section == null ? null : oneOf(String(args.section).toUpperCase(), ['A', 'B', 'C', 'D'], 'section');
     const sections = section ? QUESTIONNAIRE.filter((s) => s.id === section) : QUESTIONNAIRE;
     const data = { version, sections, prefill, asking_tips: ASKING_TIPS, then };
     const lines = sections.flatMap((s) => [`## ${s.id}. ${s.title}`, ...s.questions.flatMap(questionLines)]);
-    return { text: ['Plantnight questionnaire, full version.', '', ...lines, '', ...ASKING_TIPS.map((t) => `Tip: ${t}`)].join('\n'), data };
+    return { text: ['Fortnight questionnaire, full version.', '', ...lines, '', ...ASKING_TIPS.map((t) => `Tip: ${t}`)].join('\n'), data };
   }
   if (args.section != null) fail('section only works with version "full". The short version is one list.');
   // With their a1 answer, fill in the rows of the questions about their top foods.
@@ -342,7 +342,7 @@ export async function getQuestionnaire(args) {
   }) }));
   const data = { version, sections, prefill, follow_ups: FOLLOW_UPS.map(followUpData), ranking: RANKING, asking_tips: [...SHORT_TIPS, ...ASKING_TIPS], then };
   const lines = [
-    'Plantnight questionnaire, short version: the core questions, in this order.', '',
+    'Fortnight questionnaire, short version: the core questions, in this order.', '',
     ...sections.flatMap((s) => s.questions).flatMap(questionLines), '',
     'Follow-ups, after the plan (recommend_plan lists the ones that apply; send the answers to adjust_plan as add_answers):',
     ...FOLLOW_UPS.map((f) => `- ${f.ids.join(' and ')}: ${f.when}`), '',
@@ -434,22 +434,22 @@ export async function recommendPlan(args) {
   if (!p.target) {
     const ideas = [
       'Hidden animal ingredients are the last step for most people: eggs and dairy in baked goods, butter, and gelatin in sweets. ' + Object.values(HIDDEN_TIPS).join(' '),
-      'What to order when eating out: Plantnight’s eating guidelines at the fully plant-based level (fish sauce, dashi, lard, stock, butter, ghee and cheese are the usual hidden ones).',
-      'Sharing a favourite plant-based dish, or Plantnight itself, with a friend who still eats meat.',
+      'What to order when eating out: Fortnight’s eating guidelines at the fully plant-based level (fish sauce, dashi, lard, stock, butter, ghee and cheese are the usual hidden ones).',
+      'Sharing a favourite plant-based dish, or Fortnight itself, with a friend who still eats meat.',
     ];
-    return { text: ['They already eat none of the animal products Plantnight plans for, so there’s nothing to swap: celebrate that! Instead of a plan, offer:', ...ideas.map((x) => `- ${x}`),
-      'If they eat animal products that aren’t on the list (such as lamb or goat), Plantnight can’t plan for those yet.', notes.length ? `Assumed: ${notes.join(' ')}` : ''].filter(Boolean).join('\n'),
+    return { text: ['They already eat none of the animal products Fortnight plans for, so there’s nothing to swap: celebrate that! Instead of a plan, offer:', ...ideas.map((x) => `- ${x}`),
+      'If they eat animal products that aren’t on the list (such as lamb or goat), Fortnight can’t plan for those yet.', notes.length ? `Assumed: ${notes.join(' ')}` : ''].filter(Boolean).join('\n'),
       data: { status: 'already_plant_based', plan: null, ideas, notes } };
   }
   logChoice(state, { type: 'pick', via: 'connector', dose: p.dose, style: p.style, target: p.target.id });
   const card = planCard(state);
   const ranking = p.ranking.map((r) => ({ food: r.label, per_week: FREQ[answers.a1[r.id]].label, tier: r.tier, ease: Number(r.ease.toFixed(1)), score: Number(r.score.toFixed(1)) }));
   const followUps = FOLLOW_UPS.filter((f) => f.applies(answers));
-  const reminder = { title: 'Plantnight check-in', first_date: nextCheckIn(state), repeat: 'weekly', note: 'Say “Weekly check-in” to Claude to check in on your Plantnight change.' };
+  const reminder = { title: 'Fortnight check-in', first_date: nextCheckIn(state), repeat: 'weekly', note: 'Say “Weekly check-in” to Claude to check in on your Fortnight change.' };
   return finish(state, { plan: card, ranking, assumptions: notes, start_date: start, reminder, follow_ups: followUps.map((f) => ({ ids: f.ids, when: f.when, questions: f.questions })) },
     [planText(card), notes.length ? `\nAssumed: ${notes.join(' ')}` : '', `\nTwo-week trial starting ${start}, with a short check-in every week.`,
       `Offer once to set a weekly reminder: “${reminder.title}”, every week from ${reminder.first_date}, with the note “${reminder.note}”`,
-      `Questions they might want to ask next, chosen for what’s likely hardest for them (Plantnight’s view shows them as buttons; if this app can offer suggested replies, offer these): ${card.ask_next.map((q) => `“${q}”`).join(' · ')}`,
+      `Questions they might want to ask next, chosen for what’s likely hardest for them (Fortnight’s view shows them as buttons; if this app can offer suggested replies, offer these): ${card.ask_next.map((q) => `“${q}”`).join(' · ')}`,
       ...(followUps.length ? ['', 'Follow-ups to ask after presenting the plan, one at a time and skippable; then call adjust_plan with add_answers (they refine the ideas and tips, not the food):',
         ...followUps.flatMap((f) => [`${f.ids.join(' and ')}: ${f.when}`, ...f.questions.flatMap(questionLines)])] : [])]);
 }
@@ -593,8 +593,8 @@ export async function nextChangeTool(args) {
     logChoice(state, { type: 'offer', answer: last.offer });
     state.mcpNext = null;
     return finish(state, { status: last.offer }, [answer === 'not_yet'
-      ? 'No problem. Plantnight will ask again after two more weekly check-ins.'
-      : 'That’s great. Plantnight won’t offer new changes, and they can ask to add one any time.']);
+      ? 'No problem. Fortnight will ask again after two more weekly check-ins.'
+      : 'That’s great. Fortnight won’t offer new changes, and they can ask to add one any time.']);
   }
   if (answer === 'yes' && due) { last.offer = 'yes'; logChoice(state, { type: 'offer', answer: 'yes' }); }
   if (!state.mcpNext) {
@@ -720,14 +720,14 @@ export async function explainTool(args) {
 
 /* ---------- tool list ---------- */
 
-const PLAN_CODE = { type: 'string', description: 'The most recent Plantnight plan code (or a browser restore link).', maxLength: MAX_CODE };
+const PLAN_CODE = { type: 'string', description: 'The most recent Fortnight plan code (or a browser restore link).', maxLength: MAX_CODE };
 const DATE = { type: 'string', description: 'The person’s local date, YYYY-MM-DD. Defaults to today in UTC.', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
 // Nothing is stored on the server: each tool reads a plan code and returns a new one, so all are read-only.
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 
 export const TOOLS = [
-  { name: 'get_questionnaire', title: 'Get the Plantnight questionnaire', handler: getQuestionnaire,
-    description: 'The Plantnight questions with ids, wording, answer options and tips for asking them, the first step of Plantnight. By default the short version: about eight core questions before the plan, plus follow-ups for after it. version "full" returns the full questionnaire (sections A–D) for the best fit. Apps that show Plantnight’s view offer either as a form.',
+  { name: 'get_questionnaire', title: 'Get the Fortnight questionnaire', handler: getQuestionnaire,
+    description: 'The Fortnight questions with ids, wording, answer options and tips for asking them, the first step of Fortnight. By default the short version: about eight core questions before the plan, plus follow-ups for after it. version "full" returns the full questionnaire (sections A–D) for the best fit. Apps that show Fortnight’s view offer either as a form.',
     inputSchema: { type: 'object', properties: {
       version: { type: 'string', enum: ['short', 'full'], description: 'short (default) or full.' },
       section: { type: 'string', enum: ['A', 'B', 'C', 'D'], description: 'Full version only: one section.' },

@@ -1,4 +1,4 @@
-// Plantnight scoring: pure functions, no DOM. Imported by app.js and testable in Node.
+// Fortnight scoring: pure functions, no DOM. Imported by app.js and testable in Node.
 
 export const FREQ = [
   { label: '0', mid: 0 },
