@@ -14,43 +14,70 @@ export const VIEW_MIME = 'text/html;profile=mcp-app';
 export const VIEW_TOOLS = ['get_questionnaire', 'recommend_plan', 'adjust_plan', 'check_in', 'next_change', 'progress'];
 
 const CSS = `
-:root { --bg: #fff; --text: #1a1a1a; --muted: #666; --rule: #e4e4e0; --panel: #f6f6f3; --accent: #2f6b3a; --on-accent: #fff; --warn: #8a4b00;
-  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: light dark; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #161616; --text: #ececec; --muted: #9a9a9a; --rule: #2c2c2c; --panel: #1f1f1f; --accent: #7fc28a; --on-accent: #101010; --warn: #f0b35c; } }
-:root[data-theme="dark"] { --bg: #161616; --text: #ececec; --muted: #9a9a9a; --rule: #2c2c2c; --panel: #1f1f1f; --accent: #7fc28a; --on-accent: #101010; --warn: #f0b35c; }
+:root { --bg: #f2f4ee; --surface: #fff; --text: #1d2a1f; --muted: #56645a; --rule: #e3e8df; --chip: #f2f4ee; --soft: #dfe5da;
+  --accent: #2f5e38; --on-accent: #fff; --hero: #2f5e38; --on-hero: #fff; --on-hero-muted: #cfe3cf; --warn: #8a4b00; --shadow: 0 1px 2px rgba(29,42,31,.06);
+  font: 15px/1.55 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #111612; --surface: #1a211b; --text: #e6ece5; --muted: #a3b1a6; --rule: #2a332b; --chip: #232c24; --soft: #263027; --accent: #8fcf98; --on-accent: #0f1a11; --hero: #1f3b25; --on-hero: #e6ece5; --on-hero-muted: #a9c7ae; --warn: #f0b35c; --shadow: none; } }
+:root[data-theme="dark"] { --bg: #111612; --surface: #1a211b; --text: #e6ece5; --muted: #a3b1a6; --rule: #2a332b; --chip: #232c24; --soft: #263027; --accent: #8fcf98; --on-accent: #0f1a11; --hero: #1f3b25; --on-hero: #e6ece5; --on-hero-muted: #a9c7ae; --warn: #f0b35c; --shadow: none; }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); }
-main { padding: 14px 16px 16px; }
-h1, h2, h3 { font-size: 1rem; margin: 0 0 6px; }
-h1 { font-size: 1.1rem; }
+body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+main { padding: 14px 14px 16px; }
+h1, h2, h3 { font-size: 1rem; margin: 0 0 6px; letter-spacing: -.01em; }
+h1 { font-size: 1.35rem; line-height: 1.25; letter-spacing: -.02em; }
 p { margin: 6px 0; }
 .muted { color: var(--muted); }
-.card { background: var(--panel); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
-.card.main { border-left: 3px solid var(--accent); }
-ul { margin: 6px 0; padding-left: 18px; }
-li { margin: 2px 0; }
-button { font: inherit; border-radius: 8px; padding: 6px 12px; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); cursor: pointer; margin: 4px 6px 4px 0; }
-button.secondary { background: transparent; color: var(--text); border-color: var(--rule); }
-button.link { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; }
+@keyframes rise { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.enter > * { animation: rise .26s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .enter > * { animation: none; } }
+.card { background: var(--surface); border-radius: 18px; padding: 14px 16px; margin: 10px 0; box-shadow: var(--shadow); }
+.card.main { background: var(--hero); color: var(--on-hero); border-radius: 22px; padding: 18px; }
+.card.main .muted { color: var(--on-hero-muted); }
+.card.main button:not(.secondary):not(.link) { background: var(--on-hero); color: var(--hero); }
+.card.main button.secondary { background: rgba(255,255,255,.16); color: var(--on-hero); }
+.card.main input[type=text] { background: var(--surface); color: var(--text); }
+.card.main .opt input { accent-color: var(--on-hero); }
+.form { margin: 0; }
+.progress { display: flex; gap: 6px; margin: 2px 0 8px; }
+.progress span { flex: 1; height: 6px; border-radius: 999px; background: var(--soft); }
+.progress span.done { background: var(--accent); }
+ul { margin: 6px 0; padding-left: 0; list-style: none; }
+li { margin: 8px 0; padding-left: 28px; position: relative; }
+li::before { content: ""; position: absolute; left: 0; top: 2px; width: 18px; height: 18px; border-radius: 999px; border: 1.5px solid var(--accent); }
+button { font: inherit; font-weight: 600; border-radius: 14px; min-height: 44px; padding: 8px 16px; border: 0; background: var(--accent); color: var(--on-accent); cursor: pointer; margin: 4px 6px 4px 0; transition: filter .15s, transform .1s; }
+button:hover { filter: brightness(1.06); }
+button:active { transform: scale(.98); }
+button.secondary { background: var(--soft); color: var(--text); font-weight: 500; }
+button.link { background: none; border: 0; padding: 0; min-height: 0; font-weight: 400; color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: .25em; }
 button:disabled { opacity: .5; cursor: default; }
-a, .linkish { color: inherit; text-decoration: underline; cursor: pointer; }
-input[type=text] { font: inherit; width: 100%; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--text); }
-label.opt { display: inline-flex; align-items: center; gap: 4px; margin: 3px 10px 3px 0; }
-fieldset { border: 0; border-top: 1px solid var(--rule); margin: 10px 0 0; padding: 8px 0 0; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a, .linkish { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: .25em; cursor: pointer; }
+input[type=text] { font: inherit; width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid transparent; border-radius: 12px; background: var(--chip); color: var(--text); }
+input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+label.opt { display: inline-flex; align-items: center; gap: 6px; margin: 4px 12px 4px 0; }
+.opt input { accent-color: var(--accent); width: 18px; height: 18px; }
+fieldset { border: 0; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); margin: 12px 0 0; padding: 10px 0 0; min-width: 0; }
 legend { font-weight: 600; padding: 0; }
 .row { margin: 6px 0; }
 .err { color: var(--warn); }
-.pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
-.pills label { display: inline-flex; align-items: center; border: 1px solid var(--rule); border-radius: 999px; padding: 4px 11px; cursor: pointer; user-select: none; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.pills label { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 42px; background: var(--chip); border-radius: 12px; padding: 6px 13px; cursor: pointer; user-select: none; transition: background .15s, color .15s; }
+.pills label:hover { background: var(--soft); }
 .pills input { position: absolute; opacity: 0; pointer-events: none; }
-.pills label:has(input:checked) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.pills label:has(input:checked) { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .pills label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.q { margin: 14px 0; }
-.q .prompt { font-weight: 600; margin-bottom: 2px; }
-.gridrow { margin: 8px 0; }
-.gridrow .rowlabel { margin: 0; }
-.steps { color: var(--muted); font-size: .85rem; }
-.nav { margin-top: 12px; }
+.gridrow .pills { flex-wrap: nowrap; }
+.gridrow .pills label { flex: 1; padding: 6px 4px; }
+.q { margin: 10px 0; background: var(--surface); border-radius: 18px; padding: 14px 14px 12px; box-shadow: var(--shadow); }
+.q .prompt { font-weight: 600; margin: 0 0 2px; }
+.q > .muted { margin-top: 0; font-size: .93rem; }
+.gridrow { padding: 8px 0; border-top: 1px solid var(--rule); }
+.gridrow:first-child { border-top: 0; padding-top: 4px; }
+.gridrow .rowlabel { margin: 0 0 6px; font-weight: 500; }
+.steps { color: var(--muted); font-size: .85rem; margin: 0 0 2px; }
+.nav { margin-top: 12px; display: flex; gap: 8px; }
+.nav button { margin: 0; }
+.nav button:last-child { flex: 1; }
+.asknext .pills button { margin: 0; text-align: left; }
 .code { font-family: ui-monospace, Menlo, monospace; font-size: .8rem; word-break: break-all; color: var(--muted); }
 `;
 
@@ -153,7 +180,7 @@ function viewMain() {
     else if (sc.menu) body = menuView(sc.menu, (pick) => callTool('adjust_plan', { menu_pick: pick }, 'picked from the menu'));
     else if (sc.plan) body = planView(sc.plan);
     else body = h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Fortnight');
-    app.replaceChildren(h('main', {}, body, statusEl,
+    app.replaceChildren(h('main', { class: 'enter' }, body, statusEl,
       code && h('details', { class: 'muted' }, h('summary', {}, 'Your plan code'), h('p', {}, 'It holds your answers, so keep it private. Claude has the latest one.'), h('p', { class: 'code' }, code))));
   }
 
@@ -197,7 +224,9 @@ function viewMain() {
     const impact = (r) => (rk.servings[a.a1[r.id]] || 0) * (rk.weights[r.id] || 0);
     const top = (n) => frequent().map((r, i) => [r, i]).sort(([x, i], [y, j]) => impact(y) - impact(x) || i - j).slice(0, n).map(([r]) => r);
     const rowsFor = (q) => (q.top ? top(q.top) : frequent());
-    const box = h('div', { class: 'card main', onchange: () => saveDraft(), oninput: () => saveDraft() });
+    // A short rise and fade when moving between parts, from the top of the form.
+    const glide = () => { box.classList.remove('enter'); void box.offsetWidth; box.classList.add('enter'); try { box.scrollIntoView({ block: 'start' }); } catch (e) { /* not in view */ } };
+    const box = h('div', { class: 'form', onchange: () => saveDraft(), oninput: () => saveDraft() });
     let errEl;
     // Keep an unfinished form: in this app's storage when it allows it, and in Claude's context, so
     // Claude can pass the answers back (get_questionnaire's answers) if the form starts over.
@@ -304,16 +333,17 @@ function viewMain() {
         if (s.id === 'A' && a1Rows.some((r) => a.a1[r.id] == null)) { errEl.textContent = 'Pick a number for every food in the first question (0 is fine).'; return; }
         if (last) { callTool('recommend_plan', { answers: answersOut(), today: localDate() }, 'filled in the questionnaire').then(() => { if (code) clearDraft(); }); return; }
         qStep += 1;
-        try { draw(); } catch (e) { qStep -= 1; draw(); errEl.textContent = 'Something went wrong showing the next part. You can answer in the chat instead.'; }
+        try { draw(); glide(); } catch (e) { qStep -= 1; draw(); errEl.textContent = 'Something went wrong showing the next part. You can answer in the chat instead.'; }
       };
       saveDraft();
       box.replaceChildren(...[
+        h('div', { class: 'progress', role: 'img', 'aria-label': `Part ${qStep + 1} of ${sections.length}` }, sections.map((x, i) => h('span', { class: i <= qStep ? 'done' : '' }))),
         h('p', { class: 'steps' }, `Part ${qStep + 1} of ${sections.length}`),
         h('h1', {}, s.title), s.intro && h('p', { class: 'muted' }, s.intro),
         ...s.questions.map(safeQuestion),
         errEl,
         h('div', { class: 'nav' },
-          qStep > 0 && h('button', { class: 'secondary', onclick: () => { qStep -= 1; draw(); } }, 'Back'),
+          qStep > 0 && h('button', { class: 'secondary', onclick: () => { qStep -= 1; draw(); glide(); } }, 'Back'),
           h('button', { onclick: next }, last ? 'Get my plan' : 'Next')),
         qStep === 0 && h('p', { class: 'muted' }, 'Only the first question is needed; skip anything else. You can also answer in the chat instead.'),
         short && qStep === 0 && h('p', {}, h('button', { class: 'secondary', onclick: fullVersion }, 'Answer a few more for a better fit')),
@@ -357,7 +387,7 @@ function viewMain() {
               h('button', { onclick: () => callTool('adjust_plan', { if_then: { if: ifInput.value.trim(), then: thenInput.value.trim() } }, 'changed the if-then line') }, 'Save'),
               h('button', { class: 'secondary', onclick: () => { editing = false; draw(); } }, 'Cancel'))
             : h('p', {}, `If ${p.if_then.if}, then ${p.if_then.then}. `, h('button', { class: 'link', onclick: () => { editing = true; draw(); } }, 'Change it'))),
-        p.support && h('div', {}, h('h3', {}, p.support.title), h('ul', {}, (p.support.tips || []).map((t) => h('li', {}, t))), p.support.extra && h('p', { class: 'muted' }, p.support.extra)),
+        p.support && h('div', { class: 'card' }, h('h3', {}, p.support.title), h('ul', {}, (p.support.tips || []).map((t) => h('li', {}, t))), p.support.extra && h('p', { class: 'muted' }, p.support.extra)),
         askNextView(p.ask_next));
     };
     draw();
@@ -387,7 +417,7 @@ function viewMain() {
             : `This app doesn’t let Fortnight post it for you${why}. Type it in the chat, or just say “yes”: “${q}”`;
         });
     };
-    return h('div', { class: 'asknext' }, h('h3', {}, 'Ask next'),
+    return h('div', { class: 'card asknext' }, h('h3', {}, 'Ask next'),
       h('div', { class: 'pills' }, qs.map((q) => h('button', { class: 'secondary', onclick: () => ask(q) }, q))), note);
   }
 
