@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions,
-} from './score.js?v=2026-12-27g'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-27g';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27g';
+} from './score.js?v=2026-12-27h'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-27h';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27h';
 const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -374,8 +374,8 @@ const VIEWS = {
         h('div', { class: 'ifthen', style: 'grid-template-columns: 1fr auto' },
           h('input', { id: 'paste-code', type: 'text', placeholder: 'Plan code' }),
           h('button', { class: 'secondary', onclick: openPastedCode }, 'Open it')),
-        claudeMsg && h('p', { role: 'status' }, claudeMsg)),
-      useInClaude(),
+        chatMsg && h('p', { role: 'status' }, chatMsg)),
+      useInAssistant(),
     ];
   },
 
@@ -800,50 +800,50 @@ function restoreFilePicker(label) {
 // The Fortnight MCP connector's address (plantnight-mcp/ in this repo), once it's deployed.
 const CONNECTOR_URL = 'https://plantnight.ananyaj74-ai.workers.dev/mcp';
 
-let claudeMsg = null;
-async function copyForClaude() {
+let chatMsg = null;
+async function copyForChat() {
   const data = backupData(state);
   state.lastBackup = data.savedAt; save();
   const code = await encodeBackup(data);
   const ok = await copyText(`Continue my Fortnight plan. My plan code: ${code}`);
-  claudeMsg = ok ? 'Copied. Paste it into a chat in Claude with the Fortnight connector turned on.' : 'Your browser didn’t allow copying. Use “Copy my progress link” below instead: Claude accepts that too.';
+  chatMsg = ok ? 'Copied. Paste it into a chat with the Fortnight connector turned on.' : 'Your browser didn’t allow copying. Use “Copy my progress link” below instead: the connector accepts that too.';
   render();
 }
 async function openPastedCode() {
   const raw = (document.getElementById('paste-code')?.value || '').trim();
   const code = raw.includes('#restore=') ? codeFromHash(raw.slice(raw.indexOf('#restore='))) : (raw.match(/[01][A-Za-z0-9_-]{20,}/) || [])[0];
-  if (!code) { claudeMsg = 'That doesn’t look like a plan code. It starts with 1 and is a long run of letters and numbers.'; render(); return; }
-  try { if (applyBackup(await decodeBackup(code))) { claudeMsg = null; window.scrollTo({ top: 0 }); } }
-  catch (e) { claudeMsg = e instanceof NewerVersionError ? NEWER : 'That plan code didn’t work. It may have been cut short when it was copied.'; }
+  if (!code) { chatMsg = 'That doesn’t look like a plan code. It starts with 1 and is a long run of letters and numbers.'; render(); return; }
+  try { if (applyBackup(await decodeBackup(code))) { chatMsg = null; window.scrollTo({ top: 0 }); } }
+  catch (e) { chatMsg = e instanceof NewerVersionError ? NEWER : 'That plan code didn’t work. It may have been cut short when it was copied.'; }
   render();
 }
-// On the first page: how to use Fortnight in Claude instead of on this page.
+// On the first page: how to use Fortnight in an AI assistant (Claude, Gemini) instead of on this page.
 let addressMsg = null;
-function useInClaude() {
+function useInAssistant() {
   if (!CONNECTOR_URL) return null;
   return h('section', { class: 'card in-claude' },
-    h('h3', {}, 'Or use it in Claude'),
+    h('h3', {}, 'Or use it in your AI assistant'),
     h('p', {}, 'The same questions, plan and check-ins, in a chat.'),
     h('ol', {},
-      h('li', {}, 'In Claude, open Settings → Connectors and add a custom connector with this address: ', h('code', {}, CONNECTOR_URL),
+      h('li', {}, 'Add Fortnight as a custom connector with this address: ', h('code', {}, CONNECTOR_URL), '. In Claude it’s under Settings → Connectors; in Gemini, Settings → Connected Apps.',
         h('div', { class: 'actions', style: 'margin-top:0.5rem' }, h('button', { class: 'secondary', onclick: async () => {
           addressMsg = (await copyText(CONNECTOR_URL)) ? 'Copied.' : 'Your browser didn’t allow copying. Select the address above instead.'; render();
         } }, 'Copy the address')),
         addressMsg && h('p', { role: 'status' }, addressMsg)),
-      h('li', {}, 'Start a new chat with the Fortnight connector turned on, and say “Start Fortnight”.'),
-      h('li', {}, 'Answer the questions, and Claude gives you your plan and weekly check-ins.')),
+      h('li', {}, 'Start a new chat with Fortnight turned on, and say “Start Fortnight”.'),
+      h('li', {}, 'Answer the questions to get your plan and weekly check-ins.')),
     h('p', { class: 'muted' }, 'Your plan code works in both places.'));
 }
 
-function continueInClaude() {
+function continueInChat() {
   return h('div', {},
-    h('h3', {}, 'Continue in Claude'),
-    h('p', {}, 'Do your check-ins in a chat: copy your plan and paste it into Claude with the Fortnight connector.',
+    h('h3', {}, 'Continue in a chat'),
+    h('p', {}, 'Do your check-ins in your AI assistant: copy your plan and paste it into a chat with the Fortnight connector.',
       CONNECTOR_URL ? [' Connector address: ', h('code', {}, CONNECTOR_URL), '.'] : ''),
-    h('div', { class: 'actions' }, h('button', { class: 'secondary', onclick: copyForClaude }, 'Copy for Claude')),
-    claudeMsg && h('p', { role: 'status' }, claudeMsg),
+    h('div', { class: 'actions' }, h('button', { class: 'secondary', onclick: copyForChat }, 'Copy for a chat')),
+    chatMsg && h('p', { role: 'status' }, chatMsg),
     h('div', { class: 'ifthen', style: 'grid-template-columns: 1fr auto; margin-top:0.75rem' },
-      h('input', { id: 'paste-code', type: 'text', placeholder: 'Have a plan code from Claude? Paste it here' }),
+      h('input', { id: 'paste-code', type: 'text', placeholder: 'Have a plan code from a chat? Paste it here' }),
       h('button', { class: 'secondary', onclick: openPastedCode }, 'Open it')));
 }
 
@@ -860,7 +860,7 @@ function keepProgress() {
     h('p', { class: 'muted' },
       state.lastBackup ? `Last saved ${niceDate(state.lastBackup.slice(0, 10))}. Save again after check-ins. ` : 'Save again after check-ins. ',
       'Keep the link private. Or ', restoreFilePicker('restore from a backup file'), '.'),
-    continueInClaude());
+    continueInChat());
 }
 
 /* ---------- "Not for me right now" ---------- */

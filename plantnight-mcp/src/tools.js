@@ -315,7 +315,7 @@ const followUpData = (f) => ({ ids: f.ids, when: f.when, questions: f.questions 
 
 export async function getQuestionnaire(args) {
   const version = args.version == null ? (args.section == null ? 'short' : 'full') : oneOf(args.version, ['short', 'full'], 'version');
-  // Answers from a form they didn't finish, to fill it back in (the view sends them to Claude's context).
+  // Answers from a form they didn't finish, to fill it back in (the view sends them to the assistant's context).
   const prefill = args.answers == null ? undefined : obj(args.answers, 'answers');
   if (prefill && JSON.stringify(prefill).length > 5000) fail('answers is too long.');
   const then = 'If the person fills in the form in Fortnight’s view, it calls recommend_plan itself. Otherwise call recommend_plan with the answers, keyed by question id (a1, a2, … d4what; reason in the short version).';
@@ -445,7 +445,7 @@ export async function recommendPlan(args) {
   const card = planCard(state);
   const ranking = p.ranking.map((r) => ({ food: r.label, per_week: FREQ[answers.a1[r.id]].label, tier: r.tier, ease: Number(r.ease.toFixed(1)), score: Number(r.score.toFixed(1)) }));
   const followUps = FOLLOW_UPS.filter((f) => f.applies(answers));
-  const reminder = { title: 'Fortnight check-in', first_date: nextCheckIn(state), repeat: 'weekly', note: 'Say “Weekly check-in” to Claude to check in on your Fortnight change.' };
+  const reminder = { title: 'Fortnight check-in', first_date: nextCheckIn(state), repeat: 'weekly', note: 'Say “Weekly check-in” in your AI chat to check in on your Fortnight change.' };
   return finish(state, { plan: card, ranking, assumptions: notes, start_date: start, reminder, follow_ups: followUps.map((f) => ({ ids: f.ids, when: f.when, questions: f.questions })) },
     [planText(card), notes.length ? `\nAssumed: ${notes.join(' ')}` : '', `\nTwo-week trial starting ${start}, with a short check-in every week.`,
       `Offer once to set a weekly reminder: “${reminder.title}”, every week from ${reminder.first_date}, with the note “${reminder.note}”`,

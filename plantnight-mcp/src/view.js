@@ -183,7 +183,7 @@ function viewMain() {
     else if (sc.plan) body = planView(sc.plan);
     else body = h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Fortnight');
     app.replaceChildren(h('main', { class: 'enter' }, body, statusEl,
-      code && h('details', { class: 'muted' }, h('summary', {}, 'Your plan code'), h('p', {}, 'It holds your answers, so keep it private. Claude has the latest one.'), h('p', { class: 'code' }, code))));
+      code && h('details', { class: 'muted' }, h('summary', {}, 'Your plan code'), h('p', {}, 'It holds your answers, so keep it private. Your assistant has the latest one.'), h('p', { class: 'code' }, code))));
   }
 
   /* ---------- the questionnaire as a form (get_questionnaire) ---------- */
@@ -192,7 +192,7 @@ function viewMain() {
   // B3 only with 2+ reasons, follow-up boxes only after the matching answer. Everything but A1 can
   // be skipped. Submitting calls recommend_plan.
   let qAnswers = null, qStep = 0, qVersion = null;
-  let toldStep = -1; // the part Claude was last told about, kept across redraws
+  let toldStep = -1; // the part the assistant was last told about, kept across redraws
   const DRAFT_KEY = 'fortnight.draft.v1';
   const DRAFT_DAYS = 14;
   function loadDraft() {
@@ -207,7 +207,7 @@ function viewMain() {
     if (!sections.some((s) => s.questions.some((q) => q.id === 'a1'))) {
       return h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Fortnight questions');
     }
-    if (!qAnswers) { // a draft saved in this app, else answers Claude passed back, else empty
+    if (!qAnswers) { // a draft saved in this app, else answers the assistant passed back, else empty
       const draft = loadDraft();
       qAnswers = { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {}, ...((draft && draft.answers) || sc.prefill || {}) };
       qStep = 0;
@@ -244,8 +244,8 @@ function viewMain() {
       if (btn) { e.preventDefault(); btn.click(); }
     });
     let errEl;
-    // Keep an unfinished form: in this app's storage when it allows it, and in Claude's context, so
-    // Claude can pass the answers back (get_questionnaire's answers) if the form starts over.
+    // Keep an unfinished form: in this app's storage when it allows it, and in the assistant's context, so
+    // it can pass the answers back (get_questionnaire's answers) if the form starts over.
     function saveDraft() {
       const out = answersOut();
       try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ answers: out, step: qStep, version: sc.version, savedAt: Date.now() })); } catch (e) { /* storage blocked */ }
@@ -411,7 +411,7 @@ function viewMain() {
     return box;
   }
 
-  // Tap to ask Claude in the chat: sends the question as the person's own message.
+  // Tap to ask the assistant in the chat: sends the question as the person's own message.
   function askNextView(qs) {
     if (!qs || !qs.length) return null;
     const note = h('p', { class: 'muted', role: 'status' });
@@ -424,7 +424,7 @@ function viewMain() {
         .catch(() => request('ui/message', { role: 'user', content: text }))
         .then(() => { note.textContent = 'Asked in the chat.'; })
         .catch(async (e) => {
-          // The app won't post it for us: tell Claude what they picked, and copy it so they can paste it.
+          // The app won't post it for us: tell the assistant what they picked, and copy it so they can paste it.
           request('ui/update-model-context', { content: [{ type: 'text', text: `In the Fortnight view, the person tapped this question to ask next: “${q}”. If their next message is short (like “yes” or “that one”), answer this question.` }] }).catch(() => {});
           let copied = false;
           try { await navigator.clipboard.writeText(q); copied = true; } catch (err) { /* clipboard blocked in this frame */ }
