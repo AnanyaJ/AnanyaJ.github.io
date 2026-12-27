@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions,
-} from './score.js?v=2026-12-27c'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-27c';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27c';
+} from './score.js?v=2026-12-27d'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-27d';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27d';
 const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -722,9 +722,21 @@ async function copyLink() {
   catch { state.showLink = link; keepMsg = 'Copy the link below and keep it somewhere safe.'; }
   render();
 }
+// A page can't send email itself, so this hands the link to the device: the share sheet on phones
+// and tablets (Mail, Gmail and so on), otherwise the default email app. With no email app set up,
+// a mailto link silently does nothing, so the link is also shown to copy.
 async function emailLink() {
   const link = await progressLink();
-  location.href = `mailto:?subject=${encodeURIComponent('My Fortnight progress')}&body=${encodeURIComponent(`Open this link to pick up where I left off:\n\n${link}`)}`;
+  const subject = 'My Fortnight progress';
+  const text = 'Open this link to pick up where I left off:';
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ title: subject, text, url: link }); keepMsg = null; state.showLink = null; render(); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  state.showLink = link;
+  keepMsg = 'Opening your email app. If nothing opens, copy the link below and email it to yourself.';
+  render();
+  location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`${text}\n\n${link}`)}`;
 }
 function downloadBackup() {
   const data = backupData(state);
