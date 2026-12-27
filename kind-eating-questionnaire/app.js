@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions,
-} from './score.js?v=2026-12-27i'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-27i';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27i';
+} from './score.js?v=2026-12-27j'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-27j';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27j';
 const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -854,7 +854,7 @@ async function openPastedCode() {
   catch (e) { chatMsg = e instanceof NewerVersionError ? NEWER : 'That plan code didn’t work. It may have been cut short when it was copied.'; }
   render();
 }
-// On the first page: how to use Fortnight in an AI assistant (Claude, Gemini) instead of on this page.
+// On the first page: how to use Fortnight in an AI assistant instead of on this page.
 let addressMsg = null;
 function useInAssistant() {
   if (!CONNECTOR_URL) return null;
@@ -862,7 +862,7 @@ function useInAssistant() {
     h('h3', {}, 'Or use it in your AI assistant'),
     h('p', {}, 'The same questions, plan and check-ins, in a chat.'),
     h('ol', {},
-      h('li', {}, 'Add Fortnight as a custom connector with this address: ', h('code', {}, CONNECTOR_URL), '. In Claude it’s under Settings → Connectors; in Gemini, Settings → Connected Apps.',
+      h('li', {}, 'Add Fortnight as a custom connector with this address: ', h('code', {}, CONNECTOR_URL), '. In Claude it’s under Settings → Connectors.',
         h('div', { class: 'actions', style: 'margin-top:0.5rem' }, h('button', { class: 'secondary', onclick: async () => {
           addressMsg = (await copyText(CONNECTOR_URL)) ? 'Copied.' : 'Your browser didn’t allow copying. Select the address above instead.'; render();
         } }, 'Copy the address')),

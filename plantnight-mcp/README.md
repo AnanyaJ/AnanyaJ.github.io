@@ -27,7 +27,7 @@ node --test plantnight-mcp/test/*.test.mjs
 
 Either connect this repo in the Cloudflare dashboard (Workers & Pages → Create → Import a repository, root directory `plantnight-mcp`, deploy command `npx wrangler deploy`), or run `npx wrangler deploy` from this folder after `npx wrangler login`.
 
-Then add the `/mcp` URL as a custom connector: in Claude under Settings → Connectors, or in Gemini under Settings → Connected Apps (custom apps need Gemini's activity history turned on). Gemini doesn't show the interactive view, as far as we know, so it asks the questions in the chat. It isn't listed in any connector directory. `CONNECTOR_URL` in `kind-eating-questionnaire/app.js` holds this URL so the web page's "Or use it in your AI assistant" and "Continue in a chat" sections say how to add it.
+Then add the `/mcp` URL as a custom connector: in Claude, under Settings → Connectors. Apps that don't show the interactive view (such as the Gemini app, as far as we know) ask the questions in the chat. It isn't listed in any connector directory. `CONNECTOR_URL` in `kind-eating-questionnaire/app.js` holds this URL so the web page's "Or use it in your AI assistant" and "Continue in a chat" sections say how to add it.
 
 ## Usage
 
