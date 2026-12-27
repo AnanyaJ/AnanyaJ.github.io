@@ -1,11 +1,14 @@
-// Plantnight's interactive view (MCP Apps, spec 2026-01-26). One small HTML page, shown by AI apps
+// Fortnight's interactive view (MCP Apps, spec 2026-01-26). One small HTML page, shown by AI apps
 // that support MCP Apps next to recommend_plan, adjust_plan, check_in, next_change and progress
 // results, and as a form next to get_questionnaire. It draws whatever result it gets (questionnaire
-// form, plan card, menu, next change, check-in form and feedback, progress), and its buttons call Plantnight's own tools through the host. After each
+// form, plan card, menu, next change, check-in form and feedback, progress), and its buttons call Fortnight's own tools through the host. After each
 // call it tells the model the new plan code (ui/update-model-context), so the chat stays in step.
 // Apps without MCP Apps ignore it: every tool still returns full text.
 
-export const VIEW_URI = 'ui://plantnight/app';
+// The view's address carries a hash of its own code, so an app that caches views by address picks up
+// a new copy whenever the view changes, rather than drawing new questions with an old view.
+// resources/read still answers the plain address and older hashed ones with the current view.
+export const VIEW_BASE = 'ui://fortnight/app';
 export const VIEW_MIME = 'text/html;profile=mcp-app';
 // Tools whose results the view draws. The view may also call these itself.
 export const VIEW_TOOLS = ['get_questionnaire', 'recommend_plan', 'adjust_plan', 'check_in', 'next_change', 'progress'];
@@ -64,6 +67,7 @@ function viewMain() {
   const request = (method, params) => new Promise((resolve, reject) => { const id = nextId++; pending.set(id, { resolve, reject }); send({ jsonrpc: '2.0', id, method, params }); });
   const notify = (method, params) => send({ jsonrpc: '2.0', method, params: params || {} });
 
+  let lastHostResult = null;
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent) return;
     const m = e.data;
@@ -73,7 +77,14 @@ function viewMain() {
       if (m.error) p.reject(new Error(m.error.message || 'Request failed')); else p.resolve(m.result);
       return;
     }
-    if (m.method === 'ui/notifications/tool-result') return show(m.params);
+    if (m.method === 'ui/notifications/tool-result') {
+      // A host may send the same result again (say, after the view updates the model's context).
+      // Drawing it again would start the form over or put the form back over a plan, so skip repeats.
+      let key; try { key = JSON.stringify(m.params); } catch (e) { key = null; }
+      if (key && key === lastHostResult) return;
+      lastHostResult = key;
+      return show(m.params);
+    }
     if (m.method === 'ui/notifications/host-context-changed') return applyTheme(m.params);
     if (m.method === 'ui/resource-teardown' || m.method === 'ping') { if (m.id != null) send({ jsonrpc: '2.0', id: m.id, result: {} }); return; }
     if (m.id != null && m.method) send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found' } });
@@ -87,7 +98,7 @@ function viewMain() {
   request('ui/initialize', {
     protocolVersion: '2026-01-26',
     appCapabilities: { availableDisplayModes: ['inline'] },
-    clientInfo: { name: 'plantnight-view', version: '1.0.0' },
+    clientInfo: { name: 'fortnight-view', version: '1.0.0' },
     capabilities: {},
   }).then((r) => { applyTheme(r && r.hostContext); notify('ui/notifications/initialized'); watchSize(); }).catch(() => { notify('ui/notifications/initialized'); watchSize(); });
 
@@ -106,7 +117,7 @@ function viewMain() {
   const link = (text, url) => h('span', { class: 'linkish', role: 'link', tabindex: 0, onclick: () => request('ui/open-link', { url }).catch(() => {}) }, text);
   const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-  /* ---------- calling Plantnight's tools ---------- */
+  /* ---------- calling Fortnight's tools ---------- */
   let busy = false;
   async function callTool(name, args, what) {
     if (busy) return;
@@ -118,7 +129,7 @@ function viewMain() {
       show(r);
       const text = (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
       request('ui/update-model-context', {
-        content: [{ type: 'text', text: `The person used the Plantnight view (${what}). Use this plan code from now on: ${r.structuredContent && r.structuredContent.plan_code}\n\n${text}` }],
+        content: [{ type: 'text', text: `The person used the Fortnight view (${what}). Use this plan code from now on: ${r.structuredContent && r.structuredContent.plan_code}\n\n${text}` }],
         structuredContent: r.structuredContent,
       }).catch(() => {});
     } catch (e) {
@@ -141,29 +152,63 @@ function viewMain() {
     else if (sc.foods_plant_based && sc.changes) body = progressView(sc);
     else if (sc.menu) body = menuView(sc.menu, (pick) => callTool('adjust_plan', { menu_pick: pick }, 'picked from the menu'));
     else if (sc.plan) body = planView(sc.plan);
-    else body = h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Plantnight');
+    else body = h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Fortnight');
     app.replaceChildren(h('main', {}, body, statusEl,
       code && h('details', { class: 'muted' }, h('summary', {}, 'Your plan code'), h('p', {}, 'It holds your answers, so keep it private. Claude has the latest one.'), h('p', { class: 'code' }, code))));
   }
 
   /* ---------- the questionnaire as a form (get_questionnaire) ---------- */
-  // Built from the connector's QUESTIONNAIRE data, with the browser version's conditions: A2 and C2
-  // only for foods eaten 3+ times a week, B3 only with 2+ reasons, follow-up boxes only after the
-  // matching answer. Everything but A1 can be skipped. Submitting calls recommend_plan.
-  let qAnswers = null, qStep = 0;
+  // Built from the connector's questionnaire data, with the browser version's conditions: A2 and C2
+  // only for foods eaten 3+ times a week (in the short version, only the top 3 or 2 of those),
+  // B3 only with 2+ reasons, follow-up boxes only after the matching answer. Everything but A1 can
+  // be skipped. Submitting calls recommend_plan.
+  let qAnswers = null, qStep = 0, qVersion = null;
+  let toldStep = -1; // the part Claude was last told about, kept across redraws
+  const DRAFT_KEY = 'fortnight.draft.v1';
+  const DRAFT_DAYS = 14;
+  function loadDraft() {
+    try {
+      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || localStorage.getItem('plantnight.draft.v1') || 'null'); // also a draft from before the rename
+      return d && d.answers && Date.now() - (d.savedAt || 0) < DRAFT_DAYS * 864e5 ? d : null;
+    } catch (e) { return null; }
+  }
+  function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); localStorage.removeItem('plantnight.draft.v1'); } catch (e) { /* storage blocked */ } }
   function questionnaireView(sc, result) {
     const sections = sc.sections || [];
-    if (!sections.some((s) => s.id === 'A')) {
-      return h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Plantnight questions');
+    if (!sections.some((s) => s.questions.some((q) => q.id === 'a1'))) {
+      return h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Fortnight questions');
     }
-    if (!qAnswers) { qAnswers = { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {} }; qStep = 0; }
+    if (!qAnswers) { // a draft saved in this app, else answers Claude passed back, else empty
+      const draft = loadDraft();
+      qAnswers = { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {}, ...((draft && draft.answers) || sc.prefill || {}) };
+      qStep = 0;
+      if (draft && draft.version === sc.version) { qVersion = sc.version; qStep = Math.min(draft.step || 0, sections.length - 1); }
+    }
+    const short = sc.version === 'short';
+    if (qVersion !== sc.version) { qVersion = sc.version; qStep = 0; } // answers carry over between versions
     const a = qAnswers;
+    if (typeof a.c3 === 'string') a.c3 = [a.c3]; // from an older draft, when c3 was one pick
     const a1q = sections[0].questions.find((q) => q.id === 'a1');
     const a1Rows = a1q.rows;
     const freqIndex = (label) => a1q.options.findIndex((o) => o.value === label);
     const frequent = () => a1Rows.filter((r) => a.a1[r.id] != null && freqIndex(a.a1[r.id]) >= 2);
-    const box = h('div', { class: 'card main' });
+    // The short version asks about the top foods only: eaten 3+ times a week, by servings × weight.
+    const rk = sc.ranking || { servings: {}, weights: {} };
+    const impact = (r) => (rk.servings[a.a1[r.id]] || 0) * (rk.weights[r.id] || 0);
+    const top = (n) => frequent().map((r, i) => [r, i]).sort(([x, i], [y, j]) => impact(y) - impact(x) || i - j).slice(0, n).map(([r]) => r);
+    const rowsFor = (q) => (q.top ? top(q.top) : frequent());
+    const box = h('div', { class: 'card main', onchange: () => saveDraft(), oninput: () => saveDraft() });
     let errEl;
+    // Keep an unfinished form: in this app's storage when it allows it, and in Claude's context, so
+    // Claude can pass the answers back (get_questionnaire's answers) if the form starts over.
+    function saveDraft() {
+      const out = answersOut();
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ answers: out, step: qStep, version: sc.version, savedAt: Date.now() })); } catch (e) { /* storage blocked */ }
+      if (toldStep !== qStep && Object.keys(out).length) {
+        toldStep = qStep;
+        request('ui/update-model-context', { content: [{ type: 'text', text: `The person is partway through the Fortnight form (part ${qStep + 1} of ${sections.length}, ${sc.version || 'full'} version). Answers so far: ${JSON.stringify(out)}. If the form shows up empty later, call get_questionnaire with these as answers to fill it back in.` }] }).catch(() => {});
+      }
+    }
 
     const pills = (name, options, isOn, onPick, multi) => h('div', { class: 'pills', role: multi ? 'group' : 'radiogroup' },
       options.map((o) => h('label', {}, h('input', { type: multi ? 'checkbox' : 'radio', name, value: String(o.value), checked: isOn(o.value),
@@ -182,15 +227,25 @@ function viewMain() {
         (q.hint || extraHint) && h('p', { class: 'muted' }, [q.hint, extraHint].filter(Boolean).join(' ')), control);
       switch (q.id) {
         case 'a2': {
-          const f = frequent();
+          const f = rowsFor(q);
           if (!f.length) return null;
           return wrap(h('div', {}, f.map((r) => h('div', { class: 'gridrow' }, h('p', { class: 'rowlabel' }, r.label),
             pills(`a2-${r.id}`, q.options, (v) => (a.a2[r.id] || []).includes(v), (v, on) => { a.a2[r.id] = toggle(a.a2[r.id], v, on, q.options); }, true)))));
         }
         case 'c2': {
-          const f = frequent();
+          const f = rowsFor(q);
           if (!f.length) return null;
-          return wrap(gridOf(q, f), 'For the foods you eat 3+ times a week. This matters most for your plan.');
+          return wrap(gridOf(q, f), q.top ? 'For your top foods. This matters most for your plan.' : 'For the foods you eat 3+ times a week. This matters most for your plan.');
+        }
+        case 'likes': case 'dislikes': { // plant foods that stand in for the food affecting the most animals in their week
+          const eaten = a1Rows.filter((r) => impact(r) > 0).sort((x, y) => impact(y) - impact(x));
+          const opts = eaten.length ? ((rk.likes || {})[eaten[0].id] || []) : [];
+          if (!opts.length) return null;
+          const other = q.id === 'likes' ? 'dislikes' : 'likes';
+          return wrap(pills(q.id, opts, (v) => (a[q.id] || []).includes(v), (v, on) => {
+            a[q.id] = toggle(a[q.id], v, on, opts);
+            if (on && (a[other] || []).includes(v)) { a[other] = toggle(a[other], v, false, opts); draw(); } // one or the other
+          }, true));
         }
         case 'b3': {
           const picked = q.options.filter((o) => (a.b2 || []).includes(o.value));
@@ -202,6 +257,7 @@ function viewMain() {
         default:
       }
       if (q.type === 'grid') return wrap(gridOf(q, q.rows));
+      if ((q.type === 'multi' || q.type === 'choice' || q.type === 'scale') && !(q.options || []).length) return null;
       if (q.type === 'multi') {
         return wrap(pills(q.id, q.options, (v) => (a[q.id] || []).includes(v), (v, on) => {
           a[q.id] = toggle(a[q.id], v, on, q.options);
@@ -217,6 +273,12 @@ function viewMain() {
       return null;
     }
 
+    // A question this view can't draw (say, one added after this copy of the view was cached) is
+    // left out rather than stopping the whole part, so Next always works.
+    function safeQuestion(q) {
+      try { return question(q); } catch (e) { return null; }
+    }
+
     function answersOut() {
       const out = {};
       for (const [k, v] of Object.entries(a)) {
@@ -226,8 +288,8 @@ function viewMain() {
         if (typeof v === 'object') { const e = Object.entries(v).filter(([, x]) => x != null && !(Array.isArray(x) && !x.length)); if (e.length) out[k] = Object.fromEntries(e); continue; }
         out[k] = v;
       }
-      const f = new Set(frequent().map((r) => r.id));
-      for (const k of ['a2', 'c2']) if (out[k]) { for (const id of Object.keys(out[k])) if (!f.has(id)) delete out[k][id]; if (!Object.keys(out[k]).length) delete out[k]; }
+      const qs = sections.flatMap((s) => s.questions);
+      for (const k of ['a2', 'c2']) if (out[k]) { const q = qs.find((x) => x.id === k); const f = new Set((q ? rowsFor(q) : []).map((r) => r.id)); for (const id of Object.keys(out[k])) if (!f.has(id)) delete out[k][id]; if (!Object.keys(out[k]).length) delete out[k]; }
       if (!['partly', 'gaveup'].includes(out.c4)) delete out.c4why;
       if (out.d4 !== 'yes') delete out.d4what;
       if (out.b3 && !(out.b2 || []).includes(out.b3)) delete out.b3;
@@ -240,19 +302,29 @@ function viewMain() {
       errEl = h('p', { class: 'err', role: 'alert' });
       const next = () => {
         if (s.id === 'A' && a1Rows.some((r) => a.a1[r.id] == null)) { errEl.textContent = 'Pick a number for every food in the first question (0 is fine).'; return; }
-        if (last) { callTool('recommend_plan', { answers: answersOut(), today: localDate() }, 'filled in the questionnaire'); return; }
-        qStep += 1; draw();
+        if (last) { callTool('recommend_plan', { answers: answersOut(), today: localDate() }, 'filled in the questionnaire').then(() => { if (code) clearDraft(); }); return; }
+        qStep += 1;
+        try { draw(); } catch (e) { qStep -= 1; draw(); errEl.textContent = 'Something went wrong showing the next part. You can answer in the chat instead.'; }
       };
+      saveDraft();
       box.replaceChildren(...[
         h('p', { class: 'steps' }, `Part ${qStep + 1} of ${sections.length}`),
         h('h1', {}, s.title), s.intro && h('p', { class: 'muted' }, s.intro),
-        ...s.questions.map(question),
+        ...s.questions.map(safeQuestion),
         errEl,
         h('div', { class: 'nav' },
           qStep > 0 && h('button', { class: 'secondary', onclick: () => { qStep -= 1; draw(); } }, 'Back'),
           h('button', { onclick: next }, last ? 'Get my plan' : 'Next')),
-        s.id === 'A' && h('p', { class: 'muted' }, 'Only the first question is needed; skip anything else. You can also answer in the chat instead.'),
+        qStep === 0 && h('p', { class: 'muted' }, 'Only the first question is needed; skip anything else. You can also answer in the chat instead.'),
+        short && qStep === 0 && h('p', {}, h('button', { class: 'secondary', onclick: fullVersion }, 'Answer a few more for a better fit')),
       ].filter(Boolean));
+    }
+    // Switches to the full questionnaire; the answers so far carry over.
+    async function fullVersion() {
+      try {
+        const r = await request('tools/call', { name: 'get_questionnaire', arguments: { version: 'full' } });
+        if (r && !r.isError) show(r);
+      } catch (e) { errEl.textContent = 'That didn’t load. You can also answer in the chat.'; }
     }
     draw();
     return box;
@@ -285,10 +357,38 @@ function viewMain() {
               h('button', { onclick: () => callTool('adjust_plan', { if_then: { if: ifInput.value.trim(), then: thenInput.value.trim() } }, 'changed the if-then line') }, 'Save'),
               h('button', { class: 'secondary', onclick: () => { editing = false; draw(); } }, 'Cancel'))
             : h('p', {}, `If ${p.if_then.if}, then ${p.if_then.then}. `, h('button', { class: 'link', onclick: () => { editing = true; draw(); } }, 'Change it'))),
-        p.support && h('div', {}, h('h3', {}, p.support.title), h('ul', {}, (p.support.tips || []).map((t) => h('li', {}, t))), p.support.extra && h('p', { class: 'muted' }, p.support.extra)));
+        p.support && h('div', {}, h('h3', {}, p.support.title), h('ul', {}, (p.support.tips || []).map((t) => h('li', {}, t))), p.support.extra && h('p', { class: 'muted' }, p.support.extra)),
+        askNextView(p.ask_next));
     };
     draw();
     return box;
+  }
+
+  // Tap to ask Claude in the chat: sends the question as the person's own message.
+  function askNextView(qs) {
+    if (!qs || !qs.length) return null;
+    const note = h('p', { class: 'muted', role: 'status' });
+    // Hosts built on the MCP Apps SDK take content as a list of blocks; the spec's text shows a single
+    // block. Send the list first and fall back to the single block if the host rejects it.
+    const ask = (q) => {
+      const text = { type: 'text', text: q };
+      note.textContent = 'Sending…';
+      request('ui/message', { role: 'user', content: [text] })
+        .catch(() => request('ui/message', { role: 'user', content: text }))
+        .then(() => { note.textContent = 'Asked in the chat.'; })
+        .catch(async (e) => {
+          // The app won't post it for us: tell Claude what they picked, and copy it so they can paste it.
+          request('ui/update-model-context', { content: [{ type: 'text', text: `In the Fortnight view, the person tapped this question to ask next: “${q}”. If their next message is short (like “yes” or “that one”), answer this question.` }] }).catch(() => {});
+          let copied = false;
+          try { await navigator.clipboard.writeText(q); copied = true; } catch (err) { /* clipboard blocked in this frame */ }
+          const why = e && e.message ? ` (${e.message})` : '';
+          note.textContent = copied
+            ? `Copied. Paste it in the chat to ask it.${why ? ` This app doesn’t let Fortnight post it for you${why}.` : ''}`
+            : `This app doesn’t let Fortnight post it for you${why}. Type it in the chat, or just say “yes”: “${q}”`;
+        });
+    };
+    return h('div', { class: 'asknext' }, h('h3', {}, 'Ask next'),
+      h('div', { class: 'pills' }, qs.map((q) => h('button', { class: 'secondary', onclick: () => ask(q) }, q))), note);
   }
 
   function reasonPicker(onPick, onCancel) {
@@ -349,7 +449,7 @@ function viewMain() {
 
   function progressView(sc) {
     return h('div', {},
-      h('div', { class: 'card main' }, h('h1', {}, 'Your Plantnight progress'),
+      h('div', { class: 'card main' }, h('h1', {}, 'Your Fortnight progress'),
         h('p', {}, `${sc.foods_plant_based.done} of ${sc.foods_plant_based.total} foods are fully plant-based for you`, sc.servings_replaced_per_week ? `, and about ${sc.servings_replaced_per_week} servings a week are swapped for plant foods.` : '.'),
         h('ul', {}, sc.changes.map((c) => h('li', {}, cap(c.change), h('span', { class: 'muted' }, ` · since ${c.since} · week ${c.week}${c.habit ? ' · now a habit' : ''}`))))),
       sc.plan && h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Your first change'), h('p', {}, sc.plan.headline), ideasLine(sc.plan.ideas)),
@@ -405,5 +505,14 @@ function viewMain() {
 // __name: Cloudflare's bundler (esbuild keepNames) can add __name(...) calls inside viewMain, so the
 // inlined copy needs a stand-in.
 export function viewHtml() {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Plantnight</title><style>${CSS}</style></head><body><div id="app"><main><p class="muted">Loading your plan…</p></main></div><script>var __name = function (f) { return f; };(${viewMain.toString()})();</script></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fortnight</title><style>${CSS}</style></head><body><div id="app"><main><p class="muted">Loading your plan…</p></main></div><script>var __name = function (f) { return f; };(${viewMain.toString()})();</script></body></html>`;
 }
+
+function fnv1a(str) {
+  let x = 0x811c9dc5;
+  for (let i = 0; i < str.length; i += 1) { x ^= str.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; }
+  return x.toString(36);
+}
+export const VIEW_URI = `${VIEW_BASE}-${fnv1a(viewHtml())}`;
+// The pre-rename address (ui://plantnight/app…) is still served, for apps that kept it.
+export const isViewUri = (uri) => typeof uri === 'string' && [VIEW_BASE, 'ui://plantnight/app'].some((b) => uri === b || uri.startsWith(`${b}-`));

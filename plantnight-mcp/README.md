@@ -1,11 +1,16 @@
-# Plantnight MCP connector
+# Fortnight MCP connector
 
-Plantnight as a connector for Claude and other AI apps that support MCP. People answer the questionnaire in conversation, get their plan, check in weekly and add next changes, with the same rules as the [browser version](../kind-eating-questionnaire/) (it imports `score.js` and `backup.js` from there).
+Fortnight as a connector for Claude and other AI apps that support MCP. People answer the questionnaire in conversation, get their plan, check in weekly and add next changes, with the same rules as the [browser version](../kind-eating-questionnaire/) (it imports `score.js` and `backup.js` from there).
 
 - **Endpoint:** `https://plantnight.ananyaj74-ai.workers.dev/mcp` (Streamable HTTP, JSON responses, stateless).
-- **Tools:** `get_questionnaire`, `recommend_plan`, `adjust_plan`, `check_in`, `next_change`, `progress`, `explain`. Prompts: Start Plantnight, Weekly check-in, What should I order? Resources: `plantnight://method`, `plantnight://questionnaire`, `plantnight://guidelines`.
+- **Tools:** `get_questionnaire`, `recommend_plan`, `adjust_plan`, `check_in`, `next_change`, `progress`, `explain`. Prompts: Start Fortnight, Weekly check-in, What should I order? Resources: `fortnight://method`, `fortnight://questionnaire`, `fortnight://guidelines`.
 - **State:** none on the server. Each tool returns a `plan_code`, which is the browser version's progress code, so `#restore=<code>` opens the same plan on the web page and a web progress link works as a plan code. The code is compressed, not encrypted.
-- **Interactive view (optional):** `ui://plantnight/app` (MCP Apps, spec 2026-01-26) draws the questionnaire as a form (tap-to-answer choices, one section at a time, with the browser version's conditions; submitting calls `recommend_plan`), the plan card, check-in form and feedback, next-change steps and progress, and calls the tools itself. Apps without MCP Apps get the same results as text.
+- **Short questionnaire (default):** `get_questionnaire` returns the core questions (a1, d1, d2, c2 and a2 for the top 3 foods, which of 8 plant foods they like and which aren't for them, where they eat besides home, what might get in the way, one main reason, d4), and `recommend_plan` lists the follow-ups that apply (taste, where they eat, who cooks, past attempts), which go to `adjust_plan` as `add_answers` without changing the food. `version: "full"` returns sections A–D. Answers from either version work, so plan codes are unaffected.
+- **Unfinished forms:** the view keeps a draft in the app's storage when it allows it (cleared once a plan is made, kept 14 days) and puts the answers so far in Claude's context, so Claude can pass them back to `get_questionnaire` as `answers` to fill the form in again.
+- **View updates:** the view's address (`ui://fortnight/app-<hash>`) changes whenever the view's code does, so apps that cache views by address load the new one. The plain and older addresses still serve the current view, every choice question carries an `options` list (empty when the view fills it in), and a question the view can't draw is left out rather than blocking Next. Repeated tool results from the host are ignored, so a form in progress or a plan isn't redrawn over.
+- **End-to-end check:** `npm run e2e` walks the short and full questionnaires in a sandboxed iframe with a stand-in host, through to the plan and an Ask next tap. It also runs with a host that re-sends results on every context update, and with the view from an earlier commit (`E2E_OLD_REF`, default `HEAD~1`) fed today's data.
+- **Ask next:** each plan card carries up to 4 questions chosen for what's likely hardest for the person (their barrier, where they eat, a routine change, then the plan). The view shows them as buttons that send the question to the chat (`ui/message`); the text result lists them.
+- **Interactive view (optional):** `ui://fortnight/app` (MCP Apps, spec 2026-01-26) draws the questionnaire as a form (tap-to-answer choices, one section at a time, with the browser version's conditions; submitting calls `recommend_plan`), the plan card, check-in form and feedback, next-change steps and progress, and calls the tools itself. Apps without MCP Apps get the same results as text.
 - **Rate limit:** 60 requests a minute per IP (`[[ratelimits]] PER_IP` in `wrangler.toml`), approximate and per Cloudflare location.
 - **Usage counts:** anonymous, in Workers Analytics Engine (`[[analytics_engine_datasets]] USAGE`, dataset `plantnight_usage`). One data point per connection or tool call: `blob1` event (`connect` or `tool`), `blob2` the app's self-reported name or the tool's name, `blob3` outcome (`ok`, `input_error`, `error`), `blob4` country. No answers, plan codes or IP addresses, and nothing links two calls. Kept 3 months.
 - **Old plan codes keep working.** When the saved format changes, raise `BACKUP_VERSION` in `backup.js` and add an upgrade from the previous version to `UPGRADES`; every older code is upgraded step by step. Only codes from a newer version are refused, with a message.
@@ -37,3 +42,14 @@ ORDER BY n DESC
 ```
 
 `connect` rows count conversations by app (Claude, ChatGPT and others name themselves when they connect); `tool` rows count plans started (`recommend_plan`), check-ins, next changes and so on. Tool calls made from the interactive view are counted too.
+
+## Directory listing (draft)
+
+- **Name:** Fortnight
+- **Tagline:** One small plant-based change at a time, sized to fit you.
+- **Description:** Fortnight helps you eat fewer animal products without going all-in. Answer a few quick questions about what you eat and what gets in the way, and get one change to try for two weeks, like skipping chicken at lunch, starting with the foods that affect the most animals. Weekly check-ins help you adjust, turn changes into habits and add the next step only when you're ready. Ask what to order or cook and Claude follows your plan. No account, and nothing is stored on the server.
+- **Categories:** Health and wellness; Food and drink; Lifestyle.
+- **Example prompts:** "Help me eat less meat without going vegan." · "Start Fortnight." · "It's time for my weekly Fortnight check-in." · "What should I order at Chipotle on my Fortnight plan?" · "Why did Fortnight start me with chicken?"
+- **Authentication:** none. **Test details:** no account needed; start with "Start Fortnight" and answer a few questions.
+- **Privacy policy:** https://plantnight.ananyaj74-ai.workers.dev/privacy
+- **Still needed:** a public help page, a support contact, an icon, screenshots of the interactive view, and the allowed link addresses for recipe links.

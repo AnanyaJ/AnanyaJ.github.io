@@ -4,20 +4,22 @@ import {
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
-} from './score.js?v=2026-12-04c'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-04c';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-04c';
-const NEWER = 'That was saved by a newer version of Plantnight. Reload this page to get the latest version, then try again.';
+  topFoods, likeOptions,
+} from './score.js?v=2026-12-27b'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-27b';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27b';
+const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
 
 const KEY = 'platecheck.v1'; // from the old name; kept so saved answers survive the rename
-const blank = () => ({ answers: { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {} }, step: 0, view: 'intro', log: {}, checkins: {} });
+const blank = () => ({ answers: { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {} }, step: 0, view: 'intro', log: {}, checkins: {}, version: 'short' });
 
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.answers) return { ...blank(), ...s };
+    // Saved before the quick version existed: one already under way stays on the full version.
+    if (s && s.answers) return { ...blank(), version: s.plannedAt || s.step > 0 ? 'full' : 'short', ...s };
   } catch { /* storage unavailable */ }
   return blank();
 }
@@ -126,7 +128,7 @@ const frequent = () => PRODUCTS.filter((p) => (A().a1[p.id] ?? -1) >= 2);
 
 /* ---------- questionnaire sections ---------- */
 
-const STEPS = [
+const FULL_STEPS = [
   {
     title: 'What you eat now',
     intro: 'Roughly what you eat now, and where.',
@@ -233,13 +235,112 @@ const STEPS = [
   },
 ];
 
+// The quick version: the same core questions as the connector's short version, about two minutes.
+// Its answers go straight into the full version's fields, so switching either way keeps them.
+const topN = (n) => topFoods(A().a1, n).map((id) => byId[id]);
+const EAT_OUT = [['none', 'Hardly anywhere else'], ['takeout', 'Takeout or delivery'], ['restaurant', 'Restaurants'], ['cafeteria', 'A work or school cafeteria']];
+const SHORT_REASONS = REASONS.map(([v, l]) => [v, v === 'animals' ? 'How farm animals are treated' : l]);
+function eatOut(a) {
+  const e = Object.entries(a.a3 || {}).filter(([, v]) => v != null);
+  if (e.length === 1 && e[0][0] === 'home' && e[0][1] === 4) return 'none';
+  const pick = e.find(([k, v]) => k !== 'home' && v === 3);
+  return e.length === 1 && pick ? pick[0] : undefined;
+}
+// Likes and dislikes over the same few plant foods; ones shown but picked in neither count as "Not sure".
+function likesQuestion(a, which) {
+  const opts = likeOptions(a.a1);
+  if (!opts.length) return null;
+  const options = opts.map((id) => [id, PLANT_FOODS.find(([k]) => k === id)[1]]);
+  const want = which === 'like' ? 'like' : 'dislike';
+  return checks(`short-${which}`, options, opts.filter((id) => a.a6[id] === want), (picked) => {
+    for (const id of opts) {
+      if (picked.includes(id)) a.a6[id] = want;
+      else if (a.a6[id] === want || a.a6[id] == null) a.a6[id] = 'unsure';
+    }
+  });
+}
+// Like q(), without the question code in the label (the quick version doesn't number its questions).
+const sq = (code, prompt, hint, body, error) => { const f = q(code, prompt, hint, body, error); f.querySelector('legend').textContent = prompt; return f; };
+const SHORT_STEPS = [
+  {
+    title: 'What you eat now',
+    intro: 'Roughly what you eat in a typical week.',
+    errors: FULL_STEPS[0].errors,
+    render(a, e) {
+      return [sq('A1', 'In a typical week, how many times do you eat each of these?', null,
+        grid(PRODUCTS.map((p) => [p.id, p.label]), freqOpts, (id) => a.a1[id], (id, v) => { a.a1[id] = v; }, 'a1'), e.A1)];
+    },
+  },
+  {
+    title: 'Where you are now',
+    intro: 'So the first step is the right size for you.',
+    errors: FULL_STEPS[3].errors,
+    render(a, e) {
+      return [
+        sq('D1', 'Which best describes you right now?', null, radios('d1', STAGES, a.d1, (v) => { a.d1 = v; }, { stack: true }), e.D1),
+        sq('D2', 'Which kind of change suits you best?', null,
+          radios('d2', [['one', 'Cut one food completely'], ['meal', 'Make one meal of the day plant-based']], a.d2, (v) => { a.d2 = v; }, { stack: true })),
+      ];
+    },
+  },
+  {
+    title: 'Your top foods',
+    intro: 'The foods that matter most for your plan.',
+    errors() { return {}; },
+    render(a) {
+      const top = topN(3);
+      if (!top.length) return [h('p', {}, 'You don’t eat any of these 3 or more times a week, so there’s nothing to ask here. On to the last part.')];
+      return [
+        sq('C2', 'How hard would it be to skip each of these for two weeks?', '1 = very easy, 5 = very hard. This matters most for your plan.',
+          grid(top.map((p) => [p.id, p.label]), scale5, (id) => a.c2[id], (id, v) => { a.c2[id] = v; }, 'c2')),
+        sq('A2', 'At which meals do you usually eat these?', null,
+          h('table', { class: 'grid' }, h('tbody', {}, top.map((p) => h('tr', {},
+            h('th', { class: 'rowlabel', scope: 'row' }, p.label),
+            h('td', {}, checks(`a2-${p.id}`, MEALS.map((m) => [m, m]), a.a2[p.id], (v) => { a.a2[p.id] = v; }))))))),
+      ];
+    },
+  },
+  {
+    title: 'A few last things',
+    intro: 'Nearly there.',
+    errors() { return {}; },
+    render(a) {
+      const likes = likesQuestion(a, 'like');
+      return [
+        likes && sq(null, 'Which of these do you already like?', 'Tick any. Your ideas will lean on them.', likes),
+        likes && sq(null, 'Any of these that aren’t for you?', 'We’ll never suggest them.', likesQuestion(a, 'dislike')),
+        sq(null, 'Besides home cooking, where do you eat most often?', null,
+          radios('eatout', EAT_OUT, eatOut(a), (v) => { a.a3 = v === 'none' ? { home: 4 } : { [v]: 3 }; }, { stack: true })),
+        sq('C3', 'What might get in the way?', 'Tick all that apply.', checks('c3', BARRIERS, a.c3, (v) => { a.c3 = v; })),
+        sq(null, 'If you ate fewer animal products, what would be your main reason?', null,
+          radios('reason', SHORT_REASONS, a.b3 ?? (a.b2 || [])[0], (v) => {
+            a.b2 = [v]; a.b3 = v;
+            // "How farm animals are treated" also counts as strongly agreeing with B4, until they pick another reason.
+            if (v === 'animals') { if (a.b4 == null) { a.b4 = 5; state.b4FromReason = true; } }
+            else if (state.b4FromReason) { delete a.b4; delete state.b4FromReason; }
+          }, { stack: true })),
+        sq('D3', 'Anything in the next 2 weeks that changes your routine?', 'Travel, holidays, a move, a new job…', [
+          radios('d4', [['yes', 'Yes'], ['no', 'No']], a.d4, (v) => { a.d4 = v; }),
+          a.d4 === 'yes' && h('div', { style: 'margin-top:0.5rem' },
+            h('label', { for: 'd4what', class: 'muted' }, 'What is it?'),
+            textBox('d4what', a.d4what, (v) => { a.d4what = v; }, { multiline: false, placeholder: 'e.g. a trip next week' })),
+        ]),
+      ];
+    },
+  },
+];
+// New questionnaires start on the quick version (see load() for ones saved before it existed).
+const isShort = () => state.version !== 'full';
+const steps = () => (isShort() ? SHORT_STEPS : FULL_STEPS);
+function switchVersion(short) { state.version = short ? 'short' : 'full'; go('step', 0); }
+
 /* ---------- views ---------- */
 
 const VIEWS = {
   intro() {
     const has = !!state.plannedAt;
     return [
-      h('p', {}, 'About 20 questions in four short parts, around six minutes. At the end you’ll get one change to try for two weeks, chosen to do the most for animals while still fitting your life.'),
+      h('p', {}, 'A few quick questions, about two minutes, and you can skip most of them. At the end you’ll get one change to try for two weeks, chosen to do the most for animals while still fitting your life. Want the best fit? You can answer more questions as you go.'),
       h('p', { class: 'muted' }, 'Your answers stay on this device. Nothing is sent anywhere.'),
       h('p', { class: 'muted' }, 'Saved your progress before, or started in Claude? Open your progress link, ', restoreFilePicker('restore from a backup file'), ', or paste your plan code:'),
       h('div', { class: 'ifthen', style: 'grid-template-columns: 1fr auto' },
@@ -252,12 +353,14 @@ const VIEWS = {
             h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in'),
             h('button', { class: 'secondary', onclick: startOver }, 'Start over')]
           : h('button', { onclick: () => go('step', 0) }, state.answers.a1 && Object.keys(state.answers.a1).length ? 'Continue' : 'Start')),
+      useInClaude(),
     ];
   },
 
   step() {
     const i = state.step;
-    const s = STEPS[i];
+    const STEPS = steps();
+    const s = STEPS[Math.min(i, STEPS.length - 1)];
     const a = A();
     const e = showErrors ? s.errors(a) : {};
     return [
@@ -280,6 +383,9 @@ const VIEWS = {
             else { state.plannedAt = todayISO(); state.startDate ??= todayISO(); state.ifThen = null; resetChoice(); go('results'); }
           },
         }, i < STEPS.length - 1 ? 'Next' : 'See my plan')),
+      isShort()
+        ? h('p', { class: 'muted' }, 'Want a plan that fits even better? ', h('button', { class: 'linkbtn', onclick: () => switchVersion(false) }, 'Answer more questions'), ' (about six minutes; your answers so far carry over).')
+        : h('p', { class: 'muted' }, 'Short on time? ', h('button', { class: 'linkbtn', onclick: () => switchVersion(true) }, 'Switch to the quick version'), ' (about two minutes; your answers carry over).'),
     ];
   },
 
@@ -618,13 +724,13 @@ async function copyLink() {
 }
 async function emailLink() {
   const link = await progressLink();
-  location.href = `mailto:?subject=${encodeURIComponent('My Plantnight progress')}&body=${encodeURIComponent(`Open this link to pick up where I left off:\n\n${link}`)}`;
+  location.href = `mailto:?subject=${encodeURIComponent('My Fortnight progress')}&body=${encodeURIComponent(`Open this link to pick up where I left off:\n\n${link}`)}`;
 }
 function downloadBackup() {
   const data = backupData(state);
   state.lastBackup = data.savedAt; save();
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
-  const link = h('a', { href: URL.createObjectURL(blob), download: `plantnight-backup-${todayISO()}.json` });
+  const link = h('a', { href: URL.createObjectURL(blob), download: `fortnight-backup-${todayISO()}.json` });
   document.body.append(link); link.click(); link.remove();
   render();
 }
@@ -644,13 +750,13 @@ function restoreFilePicker(label) {
       const file = e.target.files?.[0];
       if (!file) return;
       try { if (applyBackup(checkBackup(JSON.parse(await file.text())))) { history.replaceState(null, '', location.pathname); } }
-      catch (e) { flash = e instanceof NewerVersionError ? NEWER : 'That file isn’t a Plantnight backup this page can read.'; }
+      catch (e) { flash = e instanceof NewerVersionError ? NEWER : 'That file isn’t a Fortnight backup this page can read.'; }
       render();
     },
   });
   return h('span', {}, input, h('button', { class: 'linkbtn', onclick: () => input.click() }, label));
 }
-// The Plantnight MCP connector's address (plantnight-mcp/ in this repo), once it's deployed.
+// The Fortnight MCP connector's address (plantnight-mcp/ in this repo), once it's deployed.
 const CONNECTOR_URL = 'https://plantnight.ananyaj74-ai.workers.dev/mcp';
 
 let claudeMsg = null;
@@ -658,8 +764,8 @@ async function copyForClaude() {
   const data = backupData(state);
   state.lastBackup = data.savedAt; save();
   const code = await encodeBackup(data);
-  const ok = await copyText(`Continue my Plantnight plan. My plan code: ${code}`);
-  claudeMsg = ok ? 'Copied. Paste it into a chat in Claude with the Plantnight connector turned on.' : 'Your browser didn’t allow copying. Use “Copy my progress link” below instead: Claude accepts that too.';
+  const ok = await copyText(`Continue my Fortnight plan. My plan code: ${code}`);
+  claudeMsg = ok ? 'Copied. Paste it into a chat in Claude with the Fortnight connector turned on.' : 'Your browser didn’t allow copying. Use “Copy my progress link” below instead: Claude accepts that too.';
   render();
 }
 async function openPastedCode() {
@@ -670,10 +776,28 @@ async function openPastedCode() {
   catch (e) { claudeMsg = e instanceof NewerVersionError ? NEWER : 'That plan code didn’t work. It may have been cut short when it was copied.'; }
   render();
 }
+// On the first page: how to use Fortnight in Claude instead of on this page.
+let addressMsg = null;
+function useInClaude() {
+  if (!CONNECTOR_URL) return null;
+  return h('section', { class: 'in-claude', style: 'margin-top:3rem' },
+    h('h3', {}, 'Or use it in Claude'),
+    h('p', {}, 'Fortnight also works as a connector in Claude: the same questions, plan and weekly check-ins, in a chat.'),
+    h('ol', {},
+      h('li', {}, 'In Claude, open Settings → Connectors and add a custom connector. Name it Fortnight and paste in this address: ', h('code', {}, CONNECTOR_URL),
+        h('div', { class: 'actions', style: 'margin-top:0.5rem' }, h('button', { class: 'secondary', onclick: async () => {
+          addressMsg = (await copyText(CONNECTOR_URL)) ? 'Copied.' : 'Your browser didn’t allow copying. Select the address above instead.'; render();
+        } }, 'Copy the address')),
+        addressMsg && h('p', { role: 'status' }, addressMsg)),
+      h('li', {}, 'Start a new chat with the Fortnight connector turned on, and say “Start Fortnight”.'),
+      h('li', {}, 'Answer the questions in the form Claude shows, or right in the chat. Claude gives you your plan and can check in with you each week.')),
+    h('p', { class: 'muted' }, 'Started here and want to move to Claude, or the other way round? Your plan code works in both: paste it in above, or in a chat.'));
+}
+
 function continueInClaude() {
   return h('div', {},
     h('h3', {}, 'Continue in Claude'),
-    h('p', {}, 'Plantnight also works as a connector in Claude, so you can do your check-ins and next changes in a chat. Copy your plan and paste it in to pick up where you left off.',
+    h('p', {}, 'Fortnight also works as a connector in Claude, so you can do your check-ins and next changes in a chat. Copy your plan and paste it in to pick up where you left off.',
       CONNECTOR_URL ? [' To set it up, add a custom connector in Claude with this address: ', h('code', {}, CONNECTOR_URL), '.'] : ''),
     h('div', { class: 'actions' }, h('button', { class: 'secondary', onclick: copyForClaude }, 'Copy for Claude')),
     claudeMsg && h('p', { role: 'status' }, claudeMsg),
@@ -778,6 +902,7 @@ function resultActions() {
   return h('div', { class: 'actions', style: 'margin-top:2.5rem' },
     state.view !== 'results' && state.plannedAt && h('button', { class: 'secondary', onclick: () => go('results') }, 'Back to my plan'),
     h('button', { class: 'secondary', onclick: () => go('step', 0) }, 'Edit my answers'),
+    isShort() && h('button', { class: 'secondary', onclick: () => switchVersion(false) }, 'Answer more questions for a better fit'),
     h('button', { class: 'secondary', onclick: startOver }, 'Start over'));
 }
 
@@ -810,17 +935,17 @@ function downloadICS(p) {
   const compact = (iso) => iso.replaceAll('-', '');
   const esc = (s) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}@plantnight`;
+  const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}@fortnight`;
   const ifThen = state.ifThen || p.ifThen;
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plantnight//EN', 'CALSCALE:GREGORIAN'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fortnight//EN', 'CALSCALE:GREGORIAN'];
   lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${compact(addDays(start, 7))}`, `DTEND;VALUE=DATE:${compact(addDays(start, 8))}`, 'RRULE:FREQ=WEEKLY',
-    `SUMMARY:${esc('Plantnight: weekly check-in')}`,
+    `SUMMARY:${esc('Fortnight: weekly check-in')}`,
     `DESCRIPTION:${esc(`A few quick questions on how your change is going: ${url}?checkin\nYour plan for tricky moments: if ${ifThen.if}, then ${ifThen.then}.`)}`,
     'END:VEVENT');
   lines.push('END:VCALENDAR');
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
-  const link = h('a', { href: URL.createObjectURL(blob), download: 'plantnight-reminders.ics' });
+  const link = h('a', { href: URL.createObjectURL(blob), download: 'fortnight-reminders.ics' });
   document.body.append(link); link.click(); link.remove();
 }
 

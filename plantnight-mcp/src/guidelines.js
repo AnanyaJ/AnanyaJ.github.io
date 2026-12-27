@@ -1,9 +1,9 @@
-// The full eating rules, served as plantnight://guidelines. Each plan result carries the
+// The full eating rules, served as fortnight://guidelines. Each plan result carries the
 // person-specific version (tools.js, eatingGuidelines).
 export function eatingGuidelinesReference() {
-  return `# Plantnight eating guidelines
+  return `# Fortnight eating guidelines
 
-Plantnight has no restaurant or recipe tools. Every plan result carries a short set of eating guidelines, and the AI applies them wherever the person eats: a chain, a sit-down restaurant, a cafeteria or at home.
+Fortnight has no restaurant or recipe tools. Every plan result carries a short set of eating guidelines, and the AI applies them wherever the person eats: a chain, a sit-down restaurant, a cafeteria or at home.
 
 ## Levels
 
@@ -29,6 +29,6 @@ Check a chain’s current menu with web search when you can, and say when you’
 
 ## Health
 
-Plantnight doesn’t give medical advice. If something sounds like a health issue, suggest a doctor or dietitian.
+Fortnight doesn’t give medical advice. If something sounds like a health issue, suggest a doctor or dietitian.
 `;
 }

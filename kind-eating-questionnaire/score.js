@@ -1,4 +1,4 @@
-// Plantnight scoring: pure functions, no DOM. Imported by app.js and testable in Node.
+// Fortnight scoring: pure functions, no DOM. Imported by app.js and testable in Node.
 
 export const FREQ = [
   { label: '0', mid: 0 },
@@ -113,6 +113,16 @@ export function rankProducts(a) {
     .sort((x, y) => y.score - x.score || (y.liked - x.liked) || y.impact - x.impact);
 }
 
+// The short questionnaire asks C2 and A2 only about someone's top foods: those eaten 3+ times a
+// week, ranked by servings × weight before ease is known (ties keep the list's order).
+export function topFoods(a1, n) {
+  return PRODUCTS.map((p) => ({ p, impact: servings(a1?.[p.id]) * p.weight, s: servings(a1?.[p.id]) }))
+    .filter((x) => x.s >= 4)
+    .sort((x, y) => y.impact - x.impact)
+    .slice(0, n)
+    .map((x) => x.p.id);
+}
+
 export function topBarrier(c3) {
   const picked = new Set(c3 || []);
   return BARRIER_ORDER.find((b) => picked.has(b)) || null;
@@ -122,6 +132,22 @@ export function topBarrier(c3) {
 // Dairy gets only its own swaps: tofu or lentils are no stand-in for milk or cheese.
 const DAIRY = ['milk', 'cheese'];
 const GENERAL = [['tofu', 'tofu'], ['tempeh', 'tempeh'], ['seitan', 'seitan'], ['lentils', 'lentil'], ['beans', 'bean'], ['chickpeas', 'chickpea']];
+
+// The short questionnaire's "Which of these do you already like?": 8 plant foods, so there's plenty
+// to choose from. The food affecting the most animals in their week gets its own swaps first, then
+// the plant foods most people know (dairy alternatives first for milk and cheese).
+const POPULAR = ['tofu', 'chickpea', 'bean', 'lentil', 'mushroom', 'hummus', 'peanut', 'plantmeat', 'tempeh', 'seitan', 'oatmilk', 'soymilk', 'plantyogurt', 'plantcheese', 'nutyeast', 'jackfruit'];
+const DAIRY_ALTS = ['oatmilk', 'soymilk', 'plantyogurt', 'plantcheese', 'nutyeast'];
+export const LIKE_COUNT = 8;
+export function likeOptions(a1) {
+  const top = PRODUCTS.filter((p) => servings(a1?.[p.id]) > 0).sort((x, y) => servings(a1[y.id]) * y.weight - servings(a1[x.id]) * x.weight)[0];
+  return top ? likeOptionsFor(top) : [];
+}
+export function likeOptionsFor(product) {
+  const ids = [...new Set(product.swaps.map(([, f]) => f))];
+  for (const f of [...(DAIRY.includes(product.id) ? DAIRY_ALTS : []), ...POPULAR]) if (!ids.includes(f)) ids.push(f);
+  return ids.slice(0, LIKE_COUNT);
+}
 
 const usable = (a6, f) => pref(a6, f) !== 'dislike';
 const labels = (xs) => [...new Set(xs.map(([label]) => label))];

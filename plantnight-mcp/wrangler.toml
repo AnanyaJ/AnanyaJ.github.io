@@ -1,4 +1,4 @@
-# Plantnight MCP connector. Deploy with Cloudflare Workers Builds (connect this repo, root directory
+# Fortnight MCP connector. Deploy with Cloudflare Workers Builds (connect this repo, root directory
 # plantnight-mcp) or `npx wrangler deploy` from this folder.
 name = "plantnight"
 main = "src/worker.js"

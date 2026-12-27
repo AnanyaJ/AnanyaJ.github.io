@@ -1,13 +1,14 @@
-// The Plantnight design doc's test cases, run through the connector's tools. Run with: node --test plantnight-mcp/test/*.test.mjs
+// The Fortnight design doc's test cases, run through the connector's tools. Run with: node --test plantnight-mcp/test/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
+import { VIEW_URI } from '../src/view.js';
 import { FREQ, buildPlan, alternativeFor } from '../../kind-eating-questionnaire/score.js';
 import { decodeBackup, encodeBackup, backupData } from '../../kind-eating-questionnaire/backup.js';
 
 let nextId = 1;
 async function post(body, headers = {}) {
-  return worker.fetch(new Request('https://plantnight.test/mcp', {
+  return worker.fetch(new Request('https://fortnight.test/mcp', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify(body),
   }));
 }
@@ -26,6 +27,11 @@ async function ok(name, args) {
   assert.ok(!r.isError, r.content[0].text);
   return r.structuredContent;
 }
+async function bad(name, args, re) {
+  const r = await call(name, args);
+  assert.equal(r.isError, true, name);
+  assert.match(r.content[0].text, re);
+}
 // Design-doc answers use A1 indexes; the connector takes the labels (or times a week).
 const withLabels = (a) => ({ ...a, a1: Object.fromEntries(Object.entries(a.a1).map(([k, i]) => [k, FREQ[i].label])) });
 
@@ -36,9 +42,9 @@ const week = (n) => { const d = new Date(`${T0}T00:00:00Z`); d.setUTCDate(d.getU
 
 /* ---------- protocol ---------- */
 
-test('initialize names the server Plantnight and sends instructions', async () => {
+test('initialize names the server Fortnight and sends instructions', async () => {
   const { result } = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
-  assert.equal(result.serverInfo.name, 'Plantnight');
+  assert.equal(result.serverInfo.name, 'Fortnight');
   assert.equal(result.protocolVersion, '2025-06-18');
   assert.match(result.instructions, /plan_code/);
   assert.ok(result.capabilities.tools && result.capabilities.prompts && result.capabilities.resources);
@@ -48,12 +54,12 @@ test('initialize names the server Plantnight and sends instructions', async () =
 
 test('notifications get 202, GET gets 405, bad JSON gets a parse error', async () => {
   assert.equal((await post({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
-  assert.equal((await worker.fetch(new Request('https://plantnight.test/mcp'))).status, 405);
-  const bad = await worker.fetch(new Request('https://plantnight.test/mcp', { method: 'POST', body: '{' }));
+  assert.equal((await worker.fetch(new Request('https://fortnight.test/mcp'))).status, 405);
+  const bad = await worker.fetch(new Request('https://fortnight.test/mcp', { method: 'POST', body: '{' }));
   assert.equal((await bad.json()).error.code, -32700);
-  const big = await worker.fetch(new Request('https://plantnight.test/mcp', { method: 'POST', body: 'x'.repeat(70000) }));
+  const big = await worker.fetch(new Request('https://fortnight.test/mcp', { method: 'POST', body: 'x'.repeat(70000) }));
   assert.equal(big.status, 413);
-  assert.match(await (await worker.fetch(new Request('https://plantnight.test/'))).text(), /not encrypted/);
+  assert.match(await (await worker.fetch(new Request('https://fortnight.test/'))).text(), /not encrypted/);
 });
 
 test('seven read-only tools, three prompts, four resources', async () => {
@@ -63,12 +69,16 @@ test('seven read-only tools, three prompts, four resources', async () => {
   assert.equal((await rpc('prompts/list', {})).result.prompts.length, 3);
   const msg = (await rpc('prompts/get', { name: 'weekly_check_in', arguments: { plan_code: 'ABC' } })).result.messages[0].content.text;
   assert.match(msg, /ABC/);
+  // names from before the rename to Fortnight still work
+  assert.ok((await rpc('prompts/get', { name: 'start_plantnight', arguments: {} })).result.messages.length);
+  assert.match((await rpc('resources/read', { uri: 'plantnight://method' })).result.contents[0].text, /\S/);
   const res = (await rpc('resources/list', {})).result.resources.map((r) => r.uri);
-  assert.deepEqual(res, ['plantnight://method', 'plantnight://questionnaire', 'plantnight://guidelines', 'ui://plantnight/app']);
+  assert.deepEqual(res, ['fortnight://method', 'fortnight://questionnaire', 'fortnight://guidelines', VIEW_URI]);
+  assert.match(VIEW_URI, /^ui:\/\/fortnight\/app-[0-9a-z]+$/);
 });
 
 test('method resource numbers references by first appearance', async () => {
-  const text = (await rpc('resources/read', { uri: 'plantnight://method' })).result.contents[0].text;
+  const text = (await rpc('resources/read', { uri: 'fortnight://method' })).result.contents[0].text;
   const body = text.split('## References')[0];
   const firsts = [];
   for (const m of body.matchAll(/\[(\d+)\]/g)) if (!firsts.includes(Number(m[1]))) firsts.push(Number(m[1]));
@@ -76,11 +86,92 @@ test('method resource numbers references by first appearance', async () => {
   assert.equal(text.split('## References')[1].trim().split('\n').length, firsts.length);
 });
 
-test('get_questionnaire returns sections A–D', async () => {
-  const q = await ok('get_questionnaire', {});
+test('get_questionnaire version full returns sections A–D', async () => {
+  const q = await ok('get_questionnaire', { version: 'full' });
   assert.deepEqual(q.sections.map((s) => s.id), ['A', 'B', 'C', 'D']);
   assert.equal(q.sections[0].questions[0].rows.length, 9);
   assert.deepEqual((await ok('get_questionnaire', { section: 'c' })).sections.map((s) => s.id), ['C']);
+});
+
+test('the short version is the default: the core questions in order, then follow-ups', async () => {
+  const q = await ok('get_questionnaire', {});
+  assert.equal(q.version, 'short');
+  assert.deepEqual(q.sections.flatMap((s) => s.questions.map((x) => x.id)), ['a1', 'd1', 'd2', 'c2', 'a2', 'likes', 'dislikes', 'eatout', 'c3', 'reason', 'd4', 'd4what']);
+  assert.deepEqual(q.follow_ups.map((f) => f.ids.join('+')), ['a6+a5', 'a3', 'a4', 'c4+c4why', 'd4what', 'b1+c1']);
+  const c3 = q.sections[3].questions.find((x) => x.id === 'c3');
+  assert.equal(c3.type, 'multi');
+  assert.equal(q.sections[3].questions.find((x) => x.id === 'reason').options[0].label, 'How farm animals are treated');
+});
+
+test('with a1, the short version asks c2 and a2 about the top 3 foods, and likes about the top food’s swaps', async () => {
+  const q = await ok('get_questionnaire', { a1: { beef: 14, milk: 14, pork: 4, chicken: '3-5', eggs: 1, cheese: 7 } });
+  const [c2, a2] = q.sections[2].questions;
+  // chicken 4×10 = 40, beef 12, milk 12, pork 4×3 = 12, cheese 8: ties keep the list's order
+  assert.deepEqual(c2.rows.map((r) => r.id), ['chicken', 'pork', 'beef']);
+  assert.deepEqual(a2.rows.map((r) => r.id), ['chicken', 'pork', 'beef']);
+  const likes = q.sections[3].questions.find((x) => x.id === 'likes');
+  assert.deepEqual(likes.options.map((o) => o.value), ['tofu', 'seitan', 'chickpea', 'plantmeat', 'bean', 'lentil', 'mushroom', 'hummus']);
+  const milk = (await ok('get_questionnaire', { a1: { milk: 14 } })).sections[3].questions.find((x) => x.id === 'likes');
+  assert.deepEqual(milk.options.map((o) => o.value), ['soymilk', 'oatmilk', 'plantyogurt', 'plantcheese', 'nutyeast', 'tofu', 'chickpea', 'bean']);
+  const none = await ok('get_questionnaire', { a1: { beef: 1 } });
+  assert.deepEqual(none.sections[2].questions[0].rows, []);
+  await bad('get_questionnaire', { section: 'A', version: 'short' }, /full/);
+});
+
+test('get_questionnaire passes unfinished answers back to the form', async () => {
+  const q = await ok('get_questionnaire', { answers: { a1: { chicken: '6–10' }, d1: 'action' } });
+  assert.deepEqual(q.prefill, { a1: { chicken: '6–10' }, d1: 'action' });
+  assert.deepEqual(q.sections[2].questions[0].rows.map((r) => r.id), ['chicken'], 'rows follow the prefilled a1');
+  assert.equal((await ok('get_questionnaire', {})).prefill, undefined);
+});
+
+test('short answers: reason stands in for b2, b3 and b4; c3 is one pick; ease is only missed for the top 3', async () => {
+  const { normalizeAnswers } = await import('../src/tools.js');
+  const a1 = { chicken: 7, fish: 4, eggs: 4, beef: 4, cheese: 4 };
+  const { answers, notes } = normalizeAnswers({ a1, c2: { chicken: 2, fish: 3 }, c3: 'eatingout', reason: 'animals' });
+  assert.deepEqual([answers.b2, answers.b3, answers.b4, answers.c3], [['animals'], 'animals', 5, ['eatingout']]);
+  assert.ok(notes.some((n) => /No ease rating for eggs,/.test(n) && !/beef|cheese/.test(n)), notes.join(' '));
+  const short = normalizeAnswers({ a1, likes: ['tofu'], eatout: 'takeout', a6: { tofu: 'dislike' } }).answers;
+  assert.deepEqual([short.a6, short.a3], [{ tofu: 'dislike' }, { takeout: 3 }], 'a6 given in full wins over likes');
+  assert.deepEqual(normalizeAnswers({ a1, eatout: 'none' }).answers.a3, { home: 4 });
+  const taste = normalizeAnswers({ a1, likes: ['tofu', 'chickpea'], dislikes: ['seitan'] }).answers.a6;
+  assert.deepEqual(taste, { tofu: 'like', seitan: 'dislike', chickpea: 'like', plantmeat: 'unsure', bean: 'unsure', lentil: 'unsure', mushroom: 'unsure', hummus: 'unsure' }, 'shown but unpicked counts as Not sure');
+  assert.deepEqual(normalizeAnswers({ a1 }).answers.a6, {}, 'skipping both records nothing');
+  const health = normalizeAnswers({ a1, reason: 'health', b4: 2 }).answers;
+  assert.deepEqual([health.b2, health.b3, health.b4], [['health'], 'health', 2]);
+});
+
+test('short-version plans match the full engine and list the follow-ups that apply', async () => {
+  const r = await ok('recommend_plan', { answers: { a1: { chicken: 7, beef: 4 }, d1: 'post-action', d2: 'one', c2: { chicken: 2, beef: 2 }, a2: { chicken: ['dinner'] }, c3: 'people', reason: 'animals', d4: 'yes' }, today: T0 });
+  assert.equal(r.plan.dose, buildPlan({ a1: { chicken: 3, beef: 2 }, d1: 'post-action', d2: 'one', c2: { chicken: 2, beef: 2 }, a2: { chicken: ['dinner'] }, c3: ['people'], b2: ['animals'], b3: 'animals', b4: 5 }).dose);
+  assert.ok(r.plan.framing.some((f) => /more animals/.test(f)), 'animals counts as a high b4');
+  assert.deepEqual(r.follow_ups.map((f) => f.ids.join('+')), ['a6+a5', 'a4', 'c4+c4why', 'd4what']);
+  const t = (await call('recommend_plan', { answers: { a1: { chicken: 7 }, c3: 'eatingout' }, today: T0 })).content[0].text;
+  assert.match(t, /Follow-ups to ask after presenting the plan/);
+  assert.match(t, /- a3 \(one option per row\)/);
+  assert.match(t, /- a6 \(one option per row\)/);
+});
+
+test('plans suggest up to 4 questions to tap, led by what’s likely hardest for them', async () => {
+  const r = await ok('recommend_plan', { answers: { a1: { chicken: 7 }, a2: { chicken: ['lunch'] }, c2: { chicken: 4 }, d1: 'pre-action', likes: ['chickpea'], eatout: 'takeout', c3: 'cravings', d4: 'yes', d4what: 'a work trip.' }, today: T0 });
+  assert.deepEqual(r.plan.ask_next, ['What helps when I’m craving chicken?', 'What can I get for takeout without chicken?', 'How do I stick with this during a work trip?', 'Plan my lunches for this week']);
+  const plain = await ok('recommend_plan', { answers: { a1: { chicken: 7 }, d1: 'action', likes: ['chickpea'] }, today: T0 });
+  assert.equal(plain.plan.ask_next.length, 3);
+  assert.ok(plain.plan.ask_next.includes('Give me an easy recipe with chickpeas'));
+  const t = (await call('recommend_plan', { answers: { a1: { chicken: 7 } }, today: T0 })).content[0].text;
+  assert.match(t, /Questions they might want to ask next/);
+});
+
+test('adjust_plan add_answers refines the plan without changing the food', async () => {
+  const first = await ok('recommend_plan', { answers: { a1: { chicken: 4, fish: 4 }, d1: 'action', d2: 'one' }, today: T0 });
+  const food = first.plan.food;
+  const r = await ok('adjust_plan', { plan_code: first.plan_code, add_answers: { a6: { tofu: 'like', bean: 'dislike' }, a5: 'chicken curry', a4: 'me' } });
+  assert.equal(r.plan.food, food);
+  const { decodeBackup } = await import('../../kind-eating-questionnaire/backup.js');
+  const saved = await decodeBackup(r.plan_code);
+  assert.deepEqual([saved.answers.a6, saved.answers.a5, saved.answers.a4], [{ tofu: 'like', bean: 'dislike' }, 'chicken curry', 'me']);
+  assert.ok(!r.plan.ideas.some((x) => /bean/i.test(x.idea)), 'disliked foods are left out');
+  await bad('adjust_plan', { plan_code: first.plan_code, add_answers: { a1: { beef: 3 } } }, /unknown key "a1"/);
 });
 
 /* ---------- first plan (design-doc cases 1–12) ---------- */
@@ -270,11 +361,11 @@ test('plan codes are the browser version’s backup codes, both ways', async () 
 
 test('bad input is refused with a clear message', async () => {
   for (const [name, args, re] of [
-    ['progress', { plan_code: 'not-a-code' }, /isn’t a Plantnight plan code/],
+    ['progress', { plan_code: 'not-a-code' }, /couldn’t be read.*start fresh/],
     ['recommend_plan', { answers: {} }, /a1/],
-    ['recommend_plan', { answers: { a1: { lamb: 3 } } }, /unknown key "lamb"/],
+    ['recommend_plan', { answers: { a1: { lamb: 3 } } }, /needs at least one of Fortnight’s foods/],
     ['recommend_plan', { answers: { a1: { chicken: 3 }, d1: 'ready' } }, /d1 should be one of/],
-    ['explain', { topic: 'why_this_food' }, /plan_code is required/],
+    ['explain', { topic: 'why_this_food' }, /plan_code is required.*saved/],
   ]) {
     const r = await call(name, args);
     assert.equal(r.isError, true, name);
@@ -319,11 +410,11 @@ test('rate limit: over the per-IP limit gets 429 with Retry-After, keyed by CF-C
 });
 
 // MCP Apps view (optional; text results stay complete without it).
-test('view: six tools point to ui://plantnight/app, and resources/read serves it as an MCP App', async () => {
+test('view: six tools point to the view’s versioned address, and resources/read serves it as an MCP App', async () => {
   const { result } = await rpc('tools/list', {});
-  const withUi = result.tools.filter((t) => t._meta?.ui?.resourceUri === 'ui://plantnight/app').map((t) => t.name).sort();
+  const withUi = result.tools.filter((t) => t._meta?.ui?.resourceUri === VIEW_URI).map((t) => t.name).sort();
   assert.deepEqual(withUi, ['adjust_plan', 'check_in', 'get_questionnaire', 'next_change', 'progress', 'recommend_plan']);
-  const read = await rpc('resources/read', { uri: 'ui://plantnight/app' });
+  const read = await rpc('resources/read', { uri: VIEW_URI });
   const c = read.result.contents[0];
   assert.equal(c.mimeType, 'text/html;profile=mcp-app');
   assert.match(c.text, /^<!doctype html>/);
@@ -331,8 +422,25 @@ test('view: six tools point to ui://plantnight/app, and resources/read serves it
   assert.doesNotMatch(c.text, /<script[^>]+src=|<link[^>]+href=|https?:\/\/[^"' ]+\.(js|css)/, 'no external scripts or styles');
   // listed like the official SDK does, and the older flat key is set too
   const list = await rpc('resources/list', {});
-  assert.ok(list.result.resources.some((r) => r.uri === 'ui://plantnight/app' && r.mimeType === 'text/html;profile=mcp-app'));
-  assert.ok(result.tools.filter((t) => t._meta?.['ui/resourceUri'] === 'ui://plantnight/app').length === 6);
+  assert.ok(list.result.resources.some((r) => r.uri === VIEW_URI && r.mimeType === 'text/html;profile=mcp-app'));
+  assert.ok(result.tools.filter((t) => t._meta?.['ui/resourceUri'] === VIEW_URI).length === 6);
+  // older addresses (the plain one, or an earlier hash) still get the current view
+  for (const uri of ['ui://fortnight/app', 'ui://fortnight/app-old1', 'ui://plantnight/app', 'ui://plantnight/app-old1']) {
+    const r = (await rpc('resources/read', { uri })).result.contents[0];
+    assert.equal(r.uri, uri);
+    assert.equal(r.text, c.text);
+  }
+});
+
+// A view cached from before a question was added must still be able to move past it: every
+// choice question in the data carries an options list, even when the view fills it in itself.
+test('view data: every choice question has an options list, so older cached views can draw it', async () => {
+  for (const args of [{}, { version: 'full' }, { a1: { chicken: '6–10' } }]) {
+    const { result } = await rpc('tools/call', { name: 'get_questionnaire', arguments: args });
+    for (const q of result.structuredContent.sections.flatMap((s) => s.questions)) {
+      if (['multi', 'choice', 'scale'].includes(q.type)) assert.ok(Array.isArray(q.options), `${JSON.stringify(args)} ${q.id}`);
+    }
+  }
 });
 
 test('usage counts: event, tool or app name, outcome and country only; never answers or addresses', async () => {
@@ -361,7 +469,8 @@ test('usage counts: event, tool or app name, outcome and country only; never ans
 });
 
 test('get_questionnaire text has every option value, so apps without structured results can ask it', async () => {
-  const r = await call('get_questionnaire', {});
+  for (const version of ['short', 'full']) {
+  const r = await call('get_questionnaire', { version });
   const text = r.content[0].text;
   for (const s of r.structuredContent.sections) for (const q of s.questions) {
     assert.ok(text.includes(`- ${q.id} (`), q.id);
@@ -370,16 +479,18 @@ test('get_questionnaire text has every option value, so apps without structured 
   }
   assert.match(text, /- d4what \(free text\): What is it\? \[Only when d4 is "yes"\.\]/);
   assert.doesNotMatch(text, /D3|structured result/);
+  }
 });
 
 test('every question with more than 4 options has a card version with 4 choices at most per card', async () => {
   const { cardLines } = await import('../src/tools.js');
-  const { QUESTIONNAIRE } = await import('../src/content.js');
-  for (const q of QUESTIONNAIRE.flatMap((s) => s.questions)) {
+  const { QUESTIONNAIRE, SHORT_QUESTIONNAIRE, FOLLOW_UPS } = await import('../src/content.js');
+  for (const q of [...QUESTIONNAIRE, ...SHORT_QUESTIONNAIRE].flatMap((s) => s.questions).concat(FOLLOW_UPS.flatMap((f) => f.questions))) {
     const line = cardLines(q);
     if (!q.options || q.options.length <= 4) { assert.equal(line, null, q.id); continue; }
     assert.ok(line, q.id);
     if (q.id === 'a1') continue;
+    if (q.id === 'likes') { assert.match(line, /^two cards/); for (const c of line.split(': ').slice(1).join(': ').split(' → then ')) assert.ok(c.split(' | ').length <= 4, c); continue; }
     if (/^(only their b2|not on cards)/.test(line)) { assert.match(line, /open question/, q.id); continue; }
     assert.doesNotMatch(line, /→|card \d/, `${q.id}: one card only`);
     const cards = line.replace(/(, one card per (row|change))?\. (Record|Combine).*$|(, one card per (row|change))?\.$/, '').split(/ → then |; /).map((c) => c.replace(/^card \d+: /, '').split(' | '));
@@ -405,4 +516,36 @@ test('check-in questions are in the result text, with options and 4-choice cards
   }
   assert.match(text, /Cards \(4 choices at most\): All the way = 4 \| Mostly = 3 \| About half the time = 2 \| A little or not at all = 1\./);
   assert.match(text, /Cards \(4 choices at most\): No \| Yes\. After Yes, ask which on its own as an open question/);
+});
+
+test('directory requirements: every tool has a title, short name and read-only annotations', async () => {
+  const { result } = await rpc('tools/list', {});
+  for (const t of result.tools) {
+    assert.ok(t.name.length <= 64, t.name);
+    assert.ok(t.title && t.annotations.title, `${t.name} title`);
+    assert.equal(t.annotations.readOnlyHint, true, t.name);
+    assert.equal(t.annotations.destructiveHint, false, t.name);
+  }
+});
+
+test('first plan: a weekly reminder to offer, and the code kept out of replies', async () => {
+  const r = await call('recommend_plan', { answers: withLabels(case1), today: T0 });
+  const d = r.structuredContent;
+  assert.deepEqual(d.reminder, { title: 'Fortnight check-in', first_date: week(1), repeat: 'weekly', note: d.reminder.note });
+  assert.match(r.content[0].text, /Offer once to set a weekly reminder/);
+  assert.match(r.content[0].text, /Keep it out of your reply/);
+  const { result } = await rpc('initialize', { protocolVersion: '2025-06-18' });
+  assert.match(result.instructions, /First moment/);
+  assert.match(result.instructions, /look for their saved plan code/);
+});
+
+test('edge cases: already plant-based, other foods, common food names, missed weeks', async () => {
+  const none = await ok('recommend_plan', { answers: { a1: { chicken: 0, eggs: 0 }, d1: 'action' }, today: T0 });
+  assert.equal(none.status, 'already_plant_based');
+  assert.ok(none.ideas.some((x) => /baked goods/.test(x)));
+  const other = await ok('recommend_plan', { answers: { a1: { lamb: 3, shrimp: 4, bacon: '1-2' }, c2: { shellfish: 2 }, d1: 'pre-action', d2: 'one' }, today: '2026-01-05' });
+  assert.ok(other.assumptions.some((n) => /not counted: lamb/.test(n)));
+  assert.equal(other.plan.food, 'shrimp and shellfish');
+  const late = await call('progress', { plan_code: other.plan_code });
+  assert.match(late.content[0].text, /\(due now\)/);
 });
