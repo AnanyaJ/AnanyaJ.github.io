@@ -12,7 +12,7 @@ export const UPGRADES = {};
 
 // What a backup keeps: the answers and everything that follows from them. Screen state (which view
 // is open, half-filled forms) is left out.
-const KEEP = ['answers', 'plannedAt', 'startDate', 'override', 'ifThen', 'extra', 'weekly', 'pendingEvent', 'choiceLog', 'rejects', 'altShown'];
+const KEEP = ['answers', 'plannedAt', 'startDate', 'override', 'ifThen', 'extra', 'weekly', 'pendingEvent', 'choiceLog', 'rejects', 'altShown', 'version'];
 
 export function backupData(state, savedAt = new Date().toISOString()) {
   const out = { v: BACKUP_VERSION, savedAt };
