@@ -217,10 +217,11 @@ button:focus-visible, .button:focus-visible { outline: 2px solid var(--accent); 
 .ifthen { display: grid; grid-template-columns: 3rem 1fr; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
 .warn { color: var(--warn); }
 ul.plain { list-style: none; padding: 0; margin: 0.5rem 0; }
-ul.plain li { padding-left: 2rem; position: relative; margin: 0.5rem 0; }
+ul.plain li { padding-left: 1.125rem; position: relative; margin: 0.5rem 0; }
+/* Small filled dots: plain bullet points, not tick boxes. */
 ul.plain li::before {
-  content: ""; position: absolute; left: 0; top: 0.1rem;
-  width: 1.25rem; height: 1.25rem; border-radius: 999px; border: 1.5px solid var(--accent);
+  content: ""; position: absolute; left: 0.125rem; top: 0.65em;
+  width: 0.375rem; height: 0.375rem; border-radius: 999px; background: var(--accent);
 }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.9375rem; }

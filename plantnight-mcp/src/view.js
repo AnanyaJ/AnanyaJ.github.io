@@ -41,8 +41,8 @@ p { margin: 6px 0; }
 .progress span { flex: 1; height: 6px; border-radius: 999px; background: var(--soft); }
 .progress span.done { background: var(--accent); }
 ul { margin: 6px 0; padding-left: 0; list-style: none; }
-li { margin: 8px 0; padding-left: 28px; position: relative; }
-li::before { content: ""; position: absolute; left: 0; top: 2px; width: 18px; height: 18px; border-radius: 999px; border: 1.5px solid var(--accent); }
+li { margin: 8px 0; padding-left: 18px; position: relative; }
+li::before { content: ""; position: absolute; left: 2px; top: .65em; width: 6px; height: 6px; border-radius: 999px; background: var(--accent); }
 button { font: inherit; font-weight: 600; border-radius: 14px; min-height: 44px; padding: 8px 16px; border: 0; background: var(--accent); color: var(--on-accent); cursor: pointer; margin: 4px 6px 4px 0; transition: filter .15s, transform .1s; }
 button:hover { filter: brightness(1.06); }
 button:active { transform: scale(.98); }
