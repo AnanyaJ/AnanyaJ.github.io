@@ -531,15 +531,17 @@ test('directory requirements: every tool has a title, short name and read-only a
   }
 });
 
-test('first plan: a weekly reminder to offer, and the code kept out of replies', async () => {
+test('first plan: weekly reminder details, and the code kept out of replies', async () => {
   const r = await call('recommend_plan', { answers: withLabels(case1), today: T0 });
   const d = r.structuredContent;
   assert.deepEqual(d.reminder, { title: 'Fortnight check-in', first_date: week(1), repeat: 'weekly', note: d.reminder.note });
-  assert.match(r.content[0].text, /Offer once to set a weekly reminder/);
+  assert.match(r.content[0].text, /If they’d like a weekly reminder/);
   assert.match(r.content[0].text, /Keep it out of your reply/);
   const { result } = await rpc('initialize', { protocolVersion: '2025-06-18' });
   assert.match(result.instructions, /First moment/);
-  assert.match(result.instructions, /look for their saved plan code/);
+  assert.match(result.instructions, /if they've saved a plan code, use it/);
+  // Nothing asks the assistant to search its memory or the chat, or names other tools to use.
+  assert.doesNotMatch(result.instructions, /earlier in the chat|scheduled tasks|calendar/);
 });
 
 test('edge cases: already plant-based, other foods, common food names, missed weeks', async () => {

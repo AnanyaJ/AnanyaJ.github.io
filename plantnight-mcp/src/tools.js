@@ -44,7 +44,7 @@ function addDays(iso, n) {
 
 const MAX_CODE = 20000;
 async function readCode(code) {
-  if (typeof code !== 'string' || !code.trim()) fail('plan_code is required. Look for their saved Fortnight plan code (memory, this project or earlier in the chat) before asking them. If there isn’t one, offer to start fresh with get_questionnaire; it takes about two minutes.');
+  if (typeof code !== 'string' || !code.trim()) fail('plan_code is required. If they’ve saved a Fortnight plan code, use it; otherwise ask for it or offer to start fresh with get_questionnaire (about two minutes).');
   const c = code.trim().replace(/^.*#restore=/, ''); // a whole restore link works too
   if (c.length > MAX_CODE) fail('That plan code is too long to be a Fortnight code.');
   let data;
@@ -448,7 +448,7 @@ export async function recommendPlan(args) {
   const reminder = { title: 'Fortnight check-in', first_date: nextCheckIn(state), repeat: 'weekly', note: 'Say “Weekly check-in” in your AI chat to check in on your Fortnight change.' };
   return finish(state, { plan: card, ranking, assumptions: notes, start_date: start, reminder, follow_ups: followUps.map((f) => ({ ids: f.ids, when: f.when, questions: f.questions })) },
     [planText(card), notes.length ? `\nAssumed: ${notes.join(' ')}` : '', `\nTwo-week trial starting ${start}, with a short check-in every week.`,
-      `Offer once to set a weekly reminder: “${reminder.title}”, every week from ${reminder.first_date}, with the note “${reminder.note}”`,
+      `If they’d like a weekly reminder: “${reminder.title}”, every week from ${reminder.first_date}, with the note “${reminder.note}”`,
       `Questions they might want to ask next, chosen for what’s likely hardest for them (Fortnight’s view shows them as buttons; if this app can offer suggested replies, offer these): ${card.ask_next.map((q) => `“${q}”`).join(' · ')}`,
       ...(followUps.length ? ['', 'Follow-ups to ask after presenting the plan, one at a time and skippable; then call adjust_plan with add_answers (they refine the ideas and tips, not the food):',
         ...followUps.flatMap((f) => [`${f.ids.join(' and ')}: ${f.when}`, ...f.questions.flatMap(questionLines)])] : [])]);
