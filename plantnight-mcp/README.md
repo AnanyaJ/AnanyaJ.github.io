@@ -27,7 +27,7 @@ node --test plantnight-mcp/test/*.test.mjs
 
 Either connect this repo in the Cloudflare dashboard (Workers & Pages → Create → Import a repository, root directory `plantnight-mcp`, deploy command `npx wrangler deploy`), or run `npx wrangler deploy` from this folder after `npx wrangler login`.
 
-Then add the `/mcp` URL as a custom connector: in Claude, under Settings → Connectors. Apps that don't show the interactive view (such as the Gemini app, as far as we know) ask the questions in the chat. It isn't listed in any connector directory. `CONNECTOR_URL` in `fortnight/app.js` holds this URL so the web page's "Or use it in your AI assistant" and "Continue in a chat" sections say how to add it.
+Then add the `/mcp` URL as a custom connector: in Claude, under Settings → Connectors. Apps that don't show the interactive view (such as the Gemini app, as far as we know) ask the questions in the chat. It isn't listed in any connector directory. `CONNECTOR_URL` in `fortnight/app.js` and the address in `fortnight/connector.html` hold this URL so the web page's "Or use it in your AI assistant" and "Continue in a chat" sections say how to add it.
 
 ## Usage
 
@@ -53,3 +53,9 @@ ORDER BY n DESC
 - **Authentication:** none. **Test details:** no account needed; start with "Start Fortnight" and answer a few questions.
 - **Privacy policy:** https://plantnight.ananyaj74-ai.workers.dev/privacy
 - **Still needed:** a public help page, a support contact, an icon, screenshots of the interactive view, and the allowed link addresses for recipe links.
+
+## Listing pages
+
+- **Documentation:** https://ananyaj.github.io/fortnight/connector.html (`fortnight/connector.html`): adding it, example prompts, what each tool does, plan codes, troubleshooting.
+- **Privacy policy:** https://ananyaj.github.io/fortnight/privacy.html (`fortnight/privacy.html`). Update it if what the connector or the page collects changes (for example the usage counts above).
+- **Support:** GitHub issues on this repository.

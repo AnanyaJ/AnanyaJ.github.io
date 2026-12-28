@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note,
-} from './score.js?v=2026-12-28a'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-28a';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-28a';
+} from './score.js?v=2026-12-28b'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-28b';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-28b';
 const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -870,7 +870,7 @@ function useInAssistant() {
         addressMsg && h('p', { role: 'status' }, addressMsg)),
       h('li', {}, 'Start a new chat with Fortnight turned on, and say “Start Fortnight”.'),
       h('li', {}, 'Answer the questions to get your plan and weekly check-ins.')),
-    h('p', { class: 'muted' }, 'Your plan code works in both places.'));
+    h('p', { class: 'muted' }, 'Your plan code works in both places. ', h('a', { href: 'connector.html' }, 'More about the connector'), '.'));
 }
 
 function continueInChat() {

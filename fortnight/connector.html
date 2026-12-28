@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fortnight connector · Fortnight</title>
+  <meta name="description" content="How to add the Fortnight connector to an AI assistant, what it can do, and what to do if something goes wrong.">
+  <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css?v=2026-12-28b">
+  <style>
+    .doc h2 { margin-top: 0; }
+    .doc ul, .doc ol { padding-left: 1.25rem; margin: 0.5rem 0; }
+    .doc li { margin: 0.4rem 0; }
+    .doc dt { font-weight: 600; margin-top: 0.75rem; }
+    .doc dd { margin: 0.2rem 0 0; color: var(--muted); }
+    .doc .prompt { background: var(--chip); border-radius: 0.75rem; padding: 0.5rem 0.75rem; margin: 0.4rem 0; }
+  </style>
+</head>
+<body>
+  <main class="doc">
+    <header class="masthead">
+      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="20" r="12"/><circle cx="18" cy="20" r="7"/><path d="M18 13c0-5 3-8 8-9-1 5-4 8-8 9z"/></svg>
+      <div>
+        <h1><a href="./" style="text-decoration:none">Fortnight</a></h1>
+        <p class="muted">The Fortnight connector for AI assistants</p>
+      </div>
+    </header>
+
+    <div class="card headline">
+      <p class="big">Fortnight, in a chat.</p>
+      <p>A few quick questions, then one change to what you eat, to try for two weeks, with a short check-in each week. The change is picked to help animals most while fitting how you eat. No account needed.</p>
+    </div>
+
+    <section class="card">
+      <h2>Add it</h2>
+      <ol>
+        <li>In Claude, open Settings → Connectors and add a custom connector with this address:
+          <p><code id="addr">https://plantnight.ananyaj74-ai.workers.dev/mcp</code></p>
+          Other assistants that support MCP connectors can use the same address; look for adding a custom connector or app in their settings.</li>
+        <li>Start a new chat with Fortnight turned on, and say “Start Fortnight”.</li>
+        <li>Answer the questions. You can skip anything except the first one.</li>
+      </ol>
+      <p class="muted">No sign-in is needed. In apps that support interactive views, the questions appear as a tap-to-answer form; elsewhere your assistant asks them in the chat.</p>
+    </section>
+
+    <section class="card">
+      <h2>Things to try</h2>
+      <p class="prompt">Start Fortnight</p>
+      <p class="prompt">I’d like to eat less meat but don’t know where to start. Can you help me pick one small change?</p>
+      <p class="prompt">Weekly check-in</p>
+      <p class="prompt">I’m at Chipotle. What should I order that fits my plan?</p>
+      <p class="prompt">Why did Fortnight pick chicken for me?</p>
+      <p class="prompt">This plan isn’t working for me. Can you suggest something easier?</p>
+    </section>
+
+    <section class="card">
+      <h2>What it does</h2>
+      <p>Fortnight’s tools work things out and send results back. None of them change anything outside the chat, and the server keeps no copy of your answers.</p>
+      <dl>
+        <dt>Get the Fortnight questionnaire</dt>
+        <dd>The questions, in the quick version (about two minutes) or the full one. In apps that support it, shown as a form.</dd>
+        <dt>Recommend a first plan</dt>
+        <dd>Turns your answers into one change for two weeks: which food, how much, ideas for what to have instead, a plan for tricky moments, tips for your biggest hurdle, and the date of your first check-in.</dd>
+        <dt>Adjust the plan</dt>
+        <dd>If a plan isn’t for you, it offers another option or a short menu of choices. It can also make a change smaller, update your plan for tricky moments, or move the start date.</dd>
+        <dt>Weekly check-in</dt>
+        <dd>Records how the week went and gives feedback, a smaller step if it was hard, and, after two weeks going well, the offer of a next change.</dd>
+        <dt>Next change</dt>
+        <dd>When you’re ready, suggests the next step at your pace. “I’m happy where I am” is always an option.</dd>
+        <dt>Progress and eating guidelines</dt>
+        <dd>Where you stand: your changes, which are now habits, and guidelines your assistant follows when you ask what to eat or order.</dd>
+        <dt>Explain the plan</dt>
+        <dd>Why this food was picked, how foods are ranked, and the research behind the method, with references.</dd>
+      </dl>
+      <p class="muted">Fortnight gives general food ideas, not medical advice. If a change makes you feel unwell, talk to a doctor or dietitian.</p>
+    </section>
+
+    <section class="card">
+      <h2>Your progress</h2>
+      <p>Each result includes a plan code, which holds your answers and check-ins. Fortnight doesn’t store it, so to pick up in a later chat, keep the code: your assistant can save it for you if it has somewhere to keep things, or you can keep it yourself. The same code works on the <a href="./">Fortnight web page</a>, and the web page’s “Copy for a chat” gives you one to paste into a chat.</p>
+      <p>The code holds your answers, so keep it private. See the <a href="privacy.html">privacy policy</a> for more.</p>
+    </section>
+
+    <section class="card">
+      <h2>If something goes wrong</h2>
+      <dl>
+        <dt>The form doesn’t appear</dt>
+        <dd>Not every app shows interactive views. Your assistant can ask the same questions in the chat; just answer there.</dd>
+        <dt>The form went back to the start, or shows old questions</dt>
+        <dd>Start a new chat with Fortnight turned on. Older chats can keep an earlier copy of the form.</dd>
+        <dt>“That plan code didn’t work”</dt>
+        <dd>It was probably cut short when it was copied. Copy it again in full, or start fresh, which takes about two minutes.</dd>
+        <dt>Tapping a suggested question doesn’t send it</dt>
+        <dd>Some apps don’t let a form post messages for you. The question is copied instead: paste it into the chat.</dd>
+        <dt>“Too many requests”</dt>
+        <dd>Fortnight allows 60 requests a minute from one address. Wait a minute and try again.</dd>
+        <dt>No reminder arrives</dt>
+        <dd>Fortnight can’t message you. Set a weekly reminder in your calendar or phone, and say “Weekly check-in” in a chat when it’s time.</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>Help and feedback</h2>
+      <p>Found a problem or have a question? <a href="https://github.com/AnanyaJ/ananyaj.github.io/issues">Open an issue on GitHub</a>.</p>
+    </section>
+
+    <footer><a href="./">Fortnight</a> · <a href="privacy.html">Privacy</a> · <a href="../">Ananya Jain</a></footer>
+  </main>
+</body>
+</html>
