@@ -74,10 +74,10 @@ export const QUESTIONNAIRE = [
   {
     id: 'D', title: 'Where you are now', intro: 'So the first step is the right size for you.',
     questions: [
-      { id: 'd1', code: 'D1', prompt: 'Where are you with eating fewer animal products?', type: 'choice', options: opts(STAGES) },
-      { id: 'd2', code: 'D2', prompt: 'Which kind of first step suits you better?', type: 'choice',
+      { id: 'd1', code: 'D1', prompt: 'Which best describes you right now?', type: 'choice', options: opts(STAGES) },
+      { id: 'd2', code: 'D2', prompt: 'Which kind of change suits you best?', type: 'choice',
         options: opts([['one', 'Cut one food completely'], ['meal', 'Make one meal of the day plant-based']]) },
-      { id: 'd4', code: 'D3', prompt: 'Is anything coming up in the next 2 weeks that will change your routine?', hint: 'Travel, holidays, a move, a new job…', type: 'choice',
+      { id: 'd4', code: 'D3', prompt: 'Anything in the next 2 weeks that changes your routine?', hint: 'Travel, holidays, a move, a new job…', type: 'choice',
         options: opts([['yes', 'Yes'], ['no', 'No']]) },
       { id: 'd4what', code: 'D3 follow-up', prompt: 'What is it?', type: 'text', condition: 'Only when d4 is "yes".' },
     ],
@@ -98,10 +98,10 @@ export const SHORT_QUESTIONNAIRE = [
     { ...Q.a2, top: 3, hint: 'For your top foods.', condition: `Only for their top 3 foods (the same rows as c2). ${TOP_RULE}` },
   ] },
   { id: 'S4', title: 'A few last things', intro: 'Nearly there.', questions: [
-    { id: 'likes', code: 'A6 (short)', prompt: 'Which of these plant-based foods do you already like?', hint: 'Tick any. Your ideas will lean on them.', type: 'multi', likes: true,
+    { id: 'likes', code: 'A6 (short)', prompt: 'Which of these do you already like?', hint: 'Tick any. Your ideas will lean on them.', type: 'multi', likes: true,
       condition: 'Options: plant foods that stand in for the food in a1 that affects the most animals (times a week × impact weight, as above). Call get_questionnaire with their a1 answer to get them.',
       answer_format: 'Array of plant food ids, e.g. ["tofu", "chickpea"]. They count as “Like” in a6.' },
-    { id: 'dislikes', code: 'A6 (short)', prompt: 'Any of these you’d rather not have?', hint: 'We’ll never suggest them.', type: 'multi', likes: true,
+    { id: 'dislikes', code: 'A6 (short)', prompt: 'Any of these that aren’t for you?', hint: 'We’ll never suggest them.', type: 'multi', likes: true,
       condition: 'The same options as likes.',
       answer_format: 'Array of plant food ids. They count as “Not for me” in a6. Options picked in neither likes nor dislikes count as “Not sure”.' },
     ...HOW_QUESTIONS,
