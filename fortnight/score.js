@@ -133,7 +133,7 @@ export function topBarrier(c3) {
 const DAIRY = ['milk', 'cheese'];
 const GENERAL = [['tofu', 'tofu'], ['tempeh', 'tempeh'], ['seitan', 'seitan'], ['lentils', 'lentil'], ['beans', 'bean'], ['chickpeas', 'chickpea']];
 
-// The short questionnaire's "Which of these do you already like?": 8 plant foods, so there's plenty
+// The short questionnaire's "Which of these plant-based foods do you already like?": 8 plant foods, so there's plenty
 // to choose from. The food affecting the most animals in their week gets its own swaps first, then
 // the plant foods most people know (dairy alternatives first for milk and cheese).
 const POPULAR = ['tofu', 'chickpea', 'bean', 'lentil', 'mushroom', 'hummus', 'peanut', 'plantmeat', 'tempeh', 'seitan', 'oatmilk', 'soymilk', 'plantyogurt', 'plantcheese', 'nutyeast', 'jackfruit'];

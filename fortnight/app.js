@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-28d'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-28d';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-28d';
+} from './score.js?v=2026-12-28e'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-28e';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-28e';
 const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -253,7 +253,7 @@ const FULL_STEPS = [
           grid(statements, scale5, (id) => a.c1[id], (id, v) => { a.c1[id] = v; }, 'c1')),
         freq.length > 0 && q('C2', 'How hard would it be to skip each of these for two weeks?', '1 = very easy, 5 = very hard. For the products you eat 3+ times a week.',
           grid(freq.map((p) => [p.id, p.label]), scale5, (id) => a.c2[id], (id, v) => { a.c2[id] = v; }, 'c2'), e.C2),
-        q('C3', 'Which of these would get in the way?', 'Tick all that apply.',
+        q('C3', 'What might make it harder to eat fewer animal products?', 'Tick all that apply.',
           checks('c3', BARRIERS, a.c3, (v) => { a.c3 = v; })),
         q('C4', 'Have you tried eating fewer animal products before?', null, [
           radios('c4', [['never', 'Never'], ['stuck', 'Yes, and it stuck'], ['partly', 'Partly stuck'], ['gaveup', 'Gave up']], a.c4, (v) => { a.c4 = v; }),
@@ -274,11 +274,11 @@ const FULL_STEPS = [
     },
     render(a, e) {
       return [
-        q('D1', 'Which best describes you right now?', null,
+        q('D1', 'Where are you with eating fewer animal products?', null,
           radios('d1', STAGES, a.d1, (v) => { a.d1 = v; }, { stack: true }), e.D1),
-        q('D2', 'Which kind of change suits you best?', null,
+        q('D2', 'Which kind of first step suits you better?', null,
           radios('d2', [['one', 'Cut one food completely'], ['meal', 'Make one meal of the day plant-based']], a.d2, (v) => { a.d2 = v; }, { stack: true })),
-        q('D3', 'Anything in the next 2 weeks that changes your routine?', 'Travel, holidays, a move, a new job…', [
+        q('D3', 'Is anything coming up in the next 2 weeks that will change your routine?', 'Travel, holidays, a move, a new job…', [
           radios('d4', [['yes', 'Yes'], ['no', 'No']], a.d4, (v) => { a.d4 = v; }),
           a.d4 === 'yes' && h('div', { style: 'margin-top:0.5rem' },
             h('label', { for: 'd4what', class: 'muted' }, 'What is it?'),
@@ -340,8 +340,8 @@ const SHORT_STEPS = [
     errors: FULL_STEPS[3].errors,
     render(a, e) {
       return [
-        sq('D1', 'Which best describes you right now?', null, radios('d1', STAGES, a.d1, (v) => { a.d1 = v; }, { stack: true }), e.D1),
-        sq('D2', 'Which kind of change suits you best?', null,
+        sq('D1', 'Where are you with eating fewer animal products?', null, radios('d1', STAGES, a.d1, (v) => { a.d1 = v; }, { stack: true }), e.D1),
+        sq('D2', 'Which kind of first step suits you better?', null,
           radios('d2', [['one', 'Cut one food completely'], ['meal', 'Make one meal of the day plant-based']], a.d2, (v) => { a.d2 = v; }, { stack: true })),
       ];
     },
@@ -370,10 +370,10 @@ const SHORT_STEPS = [
     render(a) {
       const likes = likesQuestion(a, 'like');
       return [
-        likes && sq(null, 'Which of these do you already like?', 'Tick any. Your ideas will lean on them.', likes),
-        likes && sq(null, 'Any of these that aren’t for you?', 'We’ll never suggest them.', likesQuestion(a, 'dislike')),
+        likes && sq(null, 'Which of these plant-based foods do you already like?', 'Tick any. Your ideas will lean on them.', likes),
+        likes && sq(null, 'Any of these you’d rather not have?', 'We’ll never suggest them.', likesQuestion(a, 'dislike')),
         ...howQuestions(a),
-        sq('C3', 'What might get in the way?', 'Tick all that apply.', checks('c3', BARRIERS, a.c3, (v) => { a.c3 = v; })),
+        sq('C3', 'What might make it harder to eat fewer animal products?', 'Tick all that apply.', checks('c3', BARRIERS, a.c3, (v) => { a.c3 = v; })),
         sq(null, 'If you ate fewer animal products, what would be your main reason?', null,
           radios('reason', SHORT_REASONS, a.b3 ?? (a.b2 || [])[0], (v) => {
             a.b2 = [v]; a.b3 = v;
@@ -381,7 +381,7 @@ const SHORT_STEPS = [
             if (v === 'animals') { if (a.b4 == null) { a.b4 = 5; state.b4FromReason = true; } }
             else if (state.b4FromReason) { delete a.b4; delete state.b4FromReason; }
           }, { stack: true })),
-        sq('D3', 'Anything in the next 2 weeks that changes your routine?', 'Travel, holidays, a move, a new job…', [
+        sq('D3', 'Is anything coming up in the next 2 weeks that will change your routine?', 'Travel, holidays, a move, a new job…', [
           radios('d4', [['yes', 'Yes'], ['no', 'No']], a.d4, (v) => { a.d4 = v; }),
           a.d4 === 'yes' && h('div', { style: 'margin-top:0.5rem' },
             h('label', { for: 'd4what', class: 'muted' }, 'What is it?'),
