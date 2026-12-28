@@ -123,10 +123,15 @@ export default {
   async fetch(request, env = {}) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    if (url.pathname === '/' || url.pathname === '/privacy') {
-      return new Response(PRIVACY.replace('<this host>', url.host), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    // Everything but /mcp is the Fortnight website (wrangler.toml [assets], the fortnight/ folder),
+    // so one domain serves both. Without the assets binding (tests, older deploys), a plain-text note.
+    if (url.pathname !== '/mcp') {
+      if (env.ASSETS) return env.ASSETS.fetch(request);
+      if (url.pathname === '/' || url.pathname === '/privacy') {
+        return new Response(PRIVACY.replace('<this host>', url.host), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      }
+      return new Response('Not found', { status: 404 });
     }
-    if (url.pathname !== '/mcp') return new Response('Not found', { status: 404 });
     if (request.method === 'GET') return new Response('This server does not offer an event stream. Send JSON-RPC with POST.', { status: 405, headers: { Allow: 'POST, OPTIONS', ...CORS } });
     if (request.method === 'DELETE') return new Response(null, { status: 405, headers: { Allow: 'POST, OPTIONS', ...CORS } });
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST, OPTIONS', ...CORS } });

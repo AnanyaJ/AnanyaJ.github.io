@@ -5,6 +5,14 @@ main = "src/worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
+# The Fortnight website (the fortnight/ folder), served from the same address as the connector.
+# Requests for files go straight to the files; everything else, /mcp included, reaches the worker.
+[assets]
+directory = "../fortnight"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "none"
+
 # Request bodies hold questionnaire answers, so only invocation status and timing are kept.
 [observability]
 enabled = false
