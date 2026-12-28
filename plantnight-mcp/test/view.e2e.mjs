@@ -5,6 +5,7 @@
 // answers its requests with the real tool handlers, and checks that:
 //   - every part of the short and the full questionnaire draws, and Next moves on each time;
 //   - "Get my plan" calls recommend_plan and the plan card appears with its Ask next buttons;
+//   - "How do you usually have it?" sends where and dishes for two foods, and the plan's ideas follow them;
 //   - tapping an Ask next button sends a well-formed ui/message;
 //   - the page logs no errors;
 //   - the keyboard works: Tab and Space after a click, Shift+Tab, arrow keys, Enter;
@@ -40,7 +41,7 @@ async function oldViewHtml(ref) {
 
 const A1 = { Chicken: '6–10', Turkey: '0', Eggs: '3–5', Fish: '1–2', Shrimp: '0', Pork: '3–5', Beef: '3–5', Milk: '11+', Cheese: '3–5' };
 
-async function flow(browser, { html, version, rerender, after }) {
+async function flow(browser, { html, version, rerender, after, current }) {
   const problems = [];
   const page = await browser.newPage({ viewport: { width: 420, height: 1400 } });
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
@@ -95,7 +96,14 @@ async function flow(browser, { html, version, rerender, after }) {
     if (after === before) { problems.push(`Next did nothing on ${before}`); break; }
   }
   await page.waitForTimeout(500);
-  if (!sent.some(([m, p]) => m === 'tools/call' && p.name === 'recommend_plan')) problems.push('recommend_plan was never called');
+  const rec = sent.find(([m, p]) => m === 'tools/call' && p.name === 'recommend_plan');
+  if (!rec) problems.push('recommend_plan was never called');
+  // "How do you usually have it?": two foods, each with where and in what, and the plan's ideas follow them.
+  if (rec && current) {
+    const { where, dishes } = rec[1].arguments.answers;
+    if (Object.keys(where || {}).length !== 2 || Object.keys(dishes || {}).length !== 2) problems.push(`where/dishes not sent for two foods: ${JSON.stringify({ where, dishes })}`);
+    else if (!(await fr.locator('.card.main li').count().catch(() => 0))) problems.push('the plan shows no ideas for how they usually have the food');
+  }
   // After the plan: a host that replays the call the view was opened for (with a field changed), or
   // reloads the view and replays it. Either way the plan should stay on screen, not the form.
   if (after === 'replay') {
@@ -160,8 +168,8 @@ const oldHtml = await oldViewHtml(oldRef);
 const browser = await chromium.launch();
 let failed = 0;
 const cases = [
-  ['short', { html: viewHtml() }],
-  ['full', { html: viewHtml(), version: 'full' }],
+  ['short', { html: viewHtml(), current: true }],
+  ['full', { html: viewHtml(), version: 'full', current: true }],
   ['short, host re-renders on context updates', { html: viewHtml(), rerender: true }],
   ['full, host re-renders on context updates', { html: viewHtml(), version: 'full', rerender: true }],
   ['short, host replays the form after the plan', { html: viewHtml(), after: 'replay' }],

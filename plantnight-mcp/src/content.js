@@ -1,6 +1,6 @@
 // Fixed text the connector serves: the questionnaire, server instructions, prompts and resources.
 // Question wording matches the browser version (fortnight/app.js).
-import { PRODUCTS, FREQ, MEALS, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, likeOptionsFor } from '../../fortnight/score.js';
+import { PRODUCTS, FREQ, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, likeOptionsFor, DISH_OPTIONS, HOW_COUNT } from '../../fortnight/score.js';
 
 export const WEB_URL = 'https://ananyaj.github.io/fortnight/';
 
@@ -13,6 +13,19 @@ export const MOTIVES = [['taste', 'Taste'], ['price', 'Price'], ['convenience', 
 export const C1_STATEMENTS = [['a', 'Meals without meat feel less enjoyable'], ['b', 'I feel good when I picture a meal with meat'],
   ['c', 'Eating meat is natural and my choice to make'], ['d', "I'd struggle to feel full or healthy without it"]];
 
+// "How do you usually have it?", for the foods most likely to be in their plan: where, and in what.
+// The plan's ideas, tips and suggested questions build on the answers.
+const PLAN_RULE = `the ${HOW_COUNT} foods most likely to be in their plan: of the foods in a1 (above 0), rank by times a week × impact weight × ease, where ease = (6 − c2) ÷ 5, or 0.6 with no c2 answer (squared when d1 is pre-decision); ties go to impact, then a1’s order. Call get_questionnaire with their answers so far (answers) to get the rows filled in.`;
+const HOW_QUESTIONS = [
+  { id: 'where', code: 'A3', prompt: 'Where do you usually have these?', hint: 'Tick any.', type: 'multi-grid', how: HOW_COUNT,
+    condition: `Only for ${PLAN_RULE}`, options: PLACES.map(([value, label]) => ({ value, label })),
+    answer_format: 'Object of food id → array of places, e.g. {"chicken": ["home", "takeout"]}.' },
+  { id: 'dishes', code: 'A3', prompt: 'What do you usually have them in?', hint: 'Tick any.', type: 'multi-grid', how: HOW_COUNT,
+    condition: 'The same foods as where. Each food has its own options.',
+    row_options: Object.fromEntries(Object.entries(DISH_OPTIONS).map(([id, xs]) => [id, xs.map(([value, label]) => ({ value, label }))])),
+    answer_format: 'Object of food id → array of that food’s option values, e.g. {"chicken": ["wraps", "stirfry"]}.' },
+];
+
 export const QUESTIONNAIRE = [
   {
     id: 'A', title: 'What you eat now', intro: 'Roughly what you eat now, and where.',
@@ -23,9 +36,7 @@ export const QUESTIONNAIRE = [
       { id: 'a2', code: 'A2', prompt: 'At which meals do you usually eat these?', hint: 'For the products you eat 3+ times a week.', type: 'multi-grid',
         condition: 'Only for foods eaten 3 or more times a week in a1.', options: MEALS.map((m) => ({ value: m, label: m })),
         answer_format: 'Object of food id → array of meals, e.g. {"chicken": ["lunch", "dinner"]}.' },
-      { id: 'a3', code: 'A3', prompt: 'How often are your meals…', type: 'grid', rows: PLACES.map(([id, label]) => ({ id, label })),
-        options: HOW_OFTEN.map((label, i) => ({ value: i, label })),
-        answer_format: 'Object of place id → 0–4 (Never, Rarely, Sometimes, Often, Most meals) or the label.' },
+      ...HOW_QUESTIONS,
       { id: 'a4', code: 'A4', prompt: 'Who decides what is cooked at home?', type: 'choice', options: opts([['me', 'Me'], ['shared', 'Shared'], ['other', 'Someone else']]) },
       { id: 'a5', code: 'A5', prompt: 'Name the 3 dishes with animal products you eat most often.', hint: 'Separate them with commas.', type: 'text',
         answer_format: 'A string, e.g. "chicken stir-fry, omelette, tuna sandwich".' },
@@ -93,9 +104,7 @@ export const SHORT_QUESTIONNAIRE = [
     { id: 'dislikes', code: 'A6 (short)', prompt: 'Any of these that aren’t for you?', hint: 'We’ll never suggest them.', type: 'multi', likes: true,
       condition: 'The same options as likes.',
       answer_format: 'Array of plant food ids. They count as “Not for me” in a6. Options picked in neither likes nor dislikes count as “Not sure”.' },
-    { id: 'eatout', code: 'A3 (short)', prompt: 'Besides home cooking, where do you eat most often?', type: 'choice',
-      options: opts([['none', 'Hardly anywhere else'], ['takeout', 'Takeout or delivery'], ['restaurant', 'Restaurants'], ['cafeteria', 'A work or school cafeteria']]),
-      answer_format: 'One value. It counts as eating there often in a3.' },
+    ...HOW_QUESTIONS,
     { id: 'c3', code: 'C3', prompt: 'What might get in the way?', hint: 'Tick all that apply.', type: 'multi', options: opts(BARRIERS),
       answer_format: 'Array of barrier ids. The plan’s tips go to the one that matters most (feeling unwell, then nutrition worries, then cost, then the order listed).' },
     { id: 'reason', code: 'Reason', prompt: 'If you ate fewer animal products, what would be your main reason?', type: 'choice',
@@ -108,7 +117,7 @@ export const SHORT_QUESTIONNAIRE = [
 // Asked after the plan, only when they help. The answers go to adjust_plan as add_answers.
 export const FOLLOW_UPS = [
   { ids: ['a6', 'a5'], when: 'Right after the plan, as “Want more swap ideas that fit your taste?”', applies: (a) => !a.a5 },
-  { ids: ['a3'], when: 'Only if eating out is one of their obstacles (c3) and they didn’t answer eatout, or when they ask what to order.', applies: (a) => (a.c3 || []).includes('eatingout') && !Object.keys(a.a3 || {}).length },
+  { ids: ['where', 'dishes'], when: 'Only if they skipped them: “Want ideas that fit how you usually have it?”', applies: (a) => !Object.keys(a.where || {}).length && !Object.keys(a.dishes || {}).length && !Object.keys(a.a3 || {}).length },
   { ids: ['a4'], when: 'Only if the people they live or eat with are one of their obstacles (c3).', applies: (a) => (a.c3 || []).includes('people') && !a.a4 },
   { ids: ['c4', 'c4why'], when: 'Only for people who cut back a while ago (d1 is post-action).', applies: (a) => a.d1 === 'post-action' && !a.c4 },
   { ids: ['d4what'], when: 'Only after a yes to d4, if they didn’t say what it is.', applies: (a) => a.d4 === 'yes' && !a.d4what },

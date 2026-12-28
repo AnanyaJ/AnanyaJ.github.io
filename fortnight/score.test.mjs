@@ -297,3 +297,26 @@ test('Quick meals: liked foods first, "not sure" allowed, "not for me" never', (
   assert.ok(!some.some((m) => /tofu/i.test(m)));
   assert.equal(meals({}).length, 3, 'nothing marked: the list order');
 });
+
+test('"How do you usually have it?" asks about the likely plan foods and shapes the ideas and tips', async () => {
+  const { planFoods, dishIdeas, placeFor, DISHES, DISH_OPTIONS, PLANT_FOODS, buildPlan: plan } = await import('./score.js');
+  // Ranked with ease: chicken rated very hard drops below fish; beef is eaten but third.
+  assert.deepEqual(planFoods({ a1: { chicken: 2, fish: 1, beef: 3 }, c2: { chicken: 5 } }), ['fish', 'chicken']);
+  assert.deepEqual(planFoods({ a1: {} }), []);
+  for (const [id, ds] of Object.entries(DISHES)) {
+    assert.ok(ds.length >= 3 && DISH_OPTIONS[id].at(-1)[0] === 'other', id);
+    for (const [, , , swaps] of ds) for (const [, f] of swaps) assert.ok(f === null || PLANT_FOODS.some(([k]) => k === f), `${id}: ${f}`);
+  }
+  const a = { a1: { chicken: 3 }, d1: 'action', d2: 'one', c3: ['eatingout'], a6: { chickpea: 'dislike' },
+    where: { chicken: ['home', 'restaurant'] }, dishes: { chicken: ['wraps', 'other'] } };
+  assert.equal(placeFor(a, { id: 'chicken' }), 'restaurant');
+  assert.equal(placeFor({ where: { chicken: ['home'] } }, { id: 'chicken' }), 'home');
+  assert.equal(placeFor({ a3: { takeout: 3 } }, { id: 'chicken' }), 'takeout', 'older A3 answers still work');
+  assert.deepEqual(dishIdeas(a, { id: 'chicken' }).map((d) => d.ideas.map((x) => x.idea)), [['crispy tofu', 'plant-based chicken']], 'no chickpea ideas');
+  const p = plan(a);
+  assert.match(p.support.items[0], /look at the menu/);
+  assert.ok(!p.support.items.some((t) => t.startsWith('Pick a go-to plant-based order at two places')), 'the where tip replaces the general one');
+  // A disliked food also drops its recipe: falafel's own recipe needs chickpeas.
+  const tofuOut = dishIdeas({ ...a, a6: { tofu: 'dislike' } }, { id: 'chicken' })[0].ideas;
+  assert.deepEqual(tofuOut.map((x) => x.recipe), ['https://minimalistbaker.com/easy-vegan-falafel/', 'https://minimalistbaker.com/chickpea-shawarma-sandwich/']);
+});

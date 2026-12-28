@@ -75,3 +75,12 @@ test('barriers add specific asks; never more than five; at least three', () => {
   assert.equal(many.length, 5);
   assert.ok(helpRequests({}, { ...ctx, checkins: [] }).length >= 3);
 });
+
+test('how they usually have their top foods goes into the prompt and the requests', () => {
+  const a = { a1: { chicken: 3 }, where: { chicken: ['takeout'] }, dishes: { chicken: ['wraps', 'salads'] } };
+  const text = buildAIPrompt(a, ctx);
+  assert.match(text, /How I usually have my top foods: chicken: usually sandwiches or wraps and salads, from takeout or delivery\./);
+  const r = helpRequests(a, ctx);
+  assert.ok(r.includes('What to order at the kinds of places I eat out or get takeout from.'));
+  assert.ok(r.includes('Plant-based versions of how I usually have chicken: sandwiches or wraps and salads.'));
+});

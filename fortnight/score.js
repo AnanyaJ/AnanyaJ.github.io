@@ -189,6 +189,149 @@ function biggestPlaceAway(a3) {
   return entries[0][0];
 }
 
+// "How do you usually have it?": where and in what, for the two foods most likely to be in the plan
+// (where: food → PLACES ids; dishes: food → dish ids below). It replaces the general A3 grid, which
+// older answers and plan codes may still hold.
+export const HOW_COUNT = 2;
+// The foods to ask about: eaten at all, ranked like rankProducts (servings × weight × ease, ease²
+// for pre-decision) but without the "liked" tie-break, so ticking likes on the same page can't
+// reorder them. C2 not yet answered counts as a middle rating.
+export function planFoods(a, n = HOW_COUNT) {
+  const pow = a.d1 === 'pre-decision' ? 2 : 1;
+  return PRODUCTS.map((p, i) => {
+    const s = servings(a.a1?.[p.id]);
+    const c2 = s >= 4 ? a.c2?.[p.id] : null;
+    const impact = s * p.weight;
+    return { id: p.id, i, impact, score: impact * (c2 ? (6 - c2) / 5 : 0.6) ** pow };
+  }).filter((x) => x.impact > 0).sort((x, y) => y.score - x.score || y.impact - x.impact || x.i - y.i).slice(0, n).map((x) => x.id);
+}
+
+// Per food: [id, option label, how it reads in a sentence, swaps, optional tap-to-ask question].
+// A swap is [label, plant food it relies on (null: nothing to dislike), recipe for this dish]; with no
+// recipe of its own it uses recipeFor(label). Every food also has "Something else".
+const MB = 'https://minimalistbaker.com/', RPL = 'https://rainbowplantlife.com/', NC = 'https://www.noracooks.com/', LIV = 'https://lovingitvegan.com/';
+const R = {
+  crispyTofu: `${MB}quick-easy-crispy-tofu/`, falafel: `${MB}easy-vegan-falafel/`, shawarma: `${MB}chickpea-shawarma-sandwich/`,
+  crispyChickpeas: `${MB}garlicky-kale-salad-with-crispy-chickpeas/`, bakedTofu: `${MB}italian-herb-crispy-baked-tofu/`,
+  tofuStirFry: `${RPL}tofu-stir-fry/`, tikka: `${RPL}tofu-tikka-masala/`,
+  frittata: `${MB}easy-egg-free-frittata/`, burrito: `${RPL}the-best-vegan-breakfast-burritos/`, tempehSausage: `${MB}spicy-tempeh-breakfast-sausage/`,
+  friedRice: `${MB}easy-vegan-fried-rice/`, chili: `${RPL}vegan-chili/`, lentilLoaf: `${NC}lentil-loaf/`, beanBurger: `${LIV}vegan-black-bean-burgers/`,
+  lentilTacos: `${RPL}lentil-tacos/`, tempehTacos: `${RPL}tempeh-tacos/`, portobello: `${MB}portobello-steaks-avocado-chimichurri/`,
+  mac: `${RPL}crispy-baked-vegan-mac-and-cheese/`, cashewCream: `${RPL}guide-to-making-the-best-cashew-cream/`, burritoBowl: `${RPL}vegan-burrito-bowl/`,
+  dahl: `${NC}red-lentil-dahl/`, curry: `${LIV}vegan-chickpea-curry/`,
+};
+export const DISHES = {
+  chicken: [
+    ['wraps', 'Sandwiches or wraps', 'chicken sandwiches and wraps', [['crispy tofu', 'tofu', R.crispyTofu], ['falafel', 'chickpea', R.falafel], ['chickpea shawarma', 'chickpea', R.shawarma], ['plant-based chicken', 'plantmeat']]],
+    ['salads', 'Salads', 'chicken salads', [['crispy chickpeas', 'chickpea', R.crispyChickpeas], ['baked tofu', 'tofu', R.bakedTofu], ['tempeh', 'tempeh']]],
+    ['stirfry', 'Stir-fries or curries', 'chicken stir-fries and curries', [['tofu', 'tofu', R.tofuStirFry], ['chickpeas', 'chickpea', R.curry], ['seitan', 'seitan']]],
+    ['nuggets', 'Burgers, nuggets or tenders', 'chicken burgers and nuggets', [['crispy tofu', 'tofu', R.crispyTofu], ['plant-based nuggets', 'plantmeat'], ['seitan', 'seitan']]],
+    ['roast', 'Roasted or grilled, with sides', 'roast or grilled chicken', [['marinated tofu', 'tofu'], ['seitan', 'seitan'], ['tempeh', 'tempeh']]],
+    ['bowls', 'Pasta, rice or grain bowls', 'chicken pasta and bowls', [['baked tofu', 'tofu', R.bakedTofu], ['chickpeas', 'chickpea'], ['lentils', 'lentil']]],
+  ],
+  turkey: [
+    ['sandwich', 'Sandwiches (deli slices)', 'turkey sandwiches', [['smoked tofu', 'tofu'], ['hummus', 'hummus'], ['plant-based deli slices', 'plantmeat']]],
+    ['mince', 'Ground: burgers, meatballs or chili', 'ground turkey', [['beans', 'bean', R.chili], ['lentils', 'lentil'], ['plant-based mince', 'plantmeat']]],
+    ['roast', 'Roast turkey', 'roast turkey', [['a lentil loaf', 'lentil', R.lentilLoaf], ['seitan', 'seitan']]],
+  ],
+  eggs: [
+    ['scrambled', 'Scrambled or fried', 'scrambled or fried eggs', [['tofu scramble', 'tofu'], ['a chickpea-flour omelette', 'chickpea']]],
+    ['omelette', 'Omelettes or frittatas', 'omelettes and frittatas', [['a chickpea-flour frittata', 'chickpea', R.frittata], ['tofu scramble', 'tofu']]],
+    ['sandwich', 'Breakfast sandwiches or burritos', 'egg breakfast sandwiches and burritos', [['a tofu scramble burrito', 'tofu', R.burrito], ['tempeh breakfast sausage', 'tempeh', R.tempehSausage], ['black beans', 'bean']]],
+    ['boiled', 'Boiled, on toast or in salads', 'boiled eggs', [['hummus', 'hummus'], ['smashed chickpeas', 'chickpea'], ['baked tofu', 'tofu', R.bakedTofu]]],
+    ['rice', 'In fried rice or noodles', 'eggs in fried rice and noodles', [['tofu', 'tofu', R.friedRice], ['edamame', null]]],
+    ['baking', 'In baking', 'eggs in baking', [['flax eggs', null], ['mashed banana or applesauce', null]], 'How do I replace eggs in baking?'],
+  ],
+  fish: [
+    ['sushi', 'Sushi or poke', 'sushi and poke', [['avocado or cucumber rolls', null], ['marinated tofu', 'tofu']], 'What sushi can I get without fish?'],
+    ['tuna', 'Tuna sandwiches or salads', 'tuna sandwiches and salads', [['chickpea "tuna"', 'chickpea'], ['hummus', 'hummus']]],
+    ['fillets', 'Fillets with sides', 'fish fillets', [['marinated tofu', 'tofu'], ['tempeh', 'tempeh'], ['crispy chickpeas', 'chickpea', R.crispyChickpeas]]],
+    ['fried', 'Fried, or in tacos', 'fried fish and fish tacos', [['crispy tofu', 'tofu', R.crispyTofu], ['tempeh', 'tempeh', R.tempehTacos], ['black beans', 'bean']]],
+    ['curry', 'Curries or stews', 'fish curries and stews', [['chickpeas', 'chickpea', R.curry], ['tofu', 'tofu', R.tikka], ['lentils', 'lentil', R.dahl]]],
+  ],
+  shellfish: [
+    ['stirfry', 'Stir-fries or fried rice', 'shrimp stir-fries and fried rice', [['tofu', 'tofu', R.tofuStirFry], ['edamame', null], ['king oyster mushrooms', 'mushroom']]],
+    ['pasta', 'Pasta or paella', 'shrimp pasta and paella', [['king oyster mushrooms', 'mushroom'], ['white beans', 'bean'], ['chickpeas', 'chickpea']]],
+    ['fried', 'Fried, tempura or in tacos', 'fried shrimp and shrimp tacos', [['crispy tofu', 'tofu', R.crispyTofu], ['plant-based shrimp', 'plantmeat'], ['vegetable tempura', null]]],
+    ['sushi', 'Sushi or poke', 'shrimp sushi and poke', [['avocado or cucumber rolls', null], ['marinated tofu', 'tofu']], 'What sushi can I get without fish or shrimp?'],
+    ['curry', 'Curries, soups or stews', 'shrimp curries and soups', [['chickpeas', 'chickpea', R.curry], ['tofu', 'tofu', R.tikka]]],
+  ],
+  pork: [
+    ['bacon', 'Bacon', 'bacon', [['smoked tempeh', 'tempeh'], ['plant-based bacon', 'plantmeat'], ['mushroom "bacon"', 'mushroom']]],
+    ['sausage', 'Sausages', 'sausages', [['plant-based sausage', 'plantmeat'], ['tempeh sausage', 'tempeh', R.tempehSausage]]],
+    ['ham', 'Ham in sandwiches', 'ham sandwiches', [['smoked tofu', 'tofu'], ['hummus', 'hummus'], ['plant-based deli slices', 'plantmeat']]],
+    ['pulled', 'Pulled pork, ribs or chops', 'pulled pork and chops', [['jackfruit', 'jackfruit'], ['seitan', 'seitan'], ['smoked tofu', 'tofu']]],
+    ['stirfry', 'Stir-fries, dumplings or noodles', 'pork stir-fries and dumplings', [['tofu', 'tofu', R.tofuStirFry], ['mushrooms', 'mushroom'], ['plant-based mince', 'plantmeat']]],
+  ],
+  beef: [
+    ['burgers', 'Burgers', 'burgers', [['a black bean burger', 'bean', R.beanBurger], ['a plant-based burger', 'plantmeat'], ['a portobello burger', 'mushroom']]],
+    ['tacos', 'Tacos or burritos', 'beef tacos and burritos', [['lentils', 'lentil', R.lentilTacos], ['black beans', 'bean', R.burritoBowl], ['plant-based mince', 'plantmeat']]],
+    ['mince', 'Mince in pasta, chili or lasagna', 'beef mince in pasta and chili', [['lentils', 'lentil'], ['beans', 'bean', R.chili], ['plant-based mince', 'plantmeat']]],
+    ['steak', 'Steak or roast beef', 'steak and roast beef', [['portobello mushrooms', 'mushroom', R.portobello], ['seitan', 'seitan'], ['marinated tofu', 'tofu']]],
+    ['stew', 'Stews, curries or stir-fries', 'beef stews and stir-fries', [['seitan', 'seitan'], ['mushrooms', 'mushroom'], ['chickpeas', 'chickpea', R.curry]]],
+  ],
+  milk: [
+    ['coffee', 'In coffee or tea', 'milk in coffee or tea', [['oat milk', 'oatmilk'], ['soy milk', 'soymilk']], 'Which plant milk works best in coffee or tea?'],
+    ['cereal', 'With cereal or oats', 'milk with cereal', [['soy milk', 'soymilk'], ['oat milk', 'oatmilk']], 'Which plant milk is best with cereal or oats?'],
+    ['yogurt', 'Yogurt', 'yogurt', [['plant-based yogurt', 'plantyogurt']], 'Which plant-based yogurts are good to try?'],
+    ['smoothie', 'Smoothies', 'smoothies', [['soy milk', 'soymilk'], ['plant-based yogurt', 'plantyogurt'], ['peanut butter', 'peanut']]],
+    ['cooking', 'In cooking or baking', 'milk in cooking and baking', [['soy milk', 'soymilk'], ['oat milk', 'oatmilk']], 'How do I swap milk in cooking and baking?'],
+  ],
+  cheese: [
+    ['sandwich', 'Sandwiches or toasties', 'cheese sandwiches', [['hummus', 'hummus'], ['plant-based cheese', 'plantcheese']]],
+    ['pizza', 'Pizza', 'pizza', [['plant-based cheese', 'plantcheese'], ['a loaded veggie pizza without cheese', null]]],
+    ['pasta', 'Pasta, mac and cheese or lasagna', 'cheesy pasta', [['a cashew mac and cheese', 'nutyeast', R.mac], ['cashew cream', null, R.cashewCream], ['plant-based cheese', 'plantcheese']]],
+    ['mexican', 'Tacos, burritos or quesadillas', 'cheese in tacos and burritos', [['guacamole', null], ['beans', 'bean', R.burritoBowl], ['plant-based cheese', 'plantcheese']]],
+    ['snack', 'Snacks, crackers or salads', 'cheese snacks', [['hummus', 'hummus'], ['peanut butter', 'peanut'], ['nuts', null]]],
+  ],
+};
+// The plant foods each dish recipe uses, so none is linked to someone who marked one "not for me".
+const DISH_RECIPE_FOODS = {
+  [R.crispyTofu]: ['tofu'], [R.falafel]: ['chickpea'], [R.shawarma]: ['chickpea', 'hummus'], [R.crispyChickpeas]: ['chickpea'],
+  [R.bakedTofu]: ['tofu'], [R.tofuStirFry]: ['tofu'], [R.tikka]: ['tofu', 'plantyogurt'],
+  [R.frittata]: ['chickpea', 'bean', 'plantcheese'], [R.burrito]: ['tofu'], [R.tempehSausage]: ['tempeh'], [R.friedRice]: ['tofu', 'peanut'],
+  [R.chili]: ['bean', 'plantcheese'], [R.lentilLoaf]: ['lentil', 'mushroom'], [R.beanBurger]: ['bean'], [R.lentilTacos]: ['lentil', 'mushroom', 'nutyeast'],
+  [R.tempehTacos]: ['tempeh', 'plantyogurt'], [R.portobello]: ['mushroom'], [R.mac]: ['nutyeast'], [R.cashewCream]: ['nutyeast'],
+  [R.burritoBowl]: ['bean'], [R.dahl]: ['lentil'], [R.curry]: ['chickpea'],
+};
+export const DISH_OPTIONS = Object.fromEntries(Object.entries(DISHES).map(([id, ds]) => [id, [...ds.map(([v, l]) => [v, l]), ['other', 'Something else']]]));
+
+// Where the plan should prepare for: the first away-from-home place they have the target in, in
+// this order; 'home' if they only have it at home; else the older A3 answer.
+const AWAY = ['takeout', 'restaurant', 'cafeteria', 'others'];
+export function placeFor(a, target) {
+  const w = a.where?.[target.id];
+  if (Array.isArray(w) && w.length) return AWAY.find((k) => w.includes(k)) || (w.includes('home') ? 'home' : null);
+  return biggestPlaceAway(a.a3);
+}
+
+// Swap ideas for the dishes they usually have the target in (up to 3): two each, liked foods first,
+// none they marked "not for me".
+export function dishIdeas(a, target) {
+  const picked = new Set(a.dishes?.[target.id] || []);
+  const ok = (f) => !f || pref(a.a6, f) !== 'dislike';
+  return (DISHES[target.id] || []).filter(([id]) => picked.has(id)).slice(0, 3).map(([id, label, short, swaps, ask]) => {
+    const usable = swaps.filter(([, f]) => ok(f));
+    const order = [...usable.filter(([, f]) => f && pref(a.a6, f) === 'like'), ...usable];
+    const seen = new Set();
+    const ideas = order.filter(([l]) => !seen.has(l) && seen.add(l)).slice(0, 2).map(([l, , url]) => ({
+      idea: l, recipe: (url && DISH_RECIPE_FOODS[url].every(ok) ? url : null) || recipeFor(l, a.a6),
+    }));
+    return ideas.length ? { id, label, short, ideas, ask: ask || `Give me an easy plant-based version of my ${short}` } : null;
+  }).filter(Boolean);
+}
+
+// A tip for where they usually have the target, put first in the plan's tips.
+export function whereTip(place, target) {
+  const n = target.name;
+  return {
+    takeout: `Pick a go-to plant-based order at the places you usually get ${n} from.`,
+    restaurant: 'Before you eat out, look at the menu and pick a plant-based dish, so it’s an easy choice.',
+    cafeteria: 'Check the cafeteria’s plant-based option first. On days there isn’t one, bring lunch from home.',
+    others: `Tell whoever cooks what you’re trying, and ask for a portion without ${n}.`,
+  }[place] || null;
+}
+
 export function suggestIfThen(target, replacement, barrier, place, a4) {
   const n = target.name;
   if (barrier === 'cravings') return { if: `I crave ${n}`, then: `I'll have ${replacement} or another plant-based option` };
@@ -292,8 +435,30 @@ export const RATINGS = {
   'https://minimalistbaker.com/bbq-jackfruit-sandwiches-with-avocado-slaw/': [4.86, 194],
   'https://minimalistbaker.com/vegan-bolognese-with-mushrooms-red-lentils/': [4.96, 44],
   'https://www.noracooks.com/hummus/': [4.99, 76],
+  // Dish ideas ("How do you usually have it?"), checked Dec 28, 2026.
+  'https://minimalistbaker.com/quick-easy-crispy-tofu/': [4.82, 79],
+  'https://minimalistbaker.com/easy-vegan-falafel/': [4.73, 237],
+  'https://minimalistbaker.com/chickpea-shawarma-sandwich/': [4.93, 94],
+  'https://minimalistbaker.com/garlicky-kale-salad-with-crispy-chickpeas/': [4.74, 163],
+  'https://minimalistbaker.com/italian-herb-crispy-baked-tofu/': [4.92, 59],
+  'https://rainbowplantlife.com/tofu-stir-fry/': [4.95, 158],
+  'https://www.noracooks.com/vegan-butter-chicken/': [4.96, 275],
+  'https://rainbowplantlife.com/tofu-tikka-masala/': [4.95, 317],
+  'https://minimalistbaker.com/easy-egg-free-frittata/': [4.83, 45],
+  'https://rainbowplantlife.com/the-best-vegan-breakfast-burritos/': [4.99, 156],
+  'https://minimalistbaker.com/spicy-tempeh-breakfast-sausage/': [4.72, 63],
+  'https://minimalistbaker.com/easy-vegan-fried-rice/': [4.82, 440],
+  'https://rainbowplantlife.com/vegan-chili/': [4.96, 661],
+  'https://www.noracooks.com/lentil-loaf/': [4.9, 65],
+  'https://lovingitvegan.com/vegan-black-bean-burgers/': [4.94, 58],
+  'https://rainbowplantlife.com/lentil-tacos/': [4.94, 63],
+  'https://rainbowplantlife.com/tempeh-tacos/': [4.92, 87],
+  'https://minimalistbaker.com/portobello-steaks-avocado-chimichurri/': [4.85, 155],
+  'https://rainbowplantlife.com/crispy-baked-vegan-mac-and-cheese/': [4.91, 261],
+  'https://rainbowplantlife.com/guide-to-making-the-best-cashew-cream/': [4.99, 192],
+  'https://rainbowplantlife.com/vegan-burrito-bowl/': [4.95, 99],
 };
-export const ALL_RECIPE_URLS = () => [...QUICK_MEALS.map((m) => m[2]), ...Object.values(RECIPES).map((r) => r[0])];
+export const ALL_RECIPE_URLS = () => [...QUICK_MEALS.map((m) => m[2]), ...Object.values(RECIPES).map((r) => r[0]), ...Object.values(DISHES).flat().flatMap((d) => d[3].map((w) => w[2]).filter(Boolean))];
 
 // The recipe link for a swap idea, or null.
 export function recipeFor(label, a6) {
@@ -320,6 +485,12 @@ function dishSwaps(dishes, target, replacement, a6) {
     return `${cap(d)}: make it the same way, with ${linked(swap, a6)} instead of ${prod.name}.`;
   }).filter(Boolean);
   return out.length ? out : [`Take a few dishes you often make with ${target.name} and make them the same way with ${linked(replacement, a6)}.`];
+}
+
+// The where tip goes first, standing in for the general "go-to order" tip.
+function withWhereTip(mod, tip) {
+  if (!tip) return mod;
+  return { ...mod, items: [tip, ...mod.items.filter((t) => !t.startsWith('Pick a go-to plant-based order'))] };
 }
 
 function supportModule(barrier, target, replacement, a) {
@@ -414,7 +585,7 @@ export function buildPlan(a, ov = {}) {
   const replacement = replacementFor(target, a.a6);
   const meal = slot ? slot.meal : easiestMeal(a.a2?.[target.id]);
   const barrier = topBarrier(a.c3);
-  const place = biggestPlaceAway(a.a3);
+  const place = placeFor(a, target);
   const n = target.name;
 
   const levels = style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
@@ -480,8 +651,9 @@ export function buildPlan(a, ov = {}) {
     dose, servingsReplaced, impactLine, smallerStep,
     options: replacementOptions(target, a.a6),
     ifThen: suggestIfThen(target, replacement, barrier, place, a.a4),
+    dishIdeas: dishIdeas(a, target),
     support: {
-      ...supportModule(barrier, target, replacement, a),
+      ...withWhereTip(supportModule(barrier, target, replacement, a), whereTip(place, target)),
       secondary: (a.c3 || []).includes('cost') && barrier !== 'cost'
         ? (foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut']) ? `If cost matters, ${foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut'])} are some of the cheapest proteins around.` : null) : null,
     },

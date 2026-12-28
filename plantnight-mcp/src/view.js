@@ -43,6 +43,7 @@ p { margin: 6px 0; }
 ul { margin: 6px 0; padding-left: 0; list-style: none; }
 li { margin: 8px 0; padding-left: 18px; position: relative; }
 li::before { content: ""; position: absolute; left: 2px; top: .65em; width: 6px; height: 6px; border-radius: 999px; background: var(--accent); }
+.card.main li::before { background: currentColor; opacity: .75; }
 button { font: inherit; font-weight: 600; border-radius: 14px; min-height: 44px; padding: 8px 16px; border: 0; background: var(--accent); color: var(--on-accent); cursor: pointer; margin: 4px 6px 4px 0; transition: filter .15s, transform .1s; }
 button:hover { filter: brightness(1.06); }
 button:active { transform: scale(.98); }
@@ -70,6 +71,7 @@ legend { font-weight: 600; padding: 0; }
 .q { margin: 10px 0; background: var(--surface); border-radius: 18px; padding: 14px 14px 12px; box-shadow: var(--shadow); }
 .q .prompt { font-weight: 600; margin: 0 0 2px; }
 .q > .muted { margin-top: 0; font-size: .93rem; }
+.q .sub { margin: 10px 0 6px; font-size: .85rem; font-weight: 600; color: var(--muted); }
 .gridrow { padding: 8px 0; border-top: 1px solid var(--rule); }
 .gridrow:first-child { border-top: 0; padding-top: 4px; }
 .gridrow .rowlabel { margin: 0 0 6px; font-weight: 500; }
@@ -199,7 +201,7 @@ function viewMain() {
     return el;
   }
   const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
-  const join = (xs) => xs.flatMap((x, i) => (i === 0 ? [x] : [i === xs.length - 1 ? ' and ' : ', ', x]));
+  const join = (xs, last = 'and') => xs.flatMap((x, i) => (i === 0 ? [x] : [i === xs.length - 1 ? ` ${last} ` : ', ', x]));
   const link = (text, url) => h('span', { class: 'linkish', role: 'link', tabindex: 0, onclick: () => request('ui/open-link', { url }).catch(() => {}) }, text);
   const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
@@ -270,7 +272,7 @@ function viewMain() {
     }
     if (!qAnswers) { // a draft saved in this app, else answers the assistant passed back, else empty
       const draft = loadDraft();
-      qAnswers = { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {}, ...((draft && draft.answers) || sc.prefill || {}) };
+      qAnswers = { a1: {}, a2: {}, a3: {}, where: {}, dishes: {}, a6: {}, b1: {}, c1: {}, c2: {}, ...((draft && draft.answers) || sc.prefill || {}) };
       qStep = 0;
       if (draft && draft.version === sc.version) { qVersion = sc.version; qStep = Math.min(draft.step || 0, sections.length - 1); }
     }
@@ -286,7 +288,14 @@ function viewMain() {
     const rk = sc.ranking || { servings: {}, weights: {} };
     const impact = (r) => (rk.servings[a.a1[r.id]] || 0) * (rk.weights[r.id] || 0);
     const top = (n) => frequent().map((r, i) => [r, i]).sort(([x, i], [y, j]) => impact(y) - impact(x) || i - j).slice(0, n).map(([r]) => r);
-    const rowsFor = (q) => (q.top ? top(q.top) : frequent());
+    // "How do you usually have it?" asks about the foods most likely to be in the plan: eaten at all,
+    // by servings × weight × ease (score.js planFoods; C2 not answered yet counts as a middle rating).
+    const planTop = (n) => a1Rows.map((r, i) => {
+      const imp = impact(r);
+      const c2 = freqIndex(a.a1[r.id]) >= 2 ? a.c2[r.id] : null;
+      return { r, i, imp, score: imp * Math.pow(c2 ? (6 - c2) / 5 : 0.6, a.d1 === 'pre-decision' ? 2 : 1) };
+    }).filter((x) => x.imp > 0).sort((x, y) => y.score - x.score || y.imp - x.imp || x.i - y.i).slice(0, n).map((x) => x.r);
+    const rowsFor = (q) => (q.how ? planTop(q.how) : q.top ? top(q.top) : frequent());
     // A short rise and fade when moving between parts, from the top of the form.
     const glide = () => { box.classList.remove('enter'); void box.offsetWidth; box.classList.add('enter'); try { box.scrollIntoView({ block: 'start' }); } catch (e) { /* not in view */ } focusAnswer(); };
     // Keyboard use: focus the first question's answer (its picked one if any), so arrow keys choose
@@ -321,9 +330,9 @@ function viewMain() {
         onchange: (e) => onPick(o.value, e.target.checked) }), o.label)));
     const gridOf = (q, rows) => h('div', {}, rows.map((r) => h('div', { class: 'gridrow' }, h('p', { class: 'rowlabel' }, r.label),
       pills(`${q.id}-${r.id}`, q.options, (v) => a[q.id][r.id] === v, (v) => {
-        const wasFrequent = frequent().length;
+        const was = q.id === 'a1' && `${frequent().length}|${planTop(2).map((x) => x.id)}`;
         a[q.id][r.id] = v;
-        if (q.id === 'a1' && frequent().length !== wasFrequent) draw(); // A2 follows A1
+        if (q.id === 'a1' && `${frequent().length}|${planTop(2).map((x) => x.id)}` !== was) draw(); // A2 and "how you usually have it" follow A1
       }))));
     // Ticks a multi-select option on or off, keeping the options' own order.
     const toggle = (arr, v, on, options) => { const set = new Set(arr || []); if (on) set.add(v); else set.delete(v); return options.map((o) => o.value).filter((x) => set.has(x)); };
@@ -353,6 +362,22 @@ function viewMain() {
             if (on && (a[other] || []).includes(v)) { a[other] = toggle(a[other], v, false, opts); draw(); } // one or the other
           }, true));
         }
+        case 'where': { // one card per food, with where and in what (the dishes question) together
+          const f = rowsFor(q);
+          const dq = sections.flatMap((x) => x.questions).find((x) => x.id === 'dishes');
+          if (!f.length) return null;
+          a.where = a.where || {}; a.dishes = a.dishes || {};
+          return h('div', {}, f.map((r) => {
+            const name = r.id === 'eggs' ? 'eggs' : (r.label.split(' (')[0]).toLowerCase();
+            const dOpts = dq && dq.row_options && dq.row_options[r.id];
+            return h('div', { class: 'q' }, h('p', { class: 'prompt' }, `How do you usually have ${name}?`), h('p', { class: 'muted' }, 'Tick any.'),
+              h('p', { class: 'sub' }, 'Where'),
+              pills(`where-${r.id}`, q.options, (v) => (a.where[r.id] || []).includes(v), (v, on) => { a.where[r.id] = toggle(a.where[r.id], v, on, q.options); }, true),
+              dOpts && h('p', { class: 'sub' }, r.id === 'milk' || r.id === 'eggs' ? 'How' : 'In what'),
+              dOpts && pills(`dishes-${r.id}`, dOpts, (v) => (a.dishes[r.id] || []).includes(v), (v, on) => { a.dishes[r.id] = toggle(a.dishes[r.id], v, on, dOpts); }, true));
+          }));
+        }
+        case 'dishes': return null; // drawn with where
         case 'b3': {
           const picked = q.options.filter((o) => (a.b2 || []).includes(o.value));
           if (picked.length < 2) return null;
@@ -395,7 +420,7 @@ function viewMain() {
         out[k] = v;
       }
       const qs = sections.flatMap((s) => s.questions);
-      for (const k of ['a2', 'c2']) if (out[k]) { const q = qs.find((x) => x.id === k); const f = new Set((q ? rowsFor(q) : []).map((r) => r.id)); for (const id of Object.keys(out[k])) if (!f.has(id)) delete out[k][id]; if (!Object.keys(out[k]).length) delete out[k]; }
+      for (const k of ['a2', 'c2', 'where', 'dishes']) if (out[k]) { const q = qs.find((x) => x.id === k); const f = new Set((q ? rowsFor(q) : []).map((r) => r.id)); for (const id of Object.keys(out[k])) if (!f.has(id)) delete out[k][id]; if (!Object.keys(out[k]).length) delete out[k]; }
       if (!['partly', 'gaveup'].includes(out.c4)) delete out.c4why;
       if (out.d4 !== 'yes') delete out.d4what;
       if (out.b3 && !(out.b2 || []).includes(out.b3)) delete out.b3;
@@ -445,7 +470,11 @@ function viewMain() {
     return box;
   }
 
-  function ideasLine(ideas) {
+  function ideasLine(ideas, dishIdeas) {
+    if (dishIdeas && dishIdeas.length) {
+      return h('div', {}, h('p', {}, 'Have whatever you like in its place. Some ideas for how you usually have it:'),
+        h('ul', {}, dishIdeas.map((d) => h('li', {}, `${d.dish}: `, join(d.ideas.map((x) => (x.recipe ? link(x.idea, x.recipe) : x.idea)), 'or'), '.'))));
+    }
     return h('p', {}, 'Have whatever you like in its place. A few ideas: ', join((ideas || []).map((x) => (x.recipe ? link(x.idea, x.recipe) : x.idea))), '.');
   }
 
@@ -459,7 +488,7 @@ function viewMain() {
         h('div', { class: 'card main' },
           h('p', { class: 'muted' }, 'Your next two weeks'),
           h('h1', {}, p.headline),
-          ideasLine(p.ideas),
+          ideasLine(p.ideas, p.dish_ideas),
           p.impact && h('p', {}, p.impact),
           (p.notes || []).map((n) => h('p', {}, n)),
           rejecting

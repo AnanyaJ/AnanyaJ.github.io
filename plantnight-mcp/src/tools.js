@@ -6,7 +6,7 @@ import {
   CUT_LEVELS, MEAL_LEVELS, REJECT_REASONS, HIDDEN, ON_TRACK, offerDue, habitWeek, askEaseFromWeek,
   remainingServings, progress as foodsProgress, nextCandidates, nextChange, reaskFoods,
   changesList, planFor, changeLabel, entriesFor, weekOf, isHabit, setChangeOv, smallerOv,
-  nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback, topFoods, likeOptions, B12_NOTE,
+  nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback, topFoods, likeOptions, B12_NOTE, planFoods, DISHES, DISH_OPTIONS,
 } from '../../fortnight/score.js';
 import { backupData, encodeBackup, decodeBackup, restoreLink, NewerVersionError } from '../../fortnight/backup.js';
 import { QUESTIONNAIRE, SHORT_QUESTIONNAIRE, FOLLOW_UPS, SHORT_TIPS, LIKE_OPTIONS, ASKING_TIPS, MOTIVES, C1_STATEMENTS, WEB_URL, TIERS_TEXT, METHOD_TEXT, cite } from './content.js';
@@ -101,7 +101,7 @@ const keyIn = (k, allowed, name) => (allowed.includes(k) ? k : fail(`${name} has
 export function normalizeAnswers(raw) {
   const r = obj(raw, 'answers');
   const notes = [];
-  const a = { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {} };
+  const a = { a1: {}, a2: {}, a3: {}, where: {}, dishes: {}, a6: {}, b1: {}, c1: {}, c2: {} };
   const a1 = obj(r.a1, 'a1');
   if (!Object.keys(a1).length) fail('a1 (how often they eat each food) is needed for a plan.');
   const notListed = [];
@@ -129,6 +129,17 @@ export function normalizeAnswers(raw) {
     keyIn(k, ids(PLACES), 'a3');
     const i = typeof v === 'string' ? HOW_OFTEN.findIndex((h) => h.toLowerCase() === v.trim().toLowerCase()) : v;
     a.a3[k] = Number.isInteger(i) && i >= 0 && i <= 4 ? i : fail(`a3.${k} should be 0–4 or one of: ${HOW_OFTEN.join(', ')}.`);
+  }
+  // "How do you usually have it?": where (food → places) and dishes (food → that food's dish ids).
+  for (const [k, v] of Object.entries(obj(r.where, 'where'))) {
+    keyIn(k, FOOD_IDS, 'where');
+    const places = arr(v, `where.${k}`).map((x) => oneOf(x, ids(PLACES), `where.${k}`));
+    if (places.length && a.a1[k] > 0) a.where[k] = [...new Set(places)];
+  }
+  for (const [k, v] of Object.entries(obj(r.dishes, 'dishes'))) {
+    keyIn(k, FOOD_IDS, 'dishes');
+    const ds = arr(v, `dishes.${k}`).map((x) => oneOf(x, ids(DISH_OPTIONS[k]), `dishes.${k}`));
+    if (ds.length && a.a1[k] > 0) a.dishes[k] = [...new Set(ds)];
   }
   if (r.a4 != null) a.a4 = oneOf(r.a4, ['me', 'shared', 'other'], 'a4');
   a.a5 = text(r.a5, 'a5');
@@ -168,10 +179,21 @@ export function normalizeAnswers(raw) {
 /* ---------- changes: the rules are shared with the web page in score.js ---------- */
 
 const ideas = (a, p) => p.options.map((o) => ({ idea: o, recipe: recipeFor(o, a.a6) || null }));
+// Ideas for the dishes they usually have the food in ("How do you usually have it?"), if they said.
+const dishIdeasOut = (p) => (p.dishIdeas || []).map((d) => ({ dish: d.label, ideas: d.ideas.map((x) => ({ idea: x.idea, recipe: x.recipe || null })) }));
+const dishText = (d) => `${d.dish}: ${d.ideas.map((x) => (x.recipe ? `[${x.idea}](${x.recipe})` : x.idea)).join(' or ')}`;
 const ideaText = (xs) => listJoin(xs.map((x) => (x.recipe ? `${x.idea} (${x.recipe})` : x.idea)));
 
 /* ---------- eating guidelines ---------- */
 
+const optLabel = (pairs, k) => ((pairs.find(([v]) => v === k) || [])[1] || k).toLowerCase();
+function howTheyEat(a) {
+  return PRODUCTS.filter((p) => a.where?.[p.id]?.length || a.dishes?.[p.id]?.length).map((p) => {
+    const dishes = (a.dishes?.[p.id] || []).filter((d) => d !== 'other').map((d) => optLabel(DISH_OPTIONS[p.id], d));
+    const where = (a.where?.[p.id] || []).map((k) => optLabel(PLACES, k));
+    return `${p.name}${dishes.length ? ` in ${listJoin(dishes)}` : ''}${where.length ? ` (${listJoin(where)})` : ''}`;
+  }).join('; ');
+}
 export function eatingGuidelines(state) {
   const a = state.answers;
   const changes = changesList(state);
@@ -194,6 +216,7 @@ export function eatingGuidelines(state) {
     `Ask about hidden animal ingredients: ${listJoin(askAbout)}.`,
     disliked.length ? `Leave out foods they don’t like: ${listJoin(disliked)}.` : null,
     liked.length ? `Foods they like, good to lean on: ${listJoin(liked)}.` : null,
+    howTheyEat(a) ? `How they usually have their top foods: ${howTheyEat(a)}. Shape suggestions around these dishes and places.` : null,
     'Menus: check a chain’s current menu with web search when you can, and say when you’re unsure. Never present a guess as a real menu item.',
     level === 'plant-based' ? `Nutrition: they no longer eat meat or fish. If it hasn’t come up, mention once: ${B12_NOTE}` : null,
   ].filter(Boolean);
@@ -226,22 +249,27 @@ function nextCheckIn(state) {
 /* ---------- shared result pieces ---------- */
 
 // Up to 4 questions the person can tap to ask next, starting with what's likely hardest for them:
-// their biggest barrier, where they eat, a routine change coming up, then the plan itself.
+// their biggest barrier, where they usually have the food, the dish they usually have it in, a routine
+// change coming up, then the plan itself.
 const ORDER_AT = {
-  takeout: (n) => `What can I get for takeout without ${n}?`,
-  restaurant: (n) => `What can I order at restaurants without ${n}?`,
-  cafeteria: (n) => `What can I pick at the cafeteria without ${n}?`,
+  takeout: (n) => `What can I get for takeout instead of ${n}?`,
+  restaurant: (n) => `What can I order at restaurants instead of ${n}?`,
+  cafeteria: (n) => `What can I pick at the cafeteria instead of ${n}?`,
+  others: (n) => `How do I ask whoever cooks for meals without ${n}?`,
 };
 export function askNext(a, p) {
   const n = p.target.name;
   const meal = p.meal || 'dinner';
   const one = meal === 'snacks' ? 'snack' : meal;
   const many = meal === 'lunch' ? 'lunches' : meal === 'snacks' ? 'snacks' : `${meal}s`;
+  const dish = (p.dishIdeas || [])[0];
+  // Where, with the dish if they said: "What can I get for takeout instead of chicken sandwiches and wraps?"
+  const thing = dish ? dish.short : n;
   const barrier = {
     dontknow: `What can I eat instead of ${n} this week?`,
     time: `Give me a quick ${one} without ${n}, 15 minutes or less`,
     cost: `What are some cheap swaps for ${n}?`,
-    eatingout: (ORDER_AT[p.place] || ORDER_AT.restaurant)(n),
+    eatingout: (ORDER_AT[p.place] && p.place !== 'others' ? ORDER_AT[p.place] : ORDER_AT.restaurant)(thing),
     people: 'How do I make this work with the people I eat with?',
     nutrition: `How do I get enough protein without ${n}?`,
     unwell: 'How do I ease into this so I keep feeling good?',
@@ -251,7 +279,8 @@ export function askNext(a, p) {
   const liked = p.target.swaps.find(([, f]) => a.a6?.[f] === 'like');
   const qs = [
     p.barrier && barrier[p.barrier],
-    ORDER_AT[p.place]?.(n),
+    ORDER_AT[p.place]?.(p.place === 'others' ? n : thing),
+    dish && dish.ask,
     a.d4 === 'yes' && (a.d4what ? `How do I stick with this during ${a.d4what.replace(/[.!?]+$/, '')}?` : 'How do I stick with this when my routine changes?'),
     p.style === 'meal' || p.level === 'mealtype' ? `Plan my ${many} for this week` : `Plan a week of meals without ${n}`,
     liked ? `Give me an easy recipe with ${liked[0]}` : 'Give me an easy recipe to start with',
@@ -268,7 +297,7 @@ function planCard(state) {
   return {
     headline: `For the next ${p.days} days, ${p.dose}.`,
     food: p.target.name, style: p.style === 'meal' ? 'one meal plant-based' : 'cut one food', dose: p.dose,
-    ideas: ideas(a, p), impact: p.impactLine, notes: p.notes,
+    ideas: ideas(a, p), dish_ideas: dishIdeasOut(p), impact: p.impactLine, notes: p.notes,
     if_then: { if: ifThen.if, then: ifThen.then },
     support: { title: p.support.title, tips: p.support.items, extra: p.support.secondary || null },
     framing: p.framing,
@@ -279,7 +308,7 @@ function planCard(state) {
 function planText(card) {
   return [
     `**${card.headline}**`,
-    `Ideas: ${ideaText(card.ideas)}.`,
+    card.dish_ideas.length ? `Ideas for how they usually have it: ${card.dish_ideas.map(dishText).join('; ')}.` : `Ideas: ${ideaText(card.ideas)}.`,
     card.impact, ...card.notes, ...card.framing,
     `For tricky moments: if ${card.if_then.if}, then ${card.if_then.then}.`,
     `${card.support.title}:`, ...card.support.tips.map((t) => `- ${t}`), card.support.extra,
@@ -323,7 +352,7 @@ export async function getQuestionnaire(args) {
   if (version === 'full') {
     const section = args.section == null ? null : oneOf(String(args.section).toUpperCase(), ['A', 'B', 'C', 'D'], 'section');
     const sections = section ? QUESTIONNAIRE.filter((s) => s.id === section) : QUESTIONNAIRE;
-    const data = { version, sections, prefill, asking_tips: ASKING_TIPS, then };
+    const data = { version, sections, prefill, ranking: RANKING, asking_tips: ASKING_TIPS, then }; // ranking: the view orders the foods for where and dishes
     const lines = sections.flatMap((s) => [`## ${s.id}. ${s.title}`, ...s.questions.flatMap(questionLines)]);
     return { text: ['Fortnight questionnaire, full version.', '', ...lines, '', ...ASKING_TIPS.map((t) => `Tip: ${t}`)].join('\n'), data };
   }
@@ -337,6 +366,10 @@ export async function getQuestionnaire(args) {
       return { ...q, options, condition: options.length ? undefined : 'Skip: they eat none of the listed foods.' };
     }
     if (q.likes) return { ...q, options: [] }; // filled in by the view from ranking.likes; an empty list keeps older cached views working
+    if (q.how && a1) {
+      const rows = planFoods({ a1, c2: prefill?.c2, d1: prefill?.d1 }, q.how);
+      return { ...q, rows: rows.map((id) => ({ id, label: byId[id].label })), condition: rows.length ? q.condition : 'Skip: they eat none of the listed foods.' };
+    }
     if (!q.top || !a1) return q;
     const top = topFoods(a1, q.top);
     return { ...q, rows: top.map((id) => ({ id, label: byId[id].label })), condition: top.length ? undefined : 'Skip: they eat none of the foods 3 or more times a week.' };
@@ -417,9 +450,14 @@ const HOW = { grid: 'one option per row', 'multi-grid': 'any number per row', mu
 function questionLines(q) {
   const out = [`- ${q.id} (${HOW[q.type]}${q.required ? '; required' : ''}): ${q.prompt}${q.hint ? ` ${q.hint}` : ''}${q.condition ? ` [${q.condition}]` : ''}`];
   if (q.rows?.length) out.push(`  Rows: ${valueList(q.rows.map((r) => ({ value: r.id, label: r.label })))}`);
+  else if (q.how) out.push(`  Rows: the ${q.how} foods most likely to be in their plan (same ids as a1; see the condition).`);
   else if (q.top && !q.rows) out.push(`  Rows: their top ${q.top} foods from a1 (same ids as a1).`);
   else if (q.type === 'multi-grid' || q.id === 'c2') out.push('  Rows: the a1 foods eaten 3–5 times a week or more (same ids as a1).');
   if (q.options) out.push(`  Options: ${valueList(q.options)}`);
+  if (q.row_options) {
+    const shown = q.rows?.length ? q.rows.map((r) => r.id) : Object.keys(q.row_options);
+    for (const id of shown) out.push(`  Options for ${id}: ${valueList(q.row_options[id])}`);
+  }
   const cards = cardLines(q);
   if (cards) out.push(`  Cards (4 choices at most): ${cards}`);
   if (q.answer_format) out.push(`  Answer: ${q.answer_format}`);
@@ -510,7 +548,7 @@ export async function adjustPlan(args) {
   return finish(state, { plan: state.menu ? null : planCard(state), menu }, lines);
 }
 // Follow-up answers, after the plan. They refine the ideas and tips; the food stays the same.
-const FOLLOW_UP_IDS = ['a3', 'a4', 'a5', 'a6', 'b1', 'c1', 'c4', 'c4why', 'd4what'];
+const FOLLOW_UP_IDS = ['a3', 'where', 'dishes', 'a4', 'a5', 'a6', 'b1', 'c1', 'c4', 'c4why', 'd4what'];
 function addAnswers(state, raw) {
   const add = obj(raw, 'add_answers');
   for (const k of Object.keys(add)) keyIn(k, FOLLOW_UP_IDS, 'add_answers');
@@ -753,7 +791,9 @@ export const TOOLS = [
           reason: { type: 'string', enum: ids(REASONS), description: 'Short version: their main reason, in place of b2, b3 and b4. "animals" counts as b4 = 5.' },
           likes: { type: 'array', items: { type: 'string', enum: ids(PLANT_FOODS) }, description: 'Short version: plant foods they already like; they count as "like" in a6.' },
           dislikes: { type: 'array', items: { type: 'string', enum: ids(PLANT_FOODS) }, description: 'Short version: plant foods that aren’t for them; they count as "dislike" in a6.' },
-          eatout: { type: 'string', enum: ['none', 'takeout', 'restaurant', 'cafeteria'], description: 'Short version: where they eat most often besides home; counts as often in a3.' },
+          where: { type: 'object', description: `Where they usually have each of their top 2 foods: food id → array of places (${ids(PLACES).join(', ')}).` },
+          dishes: { type: 'object', description: 'What they usually have each of their top 2 foods in: food id → array of that food’s dish ids (get_questionnaire lists them per food).' },
+          eatout: { type: 'string', enum: ['none', 'takeout', 'restaurant', 'cafeteria'], description: 'Older short version: where they eat most often besides home; counts as often in a3. Use where instead.' },
           c4: { type: 'string', enum: ['never', 'stuck', 'partly', 'gaveup'] }, c4why: { type: 'string', maxLength: 300 },
           d1: { type: 'string', enum: ids(STAGES) }, d2: { type: 'string', enum: ['one', 'meal'] },
           d4: { type: 'string', enum: ['yes', 'no'] }, d4what: { type: 'string', maxLength: 300 },

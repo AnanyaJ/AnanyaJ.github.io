@@ -1,6 +1,6 @@
 // "Copy prompt for an AI assistant": a plain-text summary of someone's plan and answers, plus ground
 // rules and a few starter requests, to paste into whichever assistant they use. Pure function, no DOM.
-import { PRODUCTS, FREQ, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, listJoin } from './score.js?v=2026-12-28c';
+import { PRODUCTS, FREQ, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, DISH_OPTIONS, listJoin } from './score.js?v=2026-12-28d';
 
 const STICK_WORDS = { 4: 'all the way', 3: 'mostly', 2: 'about half the time', 1: 'a little', 0: 'not at all' };
 const label = (list, id) => (list.find(([k]) => k === id) || [])[1];
@@ -21,12 +21,19 @@ export function buildAIPrompt(a, ctx) {
   const eats = PRODUCTS.filter((p) => (a.a1?.[p.id] ?? 0) > 0).map((p) => `${p.name} ${FREQ[a.a1[p.id]].label} times`);
   const meals = Object.entries(a.a2 || {}).filter(([, m]) => m?.length).map(([id, m]) => `${PRODUCTS.find((p) => p.id === id)?.name} at ${listJoin(m)}`);
   const places = PLACES.filter(([k]) => (a.a3?.[k] ?? 0) >= 2).map(([k, l]) => `${lower(l)}: ${lower(HOW_OFTEN[a.a3[k]])}`);
+  // "How do you usually have it?" for their top foods: where, and in what.
+  const how = PRODUCTS.filter((p) => a.where?.[p.id]?.length || a.dishes?.[p.id]?.length).map((p) => {
+    const where = (a.where?.[p.id] || []).map((k) => lower(label(PLACES, k) || k));
+    const dishes = (a.dishes?.[p.id] || []).filter((k) => k !== 'other').map((k) => lower(label(DISH_OPTIONS[p.id], k) || k));
+    return `${p.name}: ${[dishes.length && `usually ${listJoin(dishes)}`, where.length && `from ${listJoin(where)}`].filter(Boolean).join(', ')}`;
+  });
   const liked = PLANT_FOODS.filter(([k]) => a.a6?.[k] === 'like').map(([, l]) => lower(l));
   const disliked = PLANT_FOODS.filter(([k]) => a.a6?.[k] === 'dislike').map(([, l]) => lower(l));
   section('About how I eat', [
     eats.length && `- In a typical week, before starting: ${listJoin(eats)}.`,
     meals.length && `- Usually: ${listJoin(meals)}.`,
     places.length && `- Where my meals come from: ${places.join('; ')}.`,
+    how.length && `- How I usually have my top foods: ${how.join('; ')}.`,
     a.a4 && `- Who decides what's cooked at home: ${{ me: 'me', shared: 'shared', other: 'someone else' }[a.a4]}.`,
     a.a5 && `- Dishes with animal products I eat most: ${a.a5}.`,
     liked.length && `- Plant-based foods I like: ${listJoin(liked)}.`,
@@ -61,7 +68,9 @@ export function buildAIPrompt(a, ctx) {
 // Up to five requests, the most pressing first, tailored to how they eat and how it's going.
 export function helpRequests(a, ctx) {
   const a3 = a.a3 || {};
-  const often = (k) => (a3[k] ?? 0) >= 3; // "often" or "most meals"
+  // Where they eat: "How do you usually have it?" for their top foods, else the older A3 grid.
+  const whereAny = new Set(Object.values(a.where || {}).flat());
+  const often = (k) => whereAny.has(k) || (a3[k] ?? 0) >= 3; // "often" or "most meals"
   const barriers = new Set(a.c3 || []);
   const last = (ctx.checkins || []).at(-1);
   const out = [];
@@ -78,7 +87,11 @@ export function helpRequests(a, ctx) {
   add(someoneElseCooks, 'How to bring this up with the person who cooks, and dishes that would work for all of us.');
   add(often('restaurant') || often('takeout') || barriers.has('eatingout'), 'What to order at the kinds of places I eat out or get takeout from.');
   add(often('cafeteria'), 'What to pick at a work or school cafeteria, and easy lunches to bring on days there’s nothing that fits.');
-  const cooksAtHome = (a3.home ?? 0) >= 2 && a.a4 !== 'other';
+  const cooksAtHome = (whereAny.has('home') || (a3.home ?? 0) >= 2) && a.a4 !== 'other';
+  // The dishes they usually have their top food in
+  const top = PRODUCTS.find((p) => a.dishes?.[p.id]?.some((d) => d !== 'other'));
+  const dishes = top ? a.dishes[top.id].filter((d) => d !== 'other').map((d) => lower(label(DISH_OPTIONS[top.id], d))) : [];
+  add(dishes.length > 0, `Plant-based versions of how I usually have ${top?.name}: ${listJoin(dishes.slice(0, 3))}.`);
   add(cooksAtHome && barriers.has('cost'), 'A budget-friendly grocery list and cheap meals for this week.');
   add(cooksAtHome && barriers.has('time'), 'Quick meals or a batch-cooking plan so I’m not cooking from scratch every night.');
   add(cooksAtHome && !barriers.has('cost') && !barriers.has('time'), 'A grocery list and three easy meals for this week, using foods I like.');

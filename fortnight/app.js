@@ -4,16 +4,16 @@ import {
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
-  topFoods, likeOptions, b12Note,
-} from './score.js?v=2026-12-28c'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-28c';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-28c';
+  topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
+} from './score.js?v=2026-12-28d'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-28d';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-28d';
 const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
 
 const KEY = 'platecheck.v1'; // from the old name; kept so saved answers survive the rename
-const blank = () => ({ answers: { a1: {}, a2: {}, a3: {}, a6: {}, b1: {}, c1: {}, c2: {} }, step: 0, view: 'intro', log: {}, checkins: {}, version: 'short' });
+const blank = () => ({ answers: { a1: {}, a2: {}, a3: {}, where: {}, dishes: {}, a6: {}, b1: {}, c1: {}, c2: {} }, step: 0, view: 'intro', log: {}, checkins: {}, version: 'short' });
 
 function load() {
   try {
@@ -201,8 +201,7 @@ const FULL_STEPS = [
           h('table', { class: 'grid' }, h('tbody', {}, freq.map((p) => h('tr', {},
             h('th', { class: 'rowlabel', scope: 'row' }, p.label),
             h('td', {}, checks(`a2-${p.id}`, MEALS.map((m) => [m, m]), a.a2[p.id], (v) => { a.a2[p.id] = v; }))))))),
-        q('A3', 'How often are your meals…', null,
-          grid(PLACES, HOW_OFTEN.map((label, i) => [i, label]), (id) => a.a3[id], (id, v) => { a.a3[id] = v; }, 'a3')),
+        ...howQuestions(a, 'A3'),
         q('A4', 'Who decides what is cooked at home?', null,
           radios('a4', [['me', 'Me'], ['shared', 'Shared'], ['other', 'Someone else']], a.a4, (v) => { a.a4 = v; })),
         q('A5', 'Name the 3 dishes with animal products you eat most often.', 'Separate them with commas.',
@@ -293,13 +292,22 @@ const FULL_STEPS = [
 // The quick version: the same core questions as the connector's short version, about two minutes.
 // Its answers go straight into the full version's fields, so switching either way keeps them.
 const topN = (n) => topFoods(A().a1, n).map((id) => byId[id]);
-const EAT_OUT = [['none', 'Hardly anywhere else'], ['takeout', 'Takeout or delivery'], ['restaurant', 'Restaurants'], ['cafeteria', 'A work or school cafeteria']];
 const SHORT_REASONS = REASONS.map(([v, l]) => [v, v === 'animals' ? 'How farm animals are treated' : l]);
-function eatOut(a) {
-  const e = Object.entries(a.a3 || {}).filter(([, v]) => v != null);
-  if (e.length === 1 && e[0][0] === 'home' && e[0][1] === 4) return 'none';
-  const pick = e.find(([k, v]) => k !== 'home' && v === 3);
-  return e.length === 1 && pick ? pick[0] : undefined;
+// "How do you usually have it?": where and in what, for the two foods most likely to be in the
+// plan (planFoods), one card each. The plan's ideas and tips build on the answers.
+function howQuestions(a, code) {
+  a.where ||= {}; a.dishes ||= {};
+  return planFoods(a).map((id, i) => {
+    const p = byId[id];
+    const name = p.id === 'eggs' ? 'eggs' : p.name;
+    const f = q(code && i === 0 ? code : null, `How do you usually have ${name}?`, 'Tick any.', [
+      h('p', { class: 'sublabel' }, 'Where'),
+      checks(`where-${id}`, PLACES, a.where[id], (v) => { a.where[id] = v; }),
+      h('p', { class: 'sublabel' }, p.id === 'milk' || p.id === 'eggs' ? 'How' : 'In what'),
+      checks(`dishes-${id}`, DISH_OPTIONS[id], a.dishes[id], (v) => { a.dishes[id] = v; }),
+    ]);
+    return f;
+  });
 }
 // Likes and dislikes over the same few plant foods; ones shown but picked in neither count as "Not sure".
 function likesQuestion(a, which) {
@@ -364,8 +372,7 @@ const SHORT_STEPS = [
       return [
         likes && sq(null, 'Which of these do you already like?', 'Tick any. Your ideas will lean on them.', likes),
         likes && sq(null, 'Any of these that aren’t for you?', 'We’ll never suggest them.', likesQuestion(a, 'dislike')),
-        sq(null, 'Besides home cooking, where do you eat most often?', null,
-          radios('eatout', EAT_OUT, eatOut(a), (v) => { a.a3 = v === 'none' ? { home: 4 } : { [v]: 3 }; }, { stack: true })),
+        ...howQuestions(a),
         sq('C3', 'What might get in the way?', 'Tick all that apply.', checks('c3', BARRIERS, a.c3, (v) => { a.c3 = v; })),
         sq(null, 'If you ate fewer animal products, what would be your main reason?', null,
           radios('reason', SHORT_REASONS, a.b3 ?? (a.b2 || [])[0], (v) => {
@@ -388,6 +395,16 @@ const SHORT_STEPS = [
 const isShort = () => state.version !== 'full';
 const steps = () => (isShort() ? SHORT_STEPS : FULL_STEPS);
 function switchVersion(short) { state.version = short ? 'short' : 'full'; go('step', 0); }
+
+// The plan's swap ideas: for the dishes they usually have the food in, if they said, else general ones.
+const recipeLink = (label, url) => (url ? h('a', { href: url, target: '_blank', rel: 'noopener' }, label) : label);
+function ideasBlock(a, p) {
+  if (p.dishIdeas?.length) {
+    return [h('p', {}, 'Have whatever you like in its place. Some ideas for how you usually have it:'),
+      h('ul', { class: 'plain' }, p.dishIdeas.map((d) => h('li', {}, `${d.label}: `, joinNodes(d.ideas.map((x) => recipeLink(x.idea, x.recipe)), 'or'), '.')))];
+  }
+  return h('p', {}, 'Have whatever you like in its place. A few ideas: ', joinNodes(p.options.map((o) => recipeLink(o, recipeFor(o, a.a6)))), '.');
+}
 
 /* ---------- views ---------- */
 
@@ -473,7 +490,7 @@ const VIEWS = {
       h('div', { class: 'card headline' },
         h('p', { class: 'muted' }, 'Your next two weeks'),
         h('p', { class: 'big' }, headline),
-        h('p', {}, 'Have whatever you like in its place. A few ideas: ', joinNodes(p.options.map((o) => (recipeFor(o, a.a6) ? h('a', { href: recipeFor(o, a.a6), target: '_blank', rel: 'noopener' }, o) : o))), '.'),
+        ideasBlock(a, p),
         p.impactLine && h('p', {}, p.impactLine),
         p.notes.map((n) => h('p', {}, n)),
         notForMe(a, p)),
@@ -720,7 +737,7 @@ function nextChangePanel(a, changes) {
   return h('div', { class: 'card headline' },
     h('p', { class: 'muted' }, cand.stepUp ? 'Your next step' : 'Your next change'),
     h('p', { class: 'big' }, `For the next 14 days, ${hidden ? changeLabel(a, cand) : p.dose}.`),
-    hidden ? h('p', {}, HIDDEN_TIPS[hidden]) : h('p', {}, 'Have whatever you like in its place. A few ideas: ', joinNodes(p.options.map((o) => (recipeFor(o, a.a6) ? h('a', { href: recipeFor(o, a.a6), target: '_blank', rel: 'noopener' }, o) : o))), '.'),
+    hidden ? h('p', {}, HIDDEN_TIPS[hidden]) : ideasBlock(a, p),
     cand.stepUp && h('p', { class: 'muted' }, 'This builds on a change you’re already making.'),
     h('div', { class: 'actions' },
       h('button', { onclick: () => startChange(a, changes, cand, flow.altShown ? 'alternative' : 'offer') }, 'Start this change')),
@@ -971,8 +988,8 @@ function withLinks(text) {
 }
 
 // "a, b and c" with nodes.
-function joinNodes(xs) {
-  return xs.flatMap((x, i) => (i === 0 ? [x] : [i === xs.length - 1 ? ' and ' : ', ', x]));
+function joinNodes(xs, last = 'and') {
+  return xs.flatMap((x, i) => (i === 0 ? [x] : [i === xs.length - 1 ? ` ${last} ` : ', ', x]));
 }
 
 function cap(x) { return x.charAt(0).toUpperCase() + x.slice(1); }

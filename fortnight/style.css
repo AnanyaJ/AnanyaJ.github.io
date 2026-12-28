@@ -108,6 +108,8 @@ a:hover { text-decoration-color: currentColor; }
   float: left; width: 100%; /* lets the legend sit inside the card's padding */
 }
 .q legend + * { clear: both; }
+.q .sublabel { margin: 0.75rem 0 0.375rem; font-size: 0.875rem; font-weight: 600; color: var(--muted); }
+.q .hint + .sublabel { margin-top: 0; }
 .q .hint { clear: both; color: var(--muted); font-weight: 400; margin: 0 0 0.625rem; font-size: 0.9375rem; }
 .q > .choices, .q > .grid, .q > table, .q > textarea, .q > input, .q > div { clear: both; }
 .q.invalid { box-shadow: 0 0 0 2px var(--warn); }
@@ -223,6 +225,7 @@ ul.plain li::before {
   content: ""; position: absolute; left: 0.125rem; top: 0.65em;
   width: 0.375rem; height: 0.375rem; border-radius: 999px; background: var(--accent);
 }
+.card.headline ul.plain li::before { background: currentColor; opacity: 0.75; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.9375rem; }
 .table th, .table td { padding: 0.5rem 0.4rem; border-bottom: 1px solid var(--rule); text-align: left; }
