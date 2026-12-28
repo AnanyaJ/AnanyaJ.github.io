@@ -5,7 +5,8 @@ import { INSTRUCTIONS, PROMPTS, METHOD_TEXT, QUESTIONNAIRE, SHORT_QUESTIONNAIRE,
 import { eatingGuidelinesReference } from './guidelines.js';
 import { VIEW_URI, VIEW_MIME, VIEW_TOOLS, viewHtml, isViewUri } from './view.js';
 
-export const SERVER_INFO = { name: 'Fortnight', title: 'Fortnight', version: '1.0.0', websiteUrl: 'https://ananyaj.github.io/fortnight/' };
+export const SERVER_INFO = { name: 'Fortnight', title: 'Fortnight', version: '1.0.0', websiteUrl: 'https://ananyaj.github.io/fortnight/',
+  icons: [{ src: 'https://ananyaj.github.io/fortnight/icon-512.png', mimeType: 'image/png', sizes: ['512x512'] }] };
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_BODY = 64 * 1024;
 

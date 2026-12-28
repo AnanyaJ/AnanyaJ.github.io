@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Fortnight</title>
+  <rect width="512" height="512" fill="#2f5e38"/>
+  <g transform="translate(256 256) scale(11) translate(-18 -18)" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="18" cy="20" r="12"/>
+    <circle cx="18" cy="20" r="7"/>
+    <path d="M18 13c0-5 3-8 8-9-1 5-4 8-8 9z"/>
+  </g>
+</svg>
