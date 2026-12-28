@@ -554,3 +554,16 @@ test('edge cases: already plant-based, other foods, common food names, missed we
   const late = await call('progress', { plan_code: other.plan_code });
   assert.match(late.content[0].text, /\(due now\)/);
 });
+
+test('vitamin B12 note once no meat or fish is left, not before', async () => {
+  const meatEater = await ok('recommend_plan', { answers: { a1: { chicken: 3, beef: 2, milk: 3 } }, today: T0 });
+  assert.equal(meatEater.eating_guidelines.nutrition, null);
+  assert.ok(!meatEater.eating_guidelines.rules.some((r) => /B12/.test(r)));
+  // Still eating some chicken after a partial cut: no note yet.
+  const partial = await ok('recommend_plan', { answers: { a1: { chicken: 1, eggs: 2, cheese: 3 } }, today: T0 });
+  assert.equal(partial.eating_guidelines.level, 'vegetarian');
+  assert.equal(partial.eating_guidelines.nutrition, null);
+  const vegetarian = await ok('recommend_plan', { answers: { a1: { eggs: 3, cheese: 3, milk: 4 } }, today: T0 });
+  assert.equal(vegetarian.eating_guidelines.level, 'plant-based');
+  assert.match(vegetarian.eating_guidelines.nutrition, /fortified foods/);
+});

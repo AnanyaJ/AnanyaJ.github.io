@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy · Fortnight</title>
+  <meta name="description" content="How Fortnight handles your answers: no accounts, and no copy kept on any server.">
+  <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css?v=2026-12-28a">
+  <style>
+    .policy h2 { margin-top: 0; }
+    .policy ul { padding-left: 1.25rem; margin: 0.5rem 0; }
+    .policy li { margin: 0.4rem 0; }
+  </style>
+</head>
+<body>
+  <main class="policy">
+    <header class="masthead">
+      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="20" r="12"/><circle cx="18" cy="20" r="7"/><path d="M18 13c0-5 3-8 8-9-1 5-4 8-8 9z"/></svg>
+      <div>
+        <h1><a href="./" style="text-decoration:none">Fortnight</a></h1>
+        <p class="muted">Privacy policy · effective December 28, 2026</p>
+      </div>
+    </header>
+
+    <div class="card headline">
+      <p class="big">No accounts, and no copy of your answers on any server.</p>
+      <p>Your answers stay on your device, or in a plan code that you keep. This page explains exactly what happens to them.</p>
+    </div>
+
+    <section class="card">
+      <h2>What this covers</h2>
+      <p>Fortnight is a short questionnaire that suggests one change to what you eat, to try for two weeks. It comes in two forms, and this policy covers both:</p>
+      <ul>
+        <li>the web page at <a href="./">ananyaj.github.io/fortnight</a>;</li>
+        <li>the Fortnight connector (an MCP server), which AI assistants such as Claude can use to run the same questionnaire in a chat.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>On the web page</h2>
+      <ul>
+        <li><strong>Your answers stay in your browser.</strong> They’re saved in your browser’s local storage so you can come back to your plan. The page doesn’t send them anywhere.</li>
+        <li><strong>Progress links, backup files and plan codes</strong> hold your answers in encoded form. They’re made only when you ask for one, and anyone who has one can read the answers in it, so keep them private.</li>
+        <li><strong>Copying a prompt for an AI assistant</strong> puts a summary of your plan on your clipboard. Nothing is sent until you paste it somewhere yourself.</li>
+        <li><strong>No trackers or outside content.</strong> The page has no analytics or ads, and its fonts are hosted with it. Recipe links go to other sites, which have their own privacy policies; they’re contacted only if you open a link.</li>
+        <li><strong>Hosting.</strong> The page is hosted on GitHub Pages. GitHub may record technical details such as your IP address when it serves the page; see the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub privacy statement</a>.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>In the connector</h2>
+      <ul>
+        <li><strong>What it receives.</strong> When your AI assistant uses Fortnight, it sends the answers and the plan code needed for that step. The server uses them to work out the result, sends it back and keeps no copy.</li>
+        <li><strong>Where your progress lives.</strong> Each result includes a new plan code holding your answers and check-ins. The code goes back to your assistant; Fortnight doesn’t store it. Whether your assistant keeps it between chats is up to you and your assistant.</li>
+        <li><strong>No request contents are logged.</strong> Fortnight doesn’t record your answers, plan codes or messages. If something goes wrong, the error report names the tool that failed and the technical error, never your answers.</li>
+        <li><strong>Anonymous usage counts.</strong> To see how much Fortnight is used and spot problems, the connector counts events. Each count records what happened (for example, a plan was made or a check-in was done), the tool’s name or the name of the app that connected (for example, “Claude”), whether it worked, and the country the request came from. It doesn’t record IP addresses, answers, plan codes or anything that identifies you. The counts are kept for up to three months.</li>
+        <li><strong>Abuse protection.</strong> Your IP address is checked as each request arrives, to limit any one address to 60 requests a minute. Fortnight doesn’t store it.</li>
+        <li><strong>Hosting.</strong> The connector runs on Cloudflare Workers, so Cloudflare handles the requests; see <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</li>
+        <li><strong>Your AI assistant.</strong> Your chat is handled by your assistant’s provider, under their privacy policy. Fortnight sees only what the assistant sends in a tool call. It never asks for your assistant’s memory, chat history or files.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Health information</h2>
+      <p>A few questions touch on health, such as worries about protein or nutrition, or whether a change once made you feel unwell. These answers are handled like all the others: used to shape your plan, and not stored. Fortnight gives general food ideas, not medical advice. If a change makes you feel unwell, talk to a doctor or dietitian.</p>
+    </section>
+
+    <section class="card">
+      <h2>Sharing</h2>
+      <p>Fortnight doesn’t sell, rent or share your information, and has no ads or sponsors. Apart from the hosts named above, no one else receives anything from it.</p>
+    </section>
+
+    <section class="card">
+      <h2>Your choices</h2>
+      <ul>
+        <li>To remove your progress from the web page, choose “Start over”, or clear this site’s data in your browser.</li>
+        <li>To remove a progress link, backup file or plan code, delete it wherever you saved it. In a chat, you can ask your assistant to forget it.</li>
+        <li>No copy of your answers is kept on a server, so there’s nothing to delete there.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Children</h2>
+      <p>Fortnight is meant for adults.</p>
+    </section>
+
+    <section class="card">
+      <h2>Changes and contact</h2>
+      <p>If this policy changes, the date at the top changes too, and anything that affects what’s collected will be described here.</p>
+      <p>Questions or concerns: <a href="https://github.com/AnanyaJ/ananyaj.github.io/issues">open an issue on GitHub</a>.</p>
+    </section>
+
+    <footer><a href="./">Back to Fortnight</a> · <a href="../">Ananya Jain</a></footer>
+  </main>
+</body>
+</html>

@@ -6,7 +6,7 @@ import {
   CUT_LEVELS, MEAL_LEVELS, REJECT_REASONS, HIDDEN, ON_TRACK, offerDue, habitWeek, askEaseFromWeek,
   remainingServings, progress as foodsProgress, nextCandidates, nextChange, reaskFoods,
   changesList, planFor, changeLabel, entriesFor, weekOf, isHabit, setChangeOv, smallerOv,
-  nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback, topFoods, likeOptions,
+  nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback, topFoods, likeOptions, B12_NOTE,
 } from '../../fortnight/score.js';
 import { backupData, encodeBackup, decodeBackup, restoreLink, NewerVersionError } from '../../fortnight/backup.js';
 import { QUESTIONNAIRE, SHORT_QUESTIONNAIRE, FOLLOW_UPS, SHORT_TIPS, LIKE_OPTIONS, ASKING_TIPS, MOTIVES, C1_STATEMENTS, WEB_URL, TIERS_TEXT, METHOD_TEXT, cite } from './content.js';
@@ -195,8 +195,9 @@ export function eatingGuidelines(state) {
     disliked.length ? `Leave out foods they don’t like: ${listJoin(disliked)}.` : null,
     liked.length ? `Foods they like, good to lean on: ${listJoin(liked)}.` : null,
     'Menus: check a chain’s current menu with web search when you can, and say when you’re unsure. Never present a guess as a real menu item.',
+    level === 'plant-based' ? `Nutrition: they no longer eat meat or fish. If it hasn’t come up, mention once: ${B12_NOTE}` : null,
   ].filter(Boolean);
-  return { level, current_changes: current, foods_cut: cut, never_suggest: [...cut, 'dishes built around eggs', 'swaps to chicken, fish or other higher-impact foods'], ask_about: askAbout, dislikes: disliked, likes: liked, rules };
+  return { level, nutrition: level === 'plant-based' ? B12_NOTE : null, current_changes: current, foods_cut: cut, never_suggest: [...cut, 'dishes built around eggs', 'swaps to chicken, fish or other higher-impact foods'], ask_about: askAbout, dislikes: disliked, likes: liked, rules };
 }
 
 /* ---------- check-in questions ---------- */

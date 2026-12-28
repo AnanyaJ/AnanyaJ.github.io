@@ -239,7 +239,7 @@ function viewMain() {
     else if (sc.feedback) body = checkInResultView(sc);
     else if (sc.foods_plant_based && sc.changes) body = progressView(sc);
     else if (sc.menu) body = menuView(sc.menu, (pick) => callTool('adjust_plan', { menu_pick: pick }, 'picked from the menu'));
-    else if (sc.plan) body = planView(sc.plan);
+    else if (sc.plan) body = planView(sc.plan, sc.eating_guidelines);
     else body = h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Fortnight');
     const again = restored && h('p', { class: 'muted' }, 'This is the plan from the form you just filled in. ',
       h('button', { class: 'link', onclick: () => { clearDone(); movedOn = false; qAnswers = null; show(lastFormResult || result); } }, 'Start the questions again'));
@@ -449,7 +449,7 @@ function viewMain() {
     return h('p', {}, 'Have whatever you like in its place. A few ideas: ', join((ideas || []).map((x) => (x.recipe ? link(x.idea, x.recipe) : x.idea))), '.');
   }
 
-  function planView(p) {
+  function planView(p, guide) {
     let editing = false, rejecting = false;
     const box = h('div');
     const draw = () => {
@@ -472,7 +472,8 @@ function viewMain() {
               h('button', { onclick: () => callTool('adjust_plan', { if_then: { if: ifInput.value.trim(), then: thenInput.value.trim() } }, 'changed the if-then line') }, 'Save'),
               h('button', { class: 'secondary', onclick: () => { editing = false; draw(); } }, 'Cancel'))
             : h('p', {}, `If ${p.if_then.if}, then ${p.if_then.then}. `, h('button', { class: 'link', onclick: () => { editing = true; draw(); } }, 'Change it'))),
-        p.support && h('div', { class: 'card' }, h('h3', {}, p.support.title), h('ul', {}, (p.support.tips || []).map((t) => h('li', {}, t))), p.support.extra && h('p', { class: 'muted' }, p.support.extra)),
+        p.support && h('div', { class: 'card' }, h('h3', {}, p.support.title), h('ul', {}, (p.support.tips || []).map((t) => h('li', {}, t))), p.support.extra && h('p', { class: 'muted' }, p.support.extra),
+          guide && guide.nutrition && h('p', { class: 'muted' }, guide.nutrition)),
         askNextView(p.ask_next));
     };
     draw();

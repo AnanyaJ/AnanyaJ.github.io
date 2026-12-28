@@ -4,10 +4,10 @@ import {
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
-  topFoods, likeOptions,
-} from './score.js?v=2026-12-27k'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-27k';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-27k';
+  topFoods, likeOptions, b12Note,
+} from './score.js?v=2026-12-28a'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-28a';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-28a';
 const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -490,7 +490,8 @@ const VIEWS = {
       h('div', { class: 'card' },
         h('h2', {}, p.support.title),
         h('ul', { class: 'plain' }, p.support.items.map((i) => h('li', {}, withLinks(i)))),
-        p.support.secondary && h('p', { class: 'muted' }, p.support.secondary)),
+        p.support.secondary && h('p', { class: 'muted' }, p.support.secondary),
+        b12Note(a, changesList()) && h('p', { class: 'muted' }, b12Note(a, changesList()))),
 
       aiHelp(a, p),
 

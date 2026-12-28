@@ -655,6 +655,15 @@ export function remainingServings(a, changes) {
   return base;
 }
 
+// Vitamin B12: once someone no longer eats meat or fish (counting their changes), a short factual
+// line on getting B12, which plant foods don't provide. Shared by the web page and the connector.
+export const MEAT_FISH_IDS = ['chicken', 'turkey', 'fish', 'shellfish', 'pork', 'beef'];
+export const B12_NOTE = 'Plant foods don’t provide vitamin B12, so if you eat little or no meat, fish, eggs or dairy, get it from fortified foods (some plant milks, cereals and nutritional yeast) or a supplement.';
+export function b12Note(a, changes) {
+  const rem = remainingServings(a, changes);
+  return MEAT_FISH_IDS.some((id) => rem[id] > 0) ? null : B12_NOTE;
+}
+
 // "4 of 9 foods": foods never eaten, or now cut fully, count as plant-based.
 export function progress(a, changes) {
   const fullyCut = new Set(changes.filter((c) => !c.ov?.hidden).map((c) => buildPlan(a, c.ov || {}))
