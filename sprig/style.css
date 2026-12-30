@@ -170,6 +170,7 @@ textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: 
 
 /* Buttons */
 .actions { display: flex; flex-wrap: wrap; gap: 0.625rem; margin-top: 1.25rem; align-items: center; }
+a.button { display: inline-flex; align-items: center; justify-content: center; }
 button, .button {
   font: inherit;
   font-weight: 600;
@@ -252,7 +253,7 @@ footer { margin-top: 3rem; color: var(--muted); font-size: 0.875rem; }
 }
 /* Phones: buttons stack at full width instead of wrapping into ragged rows. */
 @media (max-width: 34rem) {
-  .actions > button:not(.linkbtn) { flex: 1 1 100%; }
+  .actions > button:not(.linkbtn), .actions > a.button { flex: 1 1 100%; }
 }
 /* Keyboard tip: only where there's likely a keyboard (a mouse or trackpad) */
 .kbd-hint { display: none; font-size: 0.8125rem; margin-top: 0.75rem; }

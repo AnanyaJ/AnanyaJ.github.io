@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30n'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30n';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30n';
+} from './score.js?v=2026-12-30o'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30o';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30o';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -779,7 +779,10 @@ function aiHelp(a, p) {
     h('h2', {}, 'Get help from an AI assistant'),
     h('p', {}, 'Paste your plan into a chat for grocery lists, meal ideas or help when it gets hard.'),
     h('div', { class: 'actions' },
-      h('button', { onclick: async () => { const ok = await copyText(text()); aiMsg = ok ? 'Copied. Paste it into a new chat with your assistant.' : 'Your browser didn’t allow copying. Select the text below and copy it.'; if (!ok) state.aiOpen = true; save(); render(); } }, 'Copy prompt'),
+      // ChatGPT fills a new chat from ?q=; the prompt goes in the address, so it isn't sent until they open it.
+      h('a', { class: 'button', href: 'https://chatgpt.com/', target: '_blank', rel: 'noopener', style: 'text-decoration:none',
+        onclick: (e) => { e.currentTarget.href = `https://chatgpt.com/?q=${encodeURIComponent(text())}`; } }, 'Open in ChatGPT'),
+      h('button', { class: 'secondary', onclick: async () => { const ok = await copyText(text()); aiMsg = ok ? 'Copied. Paste it into a new chat with your assistant.' : 'Your browser didn’t allow copying. Select the text below and copy it.'; if (!ok) state.aiOpen = true; save(); render(); } }, 'Copy prompt for another assistant'),
       h('button', { class: 'linkbtn', onclick: () => { state.aiOpen = !state.aiOpen; save(); render(); } }, state.aiOpen ? 'Hide it' : 'See and edit it first')),
     aiMsg && h('p', { role: 'status' }, aiMsg),
     state.aiOpen && h('textarea', { id: 'ai-prompt', value: aiPromptText(a, p), style: 'min-height:16rem; margin-top:0.75rem; font-size:0.8125rem' }));
