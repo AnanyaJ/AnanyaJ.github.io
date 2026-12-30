@@ -229,17 +229,24 @@ function checkInQuestions(state) {
   const a = state.answers;
   const changes = changesList(state);
   const targets = new Set(changes.map((c) => planFor(a, c)?.target?.id).filter(Boolean));
-  const others = PRODUCTS.filter((x) => !targets.has(x.id)).sort((x, y) => y.weight - x.weight);
+  const others = moreOptions(a, targets);
   const easeDue = changes.filter((c) => weekOf(state, c.id) >= askEaseFromWeek);
   const qs = [
-    { id: 'changes[].stick', ask: changes.length === 1 ? `How well did you stick to your plan this past week? (Your plan: ${changeLabel(a, changes[0])}.)` : 'How well did each change go this past week?',
+    { id: 'changes[].stick', ask: changes.length === 1 ? 'How did it go this past week?' : 'How did each change go this past week?',
       type: 'choice', for_changes: changes.map((c) => ({ change_id: c.id, change: changeLabel(a, c) })), options: STICK.map(([v, l]) => ({ value: v, label: l })) },
-    { id: 'more', ask: 'Have you been eating more of any of these since you started?', type: 'multi', options: [...others.map((o) => ({ value: o.id, label: o.label })), { value: 'none', label: 'No' }] },
+    { id: 'more', ask: 'Have you been eating more of any other animal products?', type: 'multi', options: [...others.map((o) => ({ value: o.id, label: o.label })), { value: 'none', label: 'No' }] },
   ];
-  if (weekOf(state, 'c1') === 1) qs.push({ id: 'hardest', ask: 'What has been hardest so far?', type: 'choice', options: [...BARRIERS, ['nothing', 'Nothing really']].map(([v, l]) => ({ value: v, label: l })) });
+  if (weekOf(state, 'c1') === 1) qs.push({ id: 'hardest', ask: 'What has been hard? Tick any.', type: 'multi', options: [...BARRIERS, ['nothing', 'Nothing really']].map(([v, l]) => ({ value: v, label: l })) });
   if (weekOf(state, 'c1') === 2) qs.push({ id: 'sustain', ask: 'Does this feel like something you could keep doing?', type: 'choice', options: [{ value: 'yes', label: 'Yes' }, { value: 'tweaks', label: 'With a few tweaks' }, { value: 'no', label: 'Not really' }] });
   if (easeDue.length) qs.push({ id: 'changes[].ease', ask: easeDue.length === 1 ? 'How easy is it to keep going? (1 = very easy, 5 = very hard)' : 'How easy is each change to keep going? (1 = very easy, 5 = very hard)', type: 'choice', for_changes: easeDue.map((c) => ({ change_id: c.id, change: changeLabel(a, c) })), options: [1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) })) });
   return qs;
+}
+// "Eating more of any other animal products?": the foods they eat besides their changes', most
+// animals first (all of them if they eat none of the others).
+export function moreOptions(a, targets) {
+  const others = PRODUCTS.filter((x) => !targets.has(x.id)).sort((x, y) => y.weight - x.weight);
+  const eaten = others.filter((x) => (a.a1?.[x.id] || 0) > 0);
+  return eaten.length ? eaten : others;
 }
 function nextCheckIn(state) {
   const due = addDays(state.startDate, 7 * (state.weekly.length + 1));
@@ -410,6 +417,8 @@ export function cardLines(q) {
   if (MERGED[q.id]) return `${show(MERGED[q.id])}${each}.`;
   if (q.id === 'reason') return `${show(q.options.slice(0, 4).map((o) => [o.value, o.label]))}. If they type another reason in the app’s Other box, record the matching value from Options.`;
   const opts = q.options || [];
+  const none = opts.find((o) => o.value === 'none');
+  if (none && q.id === 'more') return `${none.label} | Yes. After Yes, ask which on its own as an open question and record the matching values from Options.`;
   if (opts.length <= 4 || q.type === 'text') return null;
   const open = (several) => `not on cards. Ask it on its own as an open question and record the matching ${several ? 'values' : 'value'} from Options${several ? ' (any number)' : ''}.`;
   if (q.id === 'likes') {
@@ -417,7 +426,6 @@ export function cardLines(q) {
     return `two cards, any number on each: ${show4(opts.slice(0, 4))} → then ${show4(opts.slice(4, 8))}. Record every pick from both.`;
   }
   if (q.id === 'b3') return `only their b2 picks: one card if they picked 4 or fewer; otherwise ${open(false).replace('not on cards. A', 'a')}`;
-  const none = opts.find((o) => o.value === 'none');
   if (none) return `${none.label} | Yes. After Yes, ask which on its own as an open question and record the matching values from Options.`;
   return open(q.type === 'multi' || q.type === 'multi-grid');
 }
@@ -427,7 +435,7 @@ const CHECK_IN_ANSWER = {
   'changes[].stick': 'changes: [{ change_id, stick }] for every change listed',
   'changes[].ease': 'add ease to those changes’ entries in changes',
   more: 'more: array of values; ["none"] for no',
-  hardest: 'hardest: one value', sustain: 'sustain: one value',
+  hardest: 'hardest: array of values (one value also works)', sustain: 'sustain: one value',
 };
 function checkInLines(q) {
   const out = [`- ${q.id} (${HOW[q.type]}): ${q.ask}`];
@@ -586,7 +594,10 @@ export async function checkIn(args) {
   more = more.filter((x) => x !== 'none');
   if (!more.length) more = ['none'];
   const rec = { date, changes: entry, more, changedSince: !!state.pendingEvent };
-  if (args.hardest != null) rec.hard = oneOf(args.hardest, [...ids(BARRIERS), 'nothing'], 'hardest');
+  if (args.hardest != null) {
+    const hard = (Array.isArray(args.hardest) ? args.hardest : [args.hardest]).map((x) => oneOf(x, [...ids(BARRIERS), 'nothing'], 'hardest'));
+    rec.hard = hard.includes('nothing') && hard.length > 1 ? hard.filter((x) => x !== 'nothing') : hard;
+  }
   if (args.sustain != null) rec.sustain = oneOf(args.sustain, ['yes', 'tweaks', 'no'], 'sustain');
   state.weekly.push(rec);
   state.pendingEvent = false;
@@ -603,8 +614,12 @@ export async function checkIn(args) {
   if (offer) feedback.push('They’ve stuck with this for two weeks. Ask: “Ready to add another change?” (yes / not yet / I’m happy where I am), then call next_change with their answer.');
   else if (happy) feedback.push('They said they’re happy where they are. If they ever want to add a change, call next_change with answer "yes".');
   const prog = foodsProgress(a, changesList(state));
-  return finish(state, { week: i + 1, feedback, smaller_steps: smallerSteps, habits_formed: habits, offer_next_change: offer, foods_plant_based: prog },
-    [`Week ${i + 1} check-in (${date})`, ...feedback, `${prog.done} of ${prog.total} foods are now fully plant-based for them.`]);
+  const tip = items.find((it) => it.kind === 'tip');
+  const p1 = buildPlan(a, state.override || {});
+  const ask = tip && p1.target ? askNext(a, { ...p1, barrier: tip.barrier }).slice(0, 3) : [];
+  return finish(state, { week: i + 1, feedback, smaller_steps: smallerSteps, habits_formed: habits, offer_next_change: offer, foods_plant_based: prog, ask_next: ask },
+    [`Week ${i + 1} check-in (${date})`, ...feedback, `${prog.done} of ${prog.total} foods are now fully plant-based for them.`,
+      ask.length ? `Questions they might want to ask next, for what’s been hard (Sprig’s view shows them as buttons; if this app can offer suggested replies, offer these): ${ask.map((q) => `“${q}”`).join(' · ')}` : null].filter(Boolean));
 }
 
 export async function nextChangeTool(args) {
@@ -810,7 +825,7 @@ export const TOOLS = [
         ease: { type: 'integer', minimum: 1, maximum: 5, description: 'How easy it is to keep going, 1 very easy to 5 very hard. Asked from week 2.' },
       } } },
       more: { type: 'array', items: { type: 'string', enum: [...FOOD_IDS, 'none'] }, description: 'Foods they’ve been eating more of since starting, or ["none"].' },
-      hardest: { type: 'string', enum: [...ids(BARRIERS), 'nothing'], description: 'Week 1 only: what has been hardest.' },
+      hardest: { anyOf: [{ type: 'array', items: { type: 'string', enum: [...ids(BARRIERS), 'nothing'] } }, { type: 'string', enum: [...ids(BARRIERS), 'nothing'] }], description: 'Week 1 only: what has been hard (any number; a single id also works).' },
       sustain: { type: 'string', enum: ['yes', 'tweaks', 'no'], description: 'Week 2 only: could they keep doing this?' },
     } } },
   { name: 'next_change', title: 'Next change', handler: nextChangeTool,

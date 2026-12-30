@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30h'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30h';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30h';
+} from './score.js?v=2026-12-30i'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30i';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30i';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -413,7 +413,8 @@ const VIEWS = {
     const has = !!state.plannedAt;
     return [
       h('div', { class: 'card headline' },
-        h('p', { class: 'big' }, 'Sprig forward by answering a few questions, then trying one small, animal-friendly food swap for two weeks.'),
+        h('p', { class: 'big' }, 'Answer a few questions, then try one small, animal-friendly food swap for two weeks.'),
+        h('p', {}, h('a', { href: 'about.html' }, 'About Sprig')),
         h('div', { class: 'actions' },
           has
             ? [h('button', { onclick: () => go('results') }, 'See your plan'),
@@ -530,7 +531,8 @@ const VIEWS = {
         h('tbody', {}, p.ranking.map((r) => h('tr', { class: r.id === t.id ? 'target' : '' },
           h('td', {}, r.label), h('td', { class: 'num' }, FREQ[a.a1[r.id]].label), h('td', {}, r.tier),
           h('td', { class: 'num' }, r.ease.toFixed(1)), h('td', { class: 'num' }, fmt(r.score))))))),
-      h('p', { class: 'muted' }, 'Swapping beef or pork for chicken or fish means more animals, not fewer.')),
+      h('p', { class: 'muted' }, 'Swapping beef or pork for chicken or fish means more animals, not fewer.'),
+      h('p', {}, h('a', { href: 'about.html' }, 'More about how Sprig works'))),
 
       resultActions(),
     ];
@@ -546,7 +548,10 @@ const VIEWS = {
     const draft = (state.ciDraft ??= { changes: {} });
     draft.changes ??= {};
     const targets = new Set(changes.map((c) => planFor(a, c)?.target?.id).filter(Boolean));
-    const others = PRODUCTS.filter((x) => !targets.has(x.id)).sort((x, y) => y.weight - x.weight);
+    // Foods they eat besides their changes (all the others if they eat none of them).
+    const othersAll = PRODUCTS.filter((x) => !targets.has(x.id)).sort((x, y) => y.weight - x.weight);
+    const eaten = othersAll.filter((x) => (a.a1?.[x.id] || 0) > 0);
+    const others = eaten.length ? eaten : othersAll;
     const easeDue = changes.filter((c) => weekOf(c.id) >= askEaseFromWeek); // habits too: offers need every change's ease
     const shown = state.shownResult != null ? state.weekly[state.shownResult] : null;
     const set = (cid, k, v) => { draft.changes[cid] = { ...(draft.changes[cid] || {}), [k]: v }; };
@@ -566,18 +571,20 @@ const VIEWS = {
       h('p', { class: 'muted' }, 'A few quick questions about the past week.'),
 
       changes.length === 1
-        ? q('', 'How well did you stick to your plan this past week?', `Your plan: ${changeLabel(a, changes[0])}.`,
+        ? q('', 'How did it go this past week?', null,
           radios('ci-stick-c1', STICK, draft.changes.c1?.stick, (v) => set('c1', 'stick', v), { stack: true }))
-        : q('', 'How well did each change go this past week?', null,
+        : q('', 'How did each change go this past week?', null,
           grid(changes.map((c) => [c.id, cap(changeLabel(a, c))]), STICK, (id) => draft.changes[id]?.stick, (id, v) => set(id, 'stick', v), 'ci-stick')),
 
-      q('', 'Have you been eating more of any of these since you started?', 'Tick any, or “No”.',
-        checks('ci-more', [...others.map((o) => [o.id, o.label]), ['none', 'No']], draft.more, (v) => {
-          draft.more = v.includes('none') && !(draft.more || []).includes('none') ? ['none'] : v.filter((x) => x !== 'none');
-        })),
+      q('', 'Have you been eating more of any other animal products?', null,
+        [radios('ci-more-yn', [['no', 'No'], ['yes', 'Yes']], draft.moreYN, (v) => { draft.moreYN = v; draft.more = v === 'no' ? ['none'] : []; }),
+          draft.moreYN === 'yes' && checks('ci-more', others.map((o) => [o.id, o.label]), draft.more, (v) => { draft.more = v; })]),
 
-      weekOf('c1') === 1 && q('', 'What has been hardest so far?', null,
-        radios('ci-hard', [...BARRIERS, ['nothing', 'Nothing really']], draft.hard, (v) => { draft.hard = v; })),
+      weekOf('c1') === 1 && q('', 'What has been hard? Tick any.', null,
+        checks('ci-hard', [...BARRIERS, ['nothing', 'Nothing really']], Array.isArray(draft.hard) ? draft.hard : draft.hard ? [draft.hard] : [], (v) => {
+          const had = Array.isArray(draft.hard) ? draft.hard : [];
+          draft.hard = v.includes('nothing') && !had.includes('nothing') ? ['nothing'] : v.filter((x) => x !== 'nothing');
+        })),
 
       weekOf('c1') === 2 && q('', 'Does this feel like something you could keep doing?', null,
         radios('ci-sustain', [['yes', 'Yes'], ['tweaks', 'With a few tweaks'], ['no', 'Not really']], draft.sustain, (v) => { draft.sustain = v; })),

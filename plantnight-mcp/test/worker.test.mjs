@@ -270,7 +270,7 @@ test('week 1 asks what’s hardest; week 2 asks sustain and ease', async () => {
   assert.deepEqual(first.next_check_in.questions.map((q) => q.id), ['changes[].stick', 'more', 'hardest']);
   const w1 = await ok('check_in', { plan_code: first.plan_code, date: week(1), ...wk(2, null, { hardest: 'cravings' }) });
   assert.ok(w1.smaller_steps.some((s) => s.dose === 'replace chicken at 3 meals'));
-  assert.ok(w1.feedback.some((f) => /A tip for the hard part/.test(f)));
+  assert.ok(w1.feedback.some((f) => /^For cravings: “If I crave/.test(f)));
   assert.deepEqual(w1.next_check_in.questions.map((q) => q.id), ['changes[].stick', 'more', 'sustain', 'changes[].ease']);
 });
 

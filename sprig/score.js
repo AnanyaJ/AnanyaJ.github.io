@@ -332,6 +332,30 @@ export function whereTip(place, target) {
   }[place] || null;
 }
 
+// The check-in's "What has been hard?" answer: one id or several (tick any). The tip goes to the one
+// that matters most, in the same order as the plan's (topBarrier).
+export function hardBarrier(hard) {
+  const picked = (Array.isArray(hard) ? hard : hard ? [hard] : []).filter((x) => x !== 'nothing');
+  return topBarrier(picked);
+}
+const BARRIER_TIP_LEAD = {
+  dontknow: 'For knowing what to eat', time: 'For busy days', cost: 'For keeping costs down', eatingout: 'For eating out',
+  people: 'For meals with others', nutrition: 'For protein', unwell: 'For easing in', standout: 'For standing out less', cravings: 'For cravings',
+};
+// The check-in tip, using how they usually have the food (their dish and where) when they told us.
+export function checkinTip(a, p, barrier) {
+  const dish = (p.dishIdeas || [])[0];
+  const idea = dish?.ideas?.[0]?.idea;
+  const place = placeFor(a, p.target);
+  if (dish && idea) {
+    if (barrier === 'cravings') return { if: `I crave ${dish.short}`, then: `I'll have ${idea} instead` };
+    if (barrier === 'eatingout' || (barrier === 'dontknow' && (place === 'takeout' || place === 'restaurant')))
+      return { if: `I'm ordering ${dish.short}`, then: `I'll get ${idea} instead` };
+    if (barrier === 'dontknow' || barrier === 'time') return { if: `I'd usually have ${dish.short}`, then: `I'll have ${idea} instead` };
+  }
+  return suggestIfThen(p.target, p.replacement, barrier, place, a.a4);
+}
+
 export function suggestIfThen(target, replacement, barrier, place, a4) {
   const n = target.name;
   if (barrier === 'cravings') return { if: `I crave ${n}`, then: `I'll have ${replacement} or another plant-based option` };
@@ -1018,9 +1042,10 @@ export function checkinFeedback(state, i, today) {
   const more = (r.more || []).filter((x) => x !== 'none').map((id) => byId[id]);
   if (more.length) items.push({ kind: 'more', text: `You’re eating more ${listJoin(more.map((x) => x.name))} than before. Try to fill the gap with plant foods rather than other animal products.` });
   else if (first.steppingStone && entriesFor(state, 'c1', i).length <= 2) items.push({ kind: 'more', text: 'And you’re not eating more chicken, eggs or fish to make up for it.' });
-  if (r.hard && r.hard !== 'nothing') {
-    const it = suggestIfThen(first.target, first.replacement, r.hard, null, a.a4);
-    items.push({ kind: 'tip', text: `A tip for the hard part: “If ${it.if}, ${it.then}.”` });
+  const barrier = hardBarrier(r.hard);
+  if (barrier && first.target) {
+    const it = checkinTip(a, first, barrier);
+    items.push({ kind: 'tip', barrier, text: `${BARRIER_TIP_LEAD[barrier]}: “If ${it.if}, ${it.then}.”` });
   }
   return items;
 }

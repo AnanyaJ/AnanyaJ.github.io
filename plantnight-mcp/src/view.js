@@ -590,8 +590,8 @@ function viewMain() {
     return h('div', {},
       h('div', { class: 'card main' }, h('h1', {}, `Week ${sc.week} check-in`),
         sc.feedback.filter((f) => !/call next_change|Ask: “Ready/.test(f)).map((f) => h('p', {}, f)),
-        s.map((x) => h('button', { class: 'secondary', onclick: () => callTool('adjust_plan', { smaller: x.change_id }, 'switched to a smaller step') }, `Switch to: ${x.dose}`)),
-        h('p', { class: 'muted' }, `${sc.foods_plant_based.done} of ${sc.foods_plant_based.total} foods are now fully plant-based for you.`)),
+        s.map((x) => h('button', { class: 'secondary', onclick: () => callTool('adjust_plan', { smaller: x.change_id }, 'switched to a smaller step') }, `Switch to: ${x.dose}`))),
+      askNextView(sc.ask_next),
       sc.offer_next_change && h('div', { class: 'card main' }, h('h2', {}, 'You’ve stuck with this for two weeks. Ready to add another change?'),
         h('button', { onclick: () => callTool('next_change', { answer: 'yes' }, 'said yes to another change') }, 'Yes'),
         h('button', { class: 'secondary', onclick: () => callTool('next_change', { answer: 'not_yet' }, 'said not yet') }, 'Not yet'),
@@ -612,14 +612,14 @@ function viewMain() {
   function checkInForm(next, collapsed) {
     if (!next || !next.questions) return null;
     const box = h('div', { class: 'card' });
-    const answers = { stick: {}, ease: {}, more: new Set() };
+    const answers = { stick: {}, ease: {}, more: new Set(), hardest: new Set() };
     const drawClosed = () => box.replaceChildren(h('p', {}, `Next check-in: ${niceDate(next.date)}. `, h('button', { class: 'secondary', onclick: drawOpen }, 'Check in now')));
     function drawOpen() {
       const submit = h('button', { disabled: true, onclick: () => {
         const q = Object.fromEntries(next.questions.map((x) => [x.id, x]));
         const ids = q['changes[].stick'].for_changes.map((c) => c.change_id);
         const args = { date: localDate(), changes: ids.map((id) => ({ change_id: id, stick: answers.stick[id], ...(answers.ease[id] != null ? { ease: answers.ease[id] } : {}) })), more: answers.more.size ? [...answers.more] : ['none'] };
-        if (answers.hardest) args.hardest = answers.hardest;
+        if (answers.hardest.size) args.hardest = [...answers.hardest];
         if (answers.sustain) args.sustain = answers.sustain;
         callTool('check_in', args, 'filled in the weekly check-in');
       } }, 'See how it’s going');
@@ -637,12 +637,23 @@ function viewMain() {
             opts.map(([v, l]) => h('label', { class: 'opt' }, h('input', { type: 'radio', name: `${key}-${c.change_id}`, value: v, onchange: () => { answers[key][c.change_id] = Number(v); ready(); } }), l)))));
         }
         if (q.id === 'more') {
+          // No / Yes first; after Yes, the foods to tick.
+          const foods = h('div', { hidden: true }, q.options.filter((o) => o.value !== 'none').map((o) => h('label', { class: 'opt' }, h('input', { type: 'checkbox', value: o.value, onchange: (e) => {
+            if (e.target.checked) answers.more.add(o.value); else answers.more.delete(o.value);
+            answers.moreAnswered = answers.more.size > 0; ready();
+          } }), o.label)));
+          const yn = (v, l) => h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'more-yn', value: v, onchange: () => {
+            foods.hidden = v === 'no';
+            if (v === 'no') { answers.more.clear(); foods.querySelectorAll('input').forEach((x) => { x.checked = false; }); }
+            answers.moreAnswered = v === 'no' || answers.more.size > 0; ready();
+          } }), l);
+          return h('fieldset', {}, h('legend', {}, q.ask), yn('no', 'No'), yn('yes', 'Yes'), foods);
+        }
+        if (q.id === 'hardest') {
           return h('fieldset', {}, h('legend', {}, q.ask), q.options.map((o) => h('label', { class: 'opt' }, h('input', { type: 'checkbox', value: o.value, onchange: (e) => {
-            answers.moreAnswered = true;
-            if (o.value === 'none') { if (e.target.checked) { answers.more.clear(); box.querySelectorAll('input[type=checkbox]').forEach((x) => { if (x !== e.target) x.checked = false; }); } }
-            else { if (e.target.checked) { answers.more.add(o.value); const none = box.querySelector('input[value=none]'); if (none) none.checked = false; } else answers.more.delete(o.value); }
-            answers.moreAnswered = answers.more.size > 0 || !!box.querySelector('input[value=none]:checked');
-            ready();
+            if (o.value === 'nothing' && e.target.checked) { answers.hardest.clear(); e.target.closest('fieldset').querySelectorAll('input').forEach((x) => { if (x !== e.target) x.checked = false; }); }
+            else if (e.target.checked) { const n = e.target.closest('fieldset').querySelector('input[value=nothing]'); if (n) { n.checked = false; answers.hardest.delete('nothing'); } }
+            if (e.target.checked) answers.hardest.add(o.value); else answers.hardest.delete(o.value);
           } }), o.label)));
         }
         return h('fieldset', {}, h('legend', {}, q.ask), q.options.map((o) => h('label', { class: 'opt' }, h('input', { type: 'radio', name: q.id, value: o.value, onchange: () => { answers[q.id] = o.value; } }), o.label)));
