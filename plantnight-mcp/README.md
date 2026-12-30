@@ -29,7 +29,7 @@ Either connect this repo in the Cloudflare dashboard (Workers & Pages → Create
 
 The worker also serves the website (the `sprig/` folder) and answers on `sprigforward.com` and `www.sprigforward.com` (`routes` in `wrangler.toml`; www redirects to the plain address). The `plantnight.ananyaj74-ai.workers.dev` address also still answers. The worker, this folder, the branch and the usage dataset keep their `plantnight` names, which the Cloudflare build settings depend on.
 
-Then add the `/mcp` URL as a custom connector: in Claude, under Settings → Connectors. Apps that don't show the interactive view (such as the Gemini app, as far as we know) ask the questions in the chat. It isn't listed in any connector directory. `CONNECTOR_URL` in `sprig/app.js` and the address in `sprig/connector.html` hold this URL so the web page's "Or use it in your AI assistant" and "Continue in a chat" sections say how to add it.
+Then add the `/mcp` URL as a custom connector: in Claude, under Customize → Connectors. Apps that don't show the interactive view (such as the Gemini app, as far as we know) ask the questions in the chat. It isn't listed in any connector directory. `CONNECTOR_URL` in `sprig/app.js` and the address in `sprig/connector.html` hold this URL so the web page's "Or use it in your AI assistant" and "Continue in a chat" sections say how to add it.
 
 ## Usage
 
