@@ -479,11 +479,9 @@ function viewMain() {
   }
 
   function planView(p, guide) {
-    let editing = false, rejecting = false;
+    let rejecting = false;
     const box = h('div');
     const draw = () => {
-      const ifInput = h('input', { type: 'text', value: p.if_then.if, 'aria-label': 'If' });
-      const thenInput = h('input', { type: 'text', value: p.if_then.then, 'aria-label': 'Then' });
       box.replaceChildren(
         h('div', { class: 'card main' },
           h('p', { class: 'muted' }, 'Your next two weeks'),
@@ -494,13 +492,6 @@ function viewMain() {
           rejecting
             ? reasonPicker((reason) => callTool('adjust_plan', { reason }, 'asked for another option'), () => { rejecting = false; draw(); })
             : h('button', { class: 'link', onclick: () => { rejecting = true; draw(); } }, 'Not for me right now')),
-        h('div', { class: 'card' },
-          h('p', { class: 'muted' }, 'For the tricky moments'),
-          editing
-            ? h('div', {}, h('div', { class: 'row' }, 'If ', ifInput), h('div', { class: 'row' }, 'then ', thenInput),
-              h('button', { onclick: () => callTool('adjust_plan', { if_then: { if: ifInput.value.trim(), then: thenInput.value.trim() } }, 'changed the if-then line') }, 'Save'),
-              h('button', { class: 'secondary', onclick: () => { editing = false; draw(); } }, 'Cancel'))
-            : h('p', {}, `If ${p.if_then.if}, then ${p.if_then.then}. `, h('button', { class: 'link', onclick: () => { editing = true; draw(); } }, 'Change it'))),
         p.support && h('div', { class: 'card' }, h('h3', {}, p.support.title), h('ul', {}, (p.support.tips || []).map((t) => h('li', {}, t))), p.support.extra && h('p', { class: 'muted' }, p.support.extra),
           guide && guide.nutrition && h('p', { class: 'muted' }, guide.nutrition)),
         askNextView(p.ask_next));
@@ -583,7 +574,6 @@ function viewMain() {
       h('div', { class: 'card main' }, h('h1', {}, `Week ${sc.week} check-in`),
         sc.feedback.filter((f) => !/call next_change|Ask: “Ready/.test(f)).map((f) => h('p', {}, f)),
         s.map((x) => h('button', { class: 'secondary', onclick: () => callTool('adjust_plan', { smaller: x.change_id }, 'switched to a smaller step') }, `Switch to: ${x.dose}`)),
-        sc.new_if_then && h('button', { class: 'secondary', onclick: () => callTool('adjust_plan', { if_then: { if: sc.new_if_then.if, then: sc.new_if_then.then } }, 'used the new if-then line') }, 'Use the new if-then line'),
         h('p', { class: 'muted' }, `${sc.foods_plant_based.done} of ${sc.foods_plant_based.total} foods are now fully plant-based for you.`)),
       sc.offer_next_change && h('div', { class: 'card main' }, h('h2', {}, 'You’ve stuck with this for two weeks. Ready to add another change?'),
         h('button', { onclick: () => callTool('next_change', { answer: 'yes' }, 'said yes to another change') }, 'Yes'),

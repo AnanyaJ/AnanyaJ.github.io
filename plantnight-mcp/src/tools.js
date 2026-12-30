@@ -293,12 +293,10 @@ function planCard(state) {
   const a = state.answers;
   const p = buildPlan(a, state.override || {});
   if (!p.target) return null;
-  const ifThen = state.ifThen || p.ifThen;
   return {
     headline: `For the next ${p.days} days, ${p.dose}.`,
     food: p.target.name, style: p.style === 'meal' ? 'one meal plant-based' : 'cut one food', dose: p.dose,
     ideas: ideas(a, p), dish_ideas: dishIdeasOut(p), impact: p.impactLine, notes: p.notes,
-    if_then: { if: ifThen.if, then: ifThen.then },
     support: { title: p.support.title, tips: p.support.items, extra: p.support.secondary || null },
     framing: p.framing,
     ask_next: askNext(a, p),
@@ -310,7 +308,6 @@ function planText(card) {
     `**${card.headline}**`,
     card.dish_ideas.length ? `Ideas for how they usually have it: ${card.dish_ideas.map(dishText).join('; ')}.` : `Ideas: ${ideaText(card.ideas)}.`,
     card.impact, ...card.notes, ...card.framing,
-    `For tricky moments: if ${card.if_then.if}, then ${card.if_then.then}.`,
     `${card.support.title}:`, ...card.support.tips.map((t) => `- ${t}`), card.support.extra,
   ].filter(Boolean).join('\n');
 }
@@ -496,8 +493,8 @@ export async function recommendPlan(args) {
 export async function adjustPlan(args) {
   const state = await readCode(args.plan_code);
   const a = state.answers;
-  const actions = ['reason', 'menu_pick', 'smaller', 'if_then', 'start_date', 'add_answers'].filter((k) => args[k] != null);
-  if (!actions.length) fail('Give one of: reason (hard, keep, routine), menu_pick, smaller, if_then, start_date or add_answers.');
+  const actions = ['reason', 'menu_pick', 'smaller', 'start_date', 'add_answers'].filter((k) => args[k] != null);
+  if (!actions.length) fail('Give one of: reason (hard, keep, routine), menu_pick, smaller, start_date or add_answers.');
   const lines = [];
   let menu = null;
   if (args.add_answers != null) lines.push(addAnswers(state, args.add_answers));
@@ -534,11 +531,6 @@ export async function adjustPlan(args) {
     setChangeOv(state, c.id, ov);
     logChoice(state, { type: 'smaller', change: c.id, dose: buildPlan(a, ov).dose });
     lines.push(`Switched to a smaller step: ${buildPlan(a, ov).dose}.`);
-  }
-  if (args.if_then != null) {
-    const it = obj(args.if_then, 'if_then');
-    state.ifThen = { if: text(it.if, 'if_then.if', 200) || fail('if_then.if is needed.'), then: text(it.then, 'if_then.then', 200) || fail('if_then.then is needed.') };
-    lines.push(`New plan for tricky moments: if ${state.ifThen.if}, then ${state.ifThen.then}.`);
   }
   if (args.start_date != null) {
     if (state.weekly.length) fail('The start date can only change before the first check-in.');
@@ -606,14 +598,12 @@ export async function checkIn(args) {
   const smallerSteps = items.filter((it) => it.smaller).map((it) => ({ change_id: it.smaller.changeId, dose: it.smaller.dose, how: `adjust_plan with smaller: "${it.smaller.changeId}"` }))
     .filter((x, k, xs) => xs.findIndex((y) => y.change_id === x.change_id) === k);
   const habits = items.filter((it) => it.kind === 'habit').map((it) => it.changeId);
-  const ifThenItem = items.find((it) => it.ifThen);
-  const newIfThen = ifThenItem ? { ...ifThenItem.ifThen, how: 'adjust_plan with if_then' } : null;
   const happy = state.weekly.some((c) => c.offer === 'happy');
   const offer = offerDue(state.weekly, i);
   if (offer) feedback.push('They’ve stuck with this for two weeks. Ask: “Ready to add another change?” (yes / not yet / I’m happy where I am), then call next_change with their answer.');
   else if (happy) feedback.push('They said they’re happy where they are. If they ever want to add a change, call next_change with answer "yes".');
   const prog = foodsProgress(a, changesList(state));
-  return finish(state, { week: i + 1, feedback, smaller_steps: smallerSteps, new_if_then: newIfThen, habits_formed: habits, offer_next_change: offer, foods_plant_based: prog },
+  return finish(state, { week: i + 1, feedback, smaller_steps: smallerSteps, habits_formed: habits, offer_next_change: offer, foods_plant_based: prog },
     [`Week ${i + 1} check-in (${date})`, ...feedback, `${prog.done} of ${prog.total} foods are now fully plant-based for them.`]);
 }
 
@@ -731,7 +721,6 @@ export async function progressTool(args) {
     `${prog.done} of ${prog.total} foods are fully plant-based for them, about ${Math.round(replaced)} servings a week swapped for plant foods.`,
     `${state.weekly.length} weekly check-in${state.weekly.length === 1 ? '' : 's'} so far.`,
     lastOffer ? 'A next-change offer is waiting: ask “Ready to add another change?” and call next_change.' : null,
-    card ? `Plan for tricky moments: if ${card.if_then.if}, then ${card.if_then.then}.` : null,
   ].filter(Boolean));
 }
 
@@ -774,7 +763,7 @@ export const TOOLS = [
       answers: { type: 'object', description: 'Answers from a form they started but didn’t finish (the view puts them in your context), to fill the form back in.' },
     }, additionalProperties: false } },
   { name: 'recommend_plan', title: 'Recommend a first plan', handler: recommendPlan,
-    description: 'Scores questionnaire answers and builds the first two-week plan: the food, the dose, swap ideas, an if-then line, support tips, eating guidelines, the next check-in date, and a plan code for later calls.',
+    description: 'Scores questionnaire answers and builds the first two-week plan: the food, the dose, swap ideas, support tips, eating guidelines, the next check-in date, and a plan code for later calls.',
     inputSchema: { type: 'object', required: ['answers'], additionalProperties: false, properties: {
       answers: { type: 'object', description: 'Answers keyed by question id from get_questionnaire (a1 … d4what, and reason in the short version). Only a1 is required.',
         properties: {
@@ -802,13 +791,12 @@ export const TOOLS = [
       today: DATE,
     } } },
   { name: 'adjust_plan', title: 'Adjust the plan', handler: adjustPlan,
-    description: '“Not for me right now” and other changes to the plan. reason gives one alternative; a second reason shows a menu of the top 3 foods in both styles, picked with menu_pick. Also: smaller (switch a change to a smaller step, as suggested after a check-in), if_then (their own plan for tricky moments), start_date (before the first check-in). Returns a new plan code.',
+    description: '“Not for me right now” and other changes to the plan. reason gives one alternative; a second reason shows a menu of the top 3 foods in both styles, picked with menu_pick. Also: smaller (switch a change to a smaller step, as suggested after a check-in), start_date (before the first check-in). Returns a new plan code.',
     inputSchema: { type: 'object', required: ['plan_code'], additionalProperties: false, properties: {
       plan_code: PLAN_CODE,
       reason: { type: 'string', enum: ids(REJECT_REASONS), description: 'hard = too hard; keep = they don’t want to give up that food; routine = doesn’t fit their routine.' },
       menu_pick: { type: 'object', properties: { food: { type: 'string', enum: FOOD_IDS }, style: { type: 'string', enum: ['one', 'meal'] } }, required: ['food', 'style'], additionalProperties: false },
       smaller: { type: 'string', description: 'A change id such as c1.' },
-      if_then: { type: 'object', properties: { if: { type: 'string', maxLength: 200 }, then: { type: 'string', maxLength: 200 } }, required: ['if', 'then'], additionalProperties: false },
       start_date: DATE,
       add_answers: { type: 'object', description: `Follow-up answers after the plan, keyed by question id (${FOLLOW_UP_IDS.join(', ')}), in the same format as recommend_plan’s answers. They refine the ideas and tips without changing the food.` },
     } } },

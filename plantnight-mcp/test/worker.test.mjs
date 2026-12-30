@@ -246,10 +246,10 @@ test('10 and 11: keep → next food; routine → the meal style', async () => {
   assert.equal((await ok('adjust_plan', { plan_code: first.plan_code, reason: 'routine' })).plan.dose, 'make lunch plant-based every day');
 });
 
-test('adjust_plan: own if-then line and start date', async () => {
+test('adjust_plan: start date', async () => {
   const first = await ok('recommend_plan', { answers: withLabels(case1), today: T0 });
-  const r = await ok('adjust_plan', { plan_code: first.plan_code, if_then: { if: 'the cafeteria only has chicken', then: 'I get the bean chili' }, start_date: '2026-12-07' });
-  assert.equal(r.plan.if_then.then, 'I get the bean chili');
+  assert.equal(first.plan.if_then, undefined);
+  const r = await ok('adjust_plan', { plan_code: first.plan_code, start_date: '2026-12-07' });
   assert.equal(r.next_check_in.date, '2026-12-14');
 });
 
@@ -270,7 +270,7 @@ test('week 1 asks what’s hardest; week 2 asks sustain and ease', async () => {
   assert.deepEqual(first.next_check_in.questions.map((q) => q.id), ['changes[].stick', 'more', 'hardest']);
   const w1 = await ok('check_in', { plan_code: first.plan_code, date: week(1), ...wk(2, null, { hardest: 'cravings' }) });
   assert.ok(w1.smaller_steps.some((s) => s.dose === 'replace chicken at 3 meals'));
-  assert.ok(w1.new_if_then);
+  assert.ok(w1.feedback.some((f) => /A tip for the hard part/.test(f)));
   assert.deepEqual(w1.next_check_in.questions.map((q) => q.id), ['changes[].stick', 'more', 'sustain', 'changes[].ease']);
 });
 

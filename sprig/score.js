@@ -503,7 +503,7 @@ function supportModule(barrier, target, replacement, a) {
         items: [
           ...dishSwaps(dishes, target, replacement, a.a6),
           "Plan the week's meals at the start, so you're not deciding when you're already hungry.",
-          'Think about when you’ll be most tempted and what you’ll do then. That’s what the if-then line is for.',
+          'Think about when you’ll be most tempted and what you’ll do then.',
         ],
       };
     case 'cost':
@@ -634,7 +634,7 @@ export function buildPlan(a, ov = {}) {
 
   const notes = [];
   if (stage === 'action' && second) notes.push(`If you want to go further, you could do the same with ${second.name}.`);
-  if (stage === 'post-action' && a.c4 === 'gaveup' && a.c4why) notes.push(`Last time, you said this got in the way: “${a.c4why}.” It’s worth shaping your if-then line around that.`);
+  if (stage === 'post-action' && a.c4 === 'gaveup' && a.c4why) notes.push(`Last time, you said this got in the way: “${a.c4why}.” It’s worth planning around that.`);
   if (stage === 'pre-decision') notes.push('There’s no commitment here. Think of it as an experiment.');
   // Stepping-stone rules: a plan that does not target the highest-impact product checks
   // chicken, egg and fish servings at days 7 and 14, and offers a small step on that product at day 14.
@@ -986,8 +986,8 @@ export function startChange(state, cand, today, c2new = {}) {
 }
 
 // The feedback for check-in i, as a list of items in display order. Each has `text`; some carry an
-// action the surface can offer: `smaller` ({ changeId, ov, dose }), `ifThen` ({ if, then }), or
-// `openPlan` (point them back to their if-then line and tips).
+// action the surface can offer: `smaller` ({ changeId, ov, dose }) or
+// `openPlan` (point them back to the tips in their plan).
 export function checkinFeedback(state, i, today) {
   const a = state.answers;
   const r = state.weekly[i];
@@ -1013,14 +1013,14 @@ export function checkinFeedback(state, i, today) {
     const smaller = smallerFor(changes[0]);
     items.push({ kind: 'sustain', smaller, text: `Thanks for being honest. A change only helps if you can keep it up, so it’s worth making it smaller.${smaller ? ` How about: ${smaller.dose}?` : ''}` });
   } else if (r.sustain === 'tweaks') {
-    items.push({ kind: 'sustain', openPlan: true, text: 'Small tweaks often make the difference. Your if-then line and the tips in your plan are a good place to start.' });
+    items.push({ kind: 'sustain', openPlan: true, text: 'Small tweaks often make the difference. The tips in your plan are a good place to start.' });
   }
   const more = (r.more || []).filter((x) => x !== 'none').map((id) => byId[id]);
   if (more.length) items.push({ kind: 'more', text: `You’re eating more ${listJoin(more.map((x) => x.name))} than before. Try to fill the gap with plant foods rather than other animal products.` });
   else if (first.steppingStone && entriesFor(state, 'c1', i).length <= 2) items.push({ kind: 'more', text: 'And you’re not eating more chicken, eggs or fish to make up for it.' });
   if (r.hard && r.hard !== 'nothing') {
     const it = suggestIfThen(first.target, first.replacement, r.hard, null, a.a4);
-    items.push({ kind: 'ifThen', ifThen: { if: it.if, then: it.then }, text: `A new plan for the hard part: “If ${it.if}, then ${it.then}.”` });
+    items.push({ kind: 'tip', text: `A tip for the hard part: if ${it.if}, ${it.then}.` });
   }
   return items;
 }

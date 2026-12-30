@@ -267,7 +267,7 @@ test('checkinFeedback: slips offer a smaller step, ease 4 says it still feels ha
   const state = { answers: case1, startDate: '2026-12-01', override: null, extra: [],
     weekly: [{ date: '2026-12-08', changes: { c1: { stick: 1 } }, more: ['fish'], hard: 'cravings' }, { date: '2026-12-15', changes: { c1: { stick: 3, c2: 4 } }, more: ['none'], sustain: 'tweaks' }] };
   const w1 = checkinFeedback(state, 0);
-  assert.deepEqual(w1.map((x) => x.kind), ['stick', 'more', 'ifThen']);
+  assert.deepEqual(w1.map((x) => x.kind), ['stick', 'more', 'tip']);
   assert.equal(w1[0].smaller.dose, 'replace chicken at 3 meals');
   assert.match(w1[1].text, /eating more fish/);
   const w2 = checkinFeedback(state, 1);
