@@ -107,9 +107,9 @@ export const SHORT_QUESTIONNAIRE = [
     ...HOW_QUESTIONS,
     { id: 'c3', code: 'C3', prompt: 'What might you find challenging?', hint: 'Tick all that apply.', type: 'multi', options: opts(BARRIERS),
       answer_format: 'Array of barrier ids. The plan’s tips go to the one that matters most (feeling unwell, then nutrition worries, then cost, then the order listed).' },
-    { id: 'reason', code: 'Reason', prompt: 'If you ate fewer animal products, what would be your main reason?', type: 'choice',
+    { id: 'reason', code: 'Reason', prompt: 'What would be your main motivation(s) for eating fewer animal products?', hint: 'Tick any.', type: 'multi',
       options: opts(REASONS.map(([v, l]) => [v, v === 'animals' ? 'How farm animals are treated' : l])),
-      answer_format: 'One reason id. "animals" also counts as strongly agreeing that how farm animals are treated matters.' },
+      answer_format: 'Array of reason ids (one id also works). "animals" also counts as strongly agreeing that how farm animals are treated matters.' },
     Q.d4, Q.d4what,
   ] },
 ];

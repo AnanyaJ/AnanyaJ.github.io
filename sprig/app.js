@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30m'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30m';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30m';
+} from './score.js?v=2026-12-30n'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30n';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30n';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -374,11 +374,12 @@ const SHORT_STEPS = [
         likes && sq(null, 'Any of these that aren’t for you?', 'We’ll never suggest them.', likesQuestion(a, 'dislike')),
         ...howQuestions(a),
         sq('C3', 'What might you find challenging?', 'Tick all that apply.', checks('c3', BARRIERS, a.c3, (v) => { a.c3 = v; })),
-        sq(null, 'If you ate fewer animal products, what would be your main reason?', null,
-          radios('reason', SHORT_REASONS, a.b3 ?? (a.b2 || [])[0], (v) => {
-            a.b2 = [v]; a.b3 = v;
-            // "How farm animals are treated" also counts as strongly agreeing with B4, until they pick another reason.
-            if (v === 'animals') { if (a.b4 == null) { a.b4 = 5; state.b4FromReason = true; } }
+        sq(null, 'What would be your main motivation(s) for eating fewer animal products?', 'Tick any.',
+          checks('reason', SHORT_REASONS, a.b2 || [], (v) => {
+            a.b2 = v; a.b3 = SHORT_REASONS.map(([id]) => id).find((x) => v.includes(x));
+            if (!a.b3) delete a.b3;
+            // "How farm animals are treated" also counts as strongly agreeing with B4, until it's unticked.
+            if (v.includes('animals')) { if (a.b4 == null) { a.b4 = 5; state.b4FromReason = true; } }
             else if (state.b4FromReason) { delete a.b4; delete state.b4FromReason; }
           }, { stack: true })),
         sq('D3', 'Anything in the next 2 weeks that changes your routine?', 'Travel, holidays, a move, a new job…', [

@@ -152,11 +152,12 @@ export function normalizeAnswers(raw) {
   for (const [k, v] of Object.entries(obj(r.b1, 'b1'))) a.b1[keyIn(k, ids(MOTIVES), 'b1')] = scale(v, `b1.${k}`);
   if (r.b2 != null) a.b2 = [...new Set(arr(r.b2, 'b2').map((x) => oneOf(x, ids(REASONS), 'b2')))];
   if (r.b4 != null) a.b4 = scale(r.b4, 'b4');
-  if (r.reason != null) { // the short version's one pick stands in for b2, b3 and b4
-    const reason = oneOf(r.reason, ids(REASONS), 'reason');
-    if (!a.b2?.includes(reason)) a.b2 = [...(a.b2 || []), reason];
-    if (r.b3 == null) a.b3 = reason;
-    if (reason === 'animals' && a.b4 == null) a.b4 = 5;
+  if (r.reason != null) { // the short version's picks (any number) stand in for b2, b3 and b4
+    const picks = (Array.isArray(r.reason) ? r.reason : [r.reason]).map((x) => oneOf(x, ids(REASONS), 'reason'));
+    a.b2 = [...new Set([...(a.b2 || []), ...picks])];
+    // The main one, for the plan's framing: the first picked in the listed order.
+    if (r.b3 == null && picks.length) a.b3 = ids(REASONS).find((x) => picks.includes(x));
+    if (picks.includes('animals') && a.b4 == null) a.b4 = 5;
   }
   if (r.b3 != null) a.b3 = oneOf(r.b3, a.b2 || [], 'b3 (one of the B2 reasons)');
   else if (a.b2?.length === 1) [a.b3] = a.b2;
@@ -416,7 +417,7 @@ export function cardLines(q) {
   if (q.id === 'a1') return `0 = 0 | 1–2 = 1–2 | 3–5 = 3–5 | 6 or more = 8${each}. If they type an exact number instead (the app’s Other box), record that number.`;
   if (FOUR_POINT[q.id]) return `${show(FOUR_POINT[q.id].map((l, i) => [[1, 2, 4, 5][i], l]))}${each}.`;
   if (MERGED[q.id]) return `${show(MERGED[q.id])}${each}.`;
-  if (q.id === 'reason') return `${show(q.options.slice(0, 4).map((o) => [o.value, o.label]))}. If they type another reason in the app’s Other box, record the matching value from Options.`;
+  if (q.id === 'reason') return `any number: ${show(q.options.slice(0, 4).map((o) => [o.value, o.label]))}. If they type another reason in the app’s Other box, record the matching value from Options.`;
   const opts = q.options || [];
   const none = opts.find((o) => o.value === 'none');
   if (none && q.id === 'more') return `${none.label} | Yes. After Yes, ask which on its own as an open question and record the matching values from Options.`;
@@ -793,7 +794,7 @@ export const TOOLS = [
           b4: { type: 'integer', minimum: 1, maximum: 5 }, c1: { type: 'object', description: 'Statement a–d → 1–5.' },
           c2: { type: 'object', description: 'Food id → 1 (very easy) to 5 (very hard) to skip for two weeks, for foods eaten 3+ times a week.' },
           c3: { description: 'Barrier ids (a single id also works).', anyOf: [{ type: 'array', items: { type: 'string', enum: ids(BARRIERS) } }, { type: 'string', enum: ids(BARRIERS) }] },
-          reason: { type: 'string', enum: ids(REASONS), description: 'Short version: their main reason, in place of b2, b3 and b4. "animals" counts as b4 = 5.' },
+          reason: { anyOf: [{ type: 'array', items: { type: 'string', enum: ids(REASONS) } }, { type: 'string', enum: ids(REASONS) }], description: 'Short version: their main motivations (any number), in place of b2, b3 and b4. "animals" counts as b4 = 5.' },
           likes: { type: 'array', items: { type: 'string', enum: ids(PLANT_FOODS) }, description: 'Short version: plant foods they already like; they count as "like" in a6.' },
           dislikes: { type: 'array', items: { type: 'string', enum: ids(PLANT_FOODS) }, description: 'Short version: plant foods that aren’t for them; they count as "dislike" in a6.' },
           where: { type: 'object', description: `Where they usually have each of their top 2 foods: food id → array of places (${ids(PLACES).join(', ')}).` },
