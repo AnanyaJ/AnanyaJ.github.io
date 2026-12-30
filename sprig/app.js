@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30g'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30g';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30g';
+} from './score.js?v=2026-12-30h'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30h';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30h';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -1028,9 +1028,8 @@ function downloadICS(p) {
 
 /* ---------- boot ---------- */
 
-// sprigforward.com/checkin (or ?checkin, in older calendar invites) opens the check-in.
-const ciParam = /\/checkin\/?$/.test(location.pathname) ? '' : new URLSearchParams(location.search).get('checkin');
-if (ciParam != null && state.plannedAt) {
+// sprigforward.com/checkin opens the check-in.
+if (/\/checkin\/?$/.test(location.pathname) && state.plannedAt) {
   state.view = 'checkin';
   state.shownResult = null;
 }
