@@ -517,16 +517,27 @@ const DISH_WORDS = {
   milk: ['milk', 'yogurt', 'yoghurt', 'latte', 'smoothie', 'cereal'], cheese: ['cheese', 'pizza', 'lasagna', 'mac', 'quesadilla', 'toastie'],
 };
 
+// Swaps that aren't cooked in place of meat (you don't make a chicken curry "with hummus"): for these,
+// suggest a different meal built around them instead.
+const NOT_DROP_IN = /hummus|peanut butter|nutritional yeast|other plant-based foods/;
+
 function dishSwaps(dishes, target, replacement, a6) {
   const out = dishes.map((d) => {
     const low = d.toLowerCase();
     const prod = PRODUCTS.find((p) => p.id === target.id && DISH_WORDS[p.id].some((w) => low.includes(w)))
       || PRODUCTS.find((p) => DISH_WORDS[p.id].some((w) => low.includes(w)));
     if (!prod) return null;
-    const swap = prod.id === target.id ? replacement : replacementFor(prod, a6);
-    return `${cap(d)}: make it the same way, with ${linked(swap, a6)} instead of ${prod.name}.`;
+    // Another food's dish: a swap that cooks in its place if there's one they'd eat (plant-based cheese on pizza, not hummus).
+    const swap = prod.id === target.id ? replacement
+      : (prod.swaps.find(([l, f]) => usable(a6, f) && !NOT_DROP_IN.test(l)) || [replacementFor(prod, a6)])[0];
+    return NOT_DROP_IN.test(swap)
+      ? `${cap(d)}: on those days, try a different meal built around ${linked(swap, a6)}.`
+      : `${cap(d)}: make it the same way, with ${linked(swap, a6)} instead of ${prod.name}.`;
   }).filter(Boolean);
-  return out.length ? out : [`Take a few dishes you often make with ${target.name} and make them the same way with ${linked(replacement, a6)}.`];
+  if (out.length) return out;
+  return [NOT_DROP_IN.test(replacement)
+    ? `On days you’d usually have ${target.name}, try a meal built around ${linked(replacement, a6)} instead.`
+    : `Take a few dishes you often make with ${target.name} and make them the same way with ${linked(replacement, a6)}.`];
 }
 
 // The where tip goes first, standing in for the general "go-to order" tip.

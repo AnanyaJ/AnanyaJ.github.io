@@ -348,3 +348,11 @@ test('"Too hard" is really smaller; "keep" goes to the best-ranked other food', 
   const m = { a1: { chicken: 3, shellfish: 1, beef: 2 }, a2: { chicken: ['dinner'], beef: ['dinner'] }, d2: 'meal', d1: 'action' };
   assert.equal(buildPlan(m, alternativeFor(m, {}, 'keep')).target.id, 'shellfish');
 });
+
+test('Swaps that aren’t cooked in place of meat get a different meal, not "the same way"', () => {
+  const dis = Object.fromEntries(['tofu', 'seitan', 'chickpea', 'plantmeat', 'tempeh', 'lentil', 'bean', 'mushroom'].map((f) => [f, 'dislike']));
+  const items = buildPlan({ a1: { chicken: 3 }, a6: dis, c3: ['dontknow'], a5: 'chicken curry' }).support.items.join(' ');
+  assert.ok(!/same way/.test(items), items);
+  assert.match(items, /Chicken curry: on those days, try a different meal built around/);
+  assert.match(buildPlan({ a1: { chicken: 3 }, c3: ['dontknow'] }).support.items[0], /same way with \[tofu\]/);
+});
