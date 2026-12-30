@@ -2,7 +2,7 @@
 // one, so nothing is stored on the server. All plan rules come from the browser version's engine.
 import {
   PRODUCTS, FREQ, MEALS, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, byId,
-  buildPlan, alternativeFor, menuOptions, suggestIfThen, recipeFor, listJoin,
+  buildPlan, alternativeFor, menuOptions, rejectedDoses, MENU_LEVEL, suggestIfThen, recipeFor, listJoin,
   CUT_LEVELS, MEAL_LEVELS, REJECT_REASONS, HIDDEN, ON_TRACK, offerDue, habitWeek, askEaseFromWeek,
   remainingServings, progress as foodsProgress, nextCandidates, nextChange, reaskFoods,
   changesList, planFor, changeLabel, entriesFor, weekOf, isHabit, setChangeOv, smallerOv,
@@ -520,17 +520,18 @@ export async function adjustPlan(args) {
       lines.push('How about this instead?', planText(planCard(state)));
     } else {
       state.menu = true; state.altShown = false;
-      menu = menuOptions(a).map(({ food, choices }) => ({ food: food.id, label: food.label, choices: choices.map(({ ov, plan }) => ({ menu_pick: { food: food.id, style: ov.style }, dose: plan.dose })) }));
+      menu = menuOptions(a, rejectedDoses(state)).map(({ food, choices }) => ({ food: food.id, label: food.label, choices: choices.map(({ ov, plan }) => ({ menu_pick: { food: food.id, style: ov.style }, dose: plan.dose })) }));
       lines.push('Let them pick the change they’d like to try (each one is for two weeks), then call adjust_plan with menu_pick:',
         ...menu.map((m) => `- ${m.label}: ${m.choices.map((c) => `${c.dose} (menu_pick ${JSON.stringify(c.menu_pick)})`).join(' or ')}`));
     }
   }
   if (args.menu_pick != null) {
     const mp = obj(args.menu_pick, 'menu_pick');
-    const options = menuOptions(a);
+    const options = menuOptions(a, rejectedDoses(state));
     const food = oneOf(mp.food, options.map((o) => o.food.id), 'menu_pick.food');
-    const style = oneOf(mp.style, ['one', 'meal'], 'menu_pick.style');
-    usePlan(state, { style, targetId: food }, 'menu');
+    const choice = options.find((o) => o.food.id === food).choices.find((c) => c.ov.style === mp.style)
+      || fail(`menu_pick.style for ${food} should be one of: ${options.find((o) => o.food.id === food).choices.map((c) => c.ov.style).join(', ')}.`);
+    usePlan(state, choice.ov, 'menu');
     state.menu = false; state.altShown = false;
     lines.push(planText(planCard(state)));
   }
@@ -559,7 +560,13 @@ function addAnswers(state, raw) {
   const { answers: got } = normalizeAnswers({ a1: Object.fromEntries(Object.entries(a.a1).map(([k, i]) => [k, FREQ[i].label])), ...add });
   const before = buildPlan(a, state.override || {});
   const next = { ...a };
-  for (const k of Object.keys(add)) if (got[k] !== undefined && !(typeof got[k] === 'object' && !Array.isArray(got[k]) && !Object.keys(got[k]).length)) next[k] = got[k];
+  const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  for (const k of Object.keys(add)) {
+    if (got[k] === undefined || (isObj(got[k]) && !Object.keys(got[k]).length)) continue;
+    // Keyed answers (a6 tastes, where, dishes, a3, b1, c1) add to what they said before: a food
+    // left out of the new answer keeps its earlier answer, so a "not for me" isn't forgotten.
+    next[k] = isObj(got[k]) && isObj(a[k]) ? { ...a[k], ...got[k] } : got[k];
+  }
   state.answers = next;
   if (!state.override && !state.menu && before.target && buildPlan(next, {}).target?.id !== before.target.id) state.override = { style: before.style, targetId: before.target.id, level: before.level };
   logChoice(state, { type: 'answers', ids: Object.keys(add) });
@@ -662,10 +669,9 @@ export async function nextChangeTool(args) {
   const action = args.action == null ? null : oneOf(args.action, ['start', 'not_for_me', 'menu_pick'], 'action');
   if (action === 'menu_pick') {
     const mp = obj(args.menu_pick, 'menu_pick');
-    const food = oneOf(mp.food, menuFor(a, changes, flow).map((m) => m.food), 'menu_pick.food');
+    const food = oneOf(mp.food, menuFor(state, a, changes, flow).map((m) => m.food), 'menu_pick.food');
     const style = oneOf(mp.style, ['one', 'meal'], 'menu_pick.style');
-    const c2 = flow.c2new[food] ?? a.c2?.[food];
-    return startChange(state, changes, { ov: { style, targetId: food, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') } }, 'menu');
+    return startChange(state, changes, { ov: { style, targetId: food, level: MENU_LEVEL[style] } }, 'menu');
   }
   if (flow.menu) return showMenu(state, a, changes, flow);
   const cand = flow.cand || nextChange(a, changes, flow.c2new);
@@ -696,16 +702,19 @@ function showProposal(state, a, cand, alt) {
       cand.stepUp ? 'This builds on a change they’re already making.' : null,
       'If they want it, call next_change with action "start". If it’s not for them right now, call next_change with action "not_for_me" and their main reason (hard, keep, routine).'].filter(Boolean));
 }
-function menuFor(a, changes, flow) {
-  return nextCandidates(a, changes, flow.c2new).filter((x, k, xs) => xs.findIndex((y) => y.food.id === x.food.id) === k).slice(0, 3)
-    .map(({ food }) => ({ food: food.id, label: food.label, choices: ['one', 'meal'].map((style) => {
-      const c2 = flow.c2new[food.id] ?? a.c2?.[food.id];
-      const ov = { style, targetId: food.id, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') };
-      return { menu_pick: { food: food.id, style }, dose: buildPlan(a, ov).dose };
-    }) }));
+function menuFor(state, a, changes, flow) {
+  // At the smallest step in each style, leaving out doses they've turned down (as on the first menu).
+  const no = new Set(rejectedDoses(state));
+  return nextCandidates(a, changes, flow.c2new).filter((x, k, xs) => xs.findIndex((y) => y.food.id === x.food.id) === k)
+    .map(({ food }) => {
+      const seen = new Set();
+      const choices = ['one', 'meal'].map((style) => ({ menu_pick: { food: food.id, style }, dose: buildPlan(a, { style, targetId: food.id, level: MENU_LEVEL[style] }).dose }))
+        .filter((c) => !no.has(c.dose) && !seen.has(c.dose) && seen.add(c.dose));
+      return { food: food.id, label: food.label, choices };
+    }).filter((m) => m.choices.length).slice(0, 3);
 }
 function showMenu(state, a, changes, flow) {
-  const menu = menuFor(a, changes, flow);
+  const menu = menuFor(state, a, changes, flow);
   return finish(state, { status: 'menu', menu },
     ['Let them pick the change they’d like to try, then call next_change with action "menu_pick" and menu_pick:',
       ...menu.map((m) => `- ${m.label}: ${m.choices.map((c) => `${c.dose} (${JSON.stringify(c.menu_pick)})`).join(' or ')}`)]);

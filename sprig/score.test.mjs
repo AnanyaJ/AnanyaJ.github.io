@@ -1,7 +1,7 @@
 // The test cases from the Sprig design doc (originally "Plate Check"). Run with: node --test sprig/score.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPlan, alternativeFor, menuOptions, recipeFor, RATINGS, ALL_RECIPE_URLS, offerDue, habitWeek, nextChange, nextCandidates, progress } from './score.js';
+import { buildPlan, alternativeFor, menuOptions, recipeFor, RATINGS, ALL_RECIPE_URLS, offerDue, habitWeek, nextChange, nextCandidates, progress, rankProducts } from './score.js';
 
 // A1 frequency indexes: 0 → "0", 1 → "1–2", 2 → "3–5", 3 → "6–10", 4 → "11+"
 const scores = (p) => Object.fromEntries(p.ranking.map((r) => [r.id, Math.round(r.score * 100) / 100]));
@@ -43,7 +43,8 @@ test('3: ease² applies only to pre-decision', () => {
   const p = buildPlan({ a1: { chicken: 2, pork: 2 }, c2: { chicken: 4, pork: 1 }, d1: 'pre-action', d2: 'one' });
   assert.deepEqual(scores(p), { chicken: 16, pork: 12 });
   assert.equal(p.target.id, 'chicken');
-  assert.match(p.dose, /^skip chicken at (breakfast|lunch|dinner|snacks)$/);
+  // No meals ticked for chicken, so a count rather than a guessed meal
+  assert.equal(p.dose, 'replace chicken at 3 meals');
   assert.equal(p.steppingStone, null);
   plantReplacement(p);
 });
@@ -115,7 +116,11 @@ test("11: \"not for me\" → doesn't fit my routine: style switch to the meal sl
 test('12: second "not for me" → menu of the top 3 foods in both styles', () => {
   const menu = menuOptions(case1);
   assert.deepEqual(menu.map((m) => m.food.id), ['chicken', 'pork', 'beef']);
-  for (const m of menu) assert.deepEqual(m.choices.map((c) => c.plan.style), ['one', 'meal']);
+  // Smallest steps; with no meals ticked, the meal style becomes the same count, so it's shown once
+  assert.deepEqual(menu[0].choices.map((c) => c.plan.dose), ['replace chicken at 3 meals', 'make lunch plant-based 3 days a week']);
+  for (const m of menu) assert.equal(new Set(m.choices.map((c) => c.plan.dose)).size, m.choices.length);
+  // doses already turned down are left out
+  assert.ok(!menuOptions(case1, ['replace chicken at 3 meals'])[0].choices.some((c) => c.plan.dose === 'replace chicken at 3 meals'));
   // a menu pick that isn't the top food gets the stepping-stone rules
   assert.equal(menu[1].choices[0].plan.steppingStone?.id, 'chicken');
 });
@@ -211,7 +216,7 @@ test('21: a stepping stone leads to the food it stood in for; no ease²', () => 
   assert.equal(first.target.id, 'pork');
   const next = nextChange(a, [{ id: 'c1', ov: {}, stepFor: first.steppingStone.id }], { chicken: 4 });
   assert.deepEqual(next.ov, { style: 'one', targetId: 'chicken', level: 'mealtype' });
-  assert.equal(buildPlan(a, next.ov).dose.startsWith('skip chicken at'), true);
+  assert.equal(buildPlan(a, next.ov).dose, 'replace chicken at 3 meals'); // no meals ticked, so a count
 });
 
 test('22: a habit after three easy, on-track weeks, no earlier than week 6', () => {
@@ -232,13 +237,20 @@ test('23: the three easy weeks must be in a row', () => {
 
 test('Next changes: High tier first, step-ups count only what they add, progress counts plant-based foods', () => {
   const a = { a1: { chicken: 3, eggs: 2, beef: 3 }, a2: { chicken: ['lunch', 'dinner'] }, c2: { chicken: 4, eggs: 2, beef: 1 }, d1: 'pre-action', d2: 'one' };
-  const changes = [{ id: 'c1', ov: {} }]; // chicken at lunch
+  const changes = [{ id: 'c1', ov: { style: 'one', targetId: 'chicken', level: 'mealtype' } }]; // chicken at lunch
   const list = nextCandidates(a, changes, { chicken: 2, eggs: 2 });
   assert.ok(list.every((x) => x.food.tier === 'High'), 'beef waits until High-tier foods are done');
   assert.ok(list.some((x) => x.stepUp && x.food.id === 'chicken'));
   const all = [{ id: 'c1', ov: { style: 'one', targetId: 'chicken', level: 'full' } }, { id: 'c2', ov: { style: 'one', targetId: 'eggs', level: 'full' } }];
   assert.equal(nextCandidates(a, all)[0].food.id, 'beef');
   assert.equal(progress(a, all).done, 8); // 6 never eaten + chicken + eggs
+});
+
+test('Ties go to the easier food', () => {
+  const a = { a1: { chicken: 3, eggs: 2, beef: 3 }, c2: { chicken: 4, eggs: 2 }, d1: 'pre-action', d2: 'one' };
+  const r = rankProducts(a);
+  assert.equal(r[0].score, r[1].score);
+  assert.equal(r[0].id, 'eggs');
 });
 
 test('Next changes: once all nine foods are plant-based, the last steps are hidden animal products', () => {

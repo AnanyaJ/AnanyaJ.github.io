@@ -1,13 +1,13 @@
 import {
   FREQ, PRODUCTS, byId, MEALS, PLACES, REASONS, BARRIERS, STAGES, PLANT_FOODS, HOW_OFTEN,
-  buildPlan, recipeFor, suggestIfThen, topBarrier, listJoin, REJECT_REASONS, alternativeFor, menuOptions,
+  buildPlan, recipeFor, suggestIfThen, topBarrier, listJoin, REJECT_REASONS, alternativeFor, menuOptions, rejectedDoses, MENU_LEVEL,
   CUT_LEVELS, MEAL_LEVELS, HIDDEN, offerDue, habitWeek, askEaseFromWeek, nextChange, nextCandidates, reaskFoods, progress,
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30o'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30o';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30o';
+} from './score.js?v=2026-12-30p'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30p';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30p';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -694,17 +694,21 @@ function nextChangePanel(a, changes) {
   }
 
   if (flow.stage === 'menu') {
-    const options = nextCandidates(a, changes, flow.c2new).filter((x, k, xs) => xs.findIndex((y) => y.food.id === x.food.id) === k).slice(0, 3);
+    // Each food at its smallest step in both styles, leaving out doses they've turned down.
+    const no = new Set(rejectedDoses(state));
+    const options = nextCandidates(a, changes, flow.c2new).filter((x, k, xs) => xs.findIndex((y) => y.food.id === x.food.id) === k)
+      .map(({ food }) => {
+        const seen = new Set();
+        const choices = ['one', 'meal'].map((style) => ({ style, targetId: food.id, level: MENU_LEVEL[style] }))
+          .filter((ov) => { const d = buildPlan(a, ov).dose; return !no.has(d) && !seen.has(d) && seen.add(d); });
+        return { food, choices };
+      }).filter((o) => o.choices.length).slice(0, 3);
     return h('div', { class: 'card headline' },
       h('p', { class: 'big', style: 'margin-top:0' }, 'Pick the change you’d like to try'),
-      options.map(({ food }) => h('div', { style: 'margin:0.75rem 0' },
+      options.map(({ food, choices }) => h('div', { style: 'margin:0.75rem 0' },
         h('p', { class: 'muted', style: 'margin:0 0 0.25rem' }, food.label),
         h('div', { class: 'actions', style: 'margin-top:0' },
-          ['one', 'meal'].map((style) => {
-            const c2 = flow.c2new[food.id] ?? a.c2?.[food.id];
-            const ov = { style, targetId: food.id, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') };
-            return h('button', { class: 'secondary', onclick: () => startChange(a, changes, { ov }, 'menu') }, cap(buildPlan(a, ov).dose));
-          })))));
+          choices.map((ov) => h('button', { class: 'secondary', onclick: () => startChange(a, changes, { ov }, 'menu') }, cap(buildPlan(a, ov).dose)))))));
   }
 
   // stage 'show'
@@ -938,7 +942,7 @@ function notForMe(a, p) {
     return h('div', {},
       h('p', { class: 'big', style: 'margin-top:0' }, 'Pick the change you’d like to try'),
       h('p', { class: 'muted' }, 'Each one is for two weeks.'),
-      menuOptions(a).map(({ food, choices }) => h('div', { style: 'margin:0.75rem 0' },
+      menuOptions(a, rejectedDoses(state)).map(({ food, choices }) => h('div', { style: 'margin:0.75rem 0' },
         h('p', { class: 'muted', style: 'margin:0 0 0.25rem' }, food.label),
         h('div', { class: 'actions', style: 'margin-top:0' },
           choices.map(({ ov, plan }) => h('button', {

@@ -110,7 +110,8 @@ export function rankProducts(a) {
     return { ...p, servings: s, c2, ease, impact, score: impact * ease ** easePower, liked: !!likedSwap(p, a.a6) };
   })
     .filter((r) => r.servings > 0)
-    .sort((x, y) => y.score - x.score || (y.liked - x.liked) || y.impact - x.impact);
+    // Ties (within rounding) go to the easier food: same expected good, better odds of a first win.
+    .sort((x, y) => (Math.abs(y.score - x.score) > 1e-9 ? y.score - x.score : 0) || y.ease - x.ease || (y.liked - x.liked) || y.impact - x.impact);
 }
 
 // The short questionnaire asks C2 and A2 only about someone's top foods: those eaten 3+ times a
@@ -606,8 +607,13 @@ export function buildPlan(a, ov = {}) {
   const ranking = rankProducts(a);
   if (!ranking.length) return { ranking, target: null };
 
-  const style = ov.style || (a.d2 === 'one' || !a.d2 ? 'one' : 'meal'); // older answers ('several', 'days') map to the meal style
+  let style = ov.style || (a.d2 === 'one' || !a.d2 ? 'one' : 'meal'); // older answers ('several', 'days') map to the meal style
   const picked = ov.targetId ? ranking.find((r) => r.id === ov.targetId) : null;
+  // With no meals ticked for a food, a meal-based change would have to guess the meal, so it's
+  // a count instead: "replace fish at 3 meals".
+  const mealsOf = (r) => (a.a2?.[r.id] || []).length > 0;
+  let ovLevel = ov.level;
+  if (style === 'meal' && picked && !mealsOf(picked)) { style = 'one'; ovLevel = 'three'; }
   const slot = style === 'meal' ? (picked ? slotForFood(a, ranking, picked) : chooseSlot(a, ranking)) : null;
   const target = slot?.target || picked || ranking[0];
   // The next food to suggest: the best-ranked one this plan doesn't already cover.
@@ -622,7 +628,8 @@ export function buildPlan(a, ov = {}) {
   const n = target.name;
 
   const levels = style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
-  const level = levels.includes(ov.level) ? ov.level : defaultLevel(style, stage, target);
+  let level = levels.includes(ovLevel) ? ovLevel : defaultLevel(style, stage, target);
+  if (style === 'one' && level === 'mealtype' && !mealsOf(target)) level = 'three';
   let dose;
   let full = false;
   let servingsReplaced = null;
@@ -649,7 +656,7 @@ export function buildPlan(a, ov = {}) {
     dose = `skip ${n} completely`;
     full = true;
     servingsReplaced = target.servings * weeks;
-    smallerStep = `skip ${n} at ${meal} only`;
+    smallerStep = mealsOf(target) ? `skip ${n} at ${meal} only` : `replace ${n} at 3 meals`;
   }
   if (servingsReplaced) impactLine = `That’s about ${fmtN(servingsReplaced)} serving${servingsReplaced === 1 ? '' : 's'} swapped for plant foods.`;
 
@@ -732,6 +739,15 @@ export const REJECT_REASONS = [
 // One alternative per reason. Returns an override for buildPlan, or null when there is
 // nothing left to offer (then the menu is shown).
 export function alternativeFor(a, ov, reason) {
+  const alt = alternativeForRaw(a, ov, reason);
+  const plan = buildPlan(a, ov);
+  if (alt && buildPlan(a, alt).dose === plan.dose) {
+    const nextFood = plan.ranking[plan.ranking.findIndex((r) => r.id === plan.target.id) + 1];
+    return nextFood ? { style: 'one', targetId: nextFood.id } : null;
+  }
+  return alt;
+}
+function alternativeForRaw(a, ov, reason) {
   const plan = buildPlan(a, ov);
   const { ranking, target, style, level } = plan;
   const nextFood = ranking[ranking.indexOf(ranking.find((r) => r.id === target.id)) + 1] || null;
@@ -745,17 +761,22 @@ export function alternativeFor(a, ov, reason) {
   return nextFood ? { style: 'one', targetId: nextFood.id } : null;
 }
 
-// After a second "not for me": the top 3 foods, each in both styles.
-export function menuOptions(a) {
-  const ranking = rankProducts(a);
-  return ranking.slice(0, 3).map((r) => ({
-    food: r,
-    choices: ['one', 'meal'].map((style) => {
-      const ov = { style, targetId: r.id };
+// After a second "not for me": the top 3 foods, each in both styles at its smallest step
+// (they've just said no twice), leaving out any dose they've already turned down.
+export const MENU_LEVEL = { one: 'three', meal: '3days' };
+export function menuOptions(a, rejected = []) {
+  const no = new Set(rejected);
+  return rankProducts(a).map((r) => {
+    const seen = new Set();
+    const choices = ['one', 'meal'].map((style) => {
+      const ov = { style, targetId: r.id, level: MENU_LEVEL[style] };
       return { ov, plan: buildPlan(a, ov) };
-    }),
-  }));
+    }).filter(({ plan }) => !no.has(plan.dose) && !seen.has(plan.dose) && seen.add(plan.dose));
+    return { food: r, choices };
+  }).filter((m) => m.choices.length).slice(0, 3);
 }
+// Doses they've said "not for me" to, from the choice log.
+export const rejectedDoses = (state) => (state.choiceLog || []).filter((e) => e.type === 'reject' || e.type === 'reject-next').map((e) => e.dose);
 
 // D2 "one meal plant-based": the A2 meal slot with the most High-tier servings a week.
 // A product's servings are split evenly across the meals ticked for it.
@@ -987,8 +1008,15 @@ export function smallerOv(a, c) {
 }
 
 // One alternative for a proposed next change, picked by the "not for me" reason.
+// An alternative that comes out as the same dose (a meal change for a food with no meals ticked
+// is a count again) isn't one: then it's the next food.
 export function nextAlternative(a, changes, c2new, cand, reason) {
   const p = buildPlan(a, cand.ov);
+  const alt = nextAlternativeRaw(a, changes, c2new, cand, reason, p);
+  if (alt && !alt.ov.hidden && buildPlan(a, alt.ov).dose === p.dose) return nextCandidates(a, changes, c2new).find((x) => x.food.id !== p.target.id) || null;
+  return alt;
+}
+function nextAlternativeRaw(a, changes, c2new, cand, reason, p) {
   if (reason === 'routine') {
     const style = p.style === 'meal' ? 'one' : 'meal';
     const c2 = c2new[p.target.id] ?? a.c2?.[p.target.id];

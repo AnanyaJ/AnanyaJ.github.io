@@ -317,7 +317,7 @@ test('21: a stepping stone leads to the food it stood in for', async () => {
   const ease = Object.fromEntries(rate.foods.map((f) => [f.id, 4]));
   const prop = await ok('next_change', { plan_code: rate.plan_code, ease_ratings: ease });
   assert.equal(prop.status, 'proposal');
-  assert.match(prop.proposal.dose, /^skip chicken at /);
+  assert.equal(prop.proposal.dose, 'replace chicken at 3 meals'); // no meals ticked for chicken, so a count
   const started = await ok('next_change', { plan_code: prop.plan_code, action: 'start' });
   assert.equal(started.status, 'started');
   const p = await ok('progress', { plan_code: started.plan_code });
@@ -331,10 +331,10 @@ test('21: a stepping stone leads to the food it stood in for', async () => {
 });
 
 test('next change: "not for me" gives one alternative, then a menu', async () => {
-  const first = await ok('recommend_plan', { answers: withLabels(case2), today: T0 });
+  const first = await ok('recommend_plan', { answers: { ...withLabels(case2), a2: { chicken: ['dinner'] } }, today: T0 });
   const r = await checkins(first.plan_code, [wk(3), wk(4, 2)]);
   const prop = await ok('next_change', { plan_code: r.plan_code, answer: 'yes', ease_ratings: { chicken: 4, pork: 2 } });
-  const alt = await ok('next_change', { plan_code: prop.plan_code, action: 'not_for_me', reason: 'hard' });
+  const alt = await ok('next_change', { plan_code: prop.plan_code, action: 'not_for_me', reason: 'routine' });
   assert.equal(alt.status, 'proposal');
   assert.notEqual(alt.proposal.dose, prop.proposal.dose);
   const menu = await ok('next_change', { plan_code: alt.plan_code, action: 'not_for_me', reason: 'keep' });
@@ -581,10 +581,28 @@ test('vitamin B12 note once no meat or fish is left, not before', async () => {
   assert.equal(meatEater.eating_guidelines.nutrition, null);
   assert.ok(!meatEater.eating_guidelines.rules.some((r) => /B12/.test(r)));
   // Still eating some chicken after a partial cut: no note yet.
-  const partial = await ok('recommend_plan', { answers: { a1: { chicken: 1, eggs: 2, cheese: 3 } }, today: T0 });
+  const partial = await ok('recommend_plan', { answers: { a1: { chicken: 3, eggs: 2, cheese: 3 } }, today: T0 });
   assert.equal(partial.eating_guidelines.level, 'vegetarian');
   assert.equal(partial.eating_guidelines.nutrition, null);
   const vegetarian = await ok('recommend_plan', { answers: { a1: { eggs: 3, cheese: 3, milk: 4 } }, today: T0 });
   assert.equal(vegetarian.eating_guidelines.level, 'plant-based');
   assert.match(vegetarian.eating_guidelines.nutrition, /fortified foods/);
+});
+
+test('adjust_plan add_answers: new tastes add to earlier ones', async () => {
+  const first = await ok('recommend_plan', { answers: { a1: { chicken: 3 }, likes: ['chickpea'], dislikes: ['mushroom', 'tofu'] }, today: T0 });
+  const more = await ok('adjust_plan', { plan_code: first.plan_code, add_answers: { a6: { tempeh: 'like' } } });
+  const ideas = more.plan.ideas.map((i) => i.idea).join(' ');
+  assert.ok(!/tofu|mushroom/.test(ideas), ideas);
+  assert.match(ideas, /chickpea/);
+});
+
+test('menu after two "not for me": smallest steps, nothing already turned down', async () => {
+  const first = await ok('recommend_plan', { answers: { a1: { chicken: 3, eggs: 2, fish: 2 }, a2: { chicken: ['lunch', 'dinner'] }, d1: 'pre-action' }, today: T0 });
+  const alt = await ok('adjust_plan', { plan_code: first.plan_code, reason: 'hard' });
+  const menu = await ok('adjust_plan', { plan_code: alt.plan_code, reason: 'hard' });
+  const doses = menu.menu.flatMap((m) => m.choices.map((c) => c.dose));
+  assert.ok(!doses.includes(first.plan.dose) && !doses.includes(alt.plan.dose), doses.join(' | '));
+  assert.ok(doses.every((d) => /at 3 meals|3 days a week/.test(d)), doses.join(' | '));
+  assert.ok(!doses.some((d) => /skip fish at|where you usually have/.test(d)), doses.join(' | '));
 });
