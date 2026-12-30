@@ -572,8 +572,17 @@ function viewMain() {
       return box;
     }
     if (sc.status === 'menu') return menuView(sc.menu, (pick) => callTool('next_change', { action: 'menu_pick', menu_pick: pick }, 'picked from the menu'));
-    const text = (result && result.content && result.content[0] && result.content[0].text) || '';
-    return h('div', { class: 'card main' }, text.split('\n').filter(Boolean).slice(0, 3).map((t) => h('p', {}, t)));
+    // The tool's text is written for the model, so the view uses its own words.
+    const done = {
+      started: [`For the next 14 days, ${sc.change}.`, 'It’s added to your weekly check-ins, alongside your other changes.'],
+      notyet: ['No problem.', 'Sprig will ask again after two more weekly check-ins.'],
+      happy: ['That’s great.', 'Sprig won’t suggest new changes. You can ask to add one any time.'],
+      nothing_left: ['Everything on the list is plant-based for you now.', 'That’s a big change. Well done.'],
+      already_plant_based: ['You already eat none of the foods Sprig plans for.', 'There’s nothing to swap. Ask in the chat for other ways to go further.'],
+    }[sc.status] || ['Done.'];
+    return h('div', {},
+      h('div', { class: 'card main' }, sc.status === 'started' && h('p', { class: 'muted' }, 'Your new change'), h('h1', {}, done[0]), h('p', {}, done[1])),
+      sc.next_check_in && checkInForm(sc.next_check_in, true));
   }
 
   function checkInResultView(sc) {
