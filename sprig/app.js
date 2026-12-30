@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30s'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30s';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30s';
+} from './score.js?v=2026-12-30t'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30t';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30t';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -876,13 +876,17 @@ async function openPastedCode() {
 }
 // On the first page: how to use Sprig in an AI assistant instead of on this page.
 let addressMsg = null;
+// Sprig's listing in Claude's connector directory.
+const CLAUDE_LISTING = 'https://claude.ai/plugins/id/plugin_01HaaggCZWpX8rirobL9L5uG';
 function useInAssistant() {
   if (!CONNECTOR_URL) return null;
   return h('section', { class: 'card in-claude' },
     h('h3', {}, 'Or use it in your AI assistant'),
+    h('p', {}, h('a', { class: 'button', href: CLAUDE_LISTING, target: '_blank', rel: 'noopener' }, 'Add to Claude')),
+    h('p', { class: 'muted' }, 'In another assistant:'),
     h('ol', {},
       h('li', {}, 'Add a custom connector with this address: ', h('code', {}, CONNECTOR_URL), ' (',
-        h('a', { href: 'https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp', target: '_blank', rel: 'noopener' }, 'how to add one in Claude'), ').',
+        h('a', { href: 'connector.html#add' }, 'how to add one'), ').',
         h('div', { class: 'actions', style: 'margin-top:0.5rem' }, h('button', { class: 'secondary', onclick: async () => {
           addressMsg = (await copyText(CONNECTOR_URL)) ? 'Copied.' : 'Your browser didn’t allow copying. Select the address above instead.'; render();
         } }, 'Copy the address')),
