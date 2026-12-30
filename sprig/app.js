@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30e'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30e';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30e';
+} from './score.js?v=2026-12-30g'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30g';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30g';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -1018,7 +1018,7 @@ function downloadICS(p) {
   lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${compact(addDays(start, 7))}`, `DTEND;VALUE=DATE:${compact(addDays(start, 8))}`, 'RRULE:FREQ=WEEKLY',
     `SUMMARY:${esc('Sprig: weekly check-in')}`,
-    `DESCRIPTION:${esc(`A few quick questions on how your change is going: ${url}?checkin`)}`,
+    `DESCRIPTION:${esc(`A few quick questions on how your change is going: ${url}checkin`)}`,
     'END:VEVENT');
   lines.push('END:VCALENDAR');
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
@@ -1028,12 +1028,19 @@ function downloadICS(p) {
 
 /* ---------- boot ---------- */
 
-const ciParam = new URLSearchParams(location.search).get('checkin');
+// sprigforward.com/checkin (or ?checkin, in older calendar invites) opens the check-in.
+const ciParam = /\/checkin\/?$/.test(location.pathname) ? '' : new URLSearchParams(location.search).get('checkin');
 if (ciParam != null && state.plannedAt) {
   state.view = 'checkin';
   state.shownResult = null;
 }
 if (state.view === 'step' || !VIEWS[state.view]) state.view = state.plannedAt ? state.view : 'intro';
+// sprigforward.com/start goes straight to the first question (or the plan, for someone who has one).
+if (/\/start\/?$/.test(location.pathname) && !state.plannedAt) { state.view = 'step'; state.step = 0; }
+// Back to the plain address, so reloading or saving a progress link doesn't repeat it.
+if (/\/(start|checkin)\/?$/.test(location.pathname)) {
+  history.replaceState(null, '', location.pathname.replace(/(start|checkin)\/?$/, '') + location.search + location.hash);
+}
 // Restore from a progress link, on load or when one is pasted into a tab that's already open.
 function restoreFromHash() {
   const code = codeFromHash(location.hash);

@@ -127,7 +127,13 @@ export default {
     // Everything but /mcp is the Sprig website (wrangler.toml [assets], the sprig/ folder),
     // so one domain serves both. Without the assets binding (tests, older deploys), a plain-text note.
     if (url.pathname !== '/mcp') {
-      if (env.ASSETS) return env.ASSETS.fetch(request);
+      if (env.ASSETS) {
+        // /start and /checkin are the first page, which then opens the first question or the
+        // check-in (sprig/app.js).
+        if (url.pathname === '/start/' || url.pathname === '/checkin/') { url.pathname = url.pathname.slice(0, -1); return Response.redirect(url.toString(), 301); }
+        if (url.pathname === '/start' || url.pathname === '/checkin') return env.ASSETS.fetch(new Request(new URL('/', url), request));
+        return env.ASSETS.fetch(request);
+      }
       if (url.pathname === '/' || url.pathname === '/privacy') {
         return new Response(PRIVACY.replace('<this host>', url.host), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
       }
