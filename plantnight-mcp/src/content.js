@@ -15,7 +15,7 @@ export const C1_STATEMENTS = [['a', 'Meals without meat feel less enjoyable'], [
 
 // "How do you usually have it?", for the foods most likely to be in their plan: where, and in what.
 // The plan's ideas, tips and suggested questions build on the answers.
-const PLAN_RULE = `the ${HOW_COUNT} foods most likely to be in their plan: of the foods in a1 (above 0), rank by times a week × impact weight × ease, where ease = (6 − c2) ÷ 5, or 0.6 with no c2 answer (squared when d1 is pre-decision); ties go to impact, then a1’s order. Call get_questionnaire with their answers so far (answers) to get the rows filled in.`;
+const PLAN_RULE = `the ${HOW_COUNT} foods most likely to be in their plan: of the foods in a1 (above 0), rank by times a week × impact weight × ease, where ease = (6 − c2) ÷ 5, or 0.6 with no c2 answer (squared when d1 is pre-decision); ties go to the easier food, then impact, then a1’s order. Call get_questionnaire with their answers so far (answers) to get the rows filled in.`;
 const HOW_QUESTIONS = [
   { id: 'where', code: 'A3', prompt: 'Where do you usually have these?', hint: 'Tick any.', type: 'multi-grid', how: HOW_COUNT,
     condition: `Only for ${PLAN_RULE}`, options: PLACES.map(([value, label]) => ({ value, label })),

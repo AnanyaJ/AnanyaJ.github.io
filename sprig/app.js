@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30q'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30q';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30q';
+} from './score.js?v=2026-12-30r'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30r';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30r';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -526,7 +526,7 @@ const VIEWS = {
         ? `Of the meals you ticked, ${p.meal} is where you eat the most chicken, eggs, fish and shellfish.`
         : `Of the meals you ticked, ${p.meal} is where your animal products have the biggest impact.`),
       p.framing.map((f) => h('p', {}, f)),
-      h('p', {}, `Scores combine how often you eat each food, its impact on animals and how easy it is to change.${p.style === 'meal' ? '' : ` ${t.label} came out on top.`}`),
+      h('p', {}, `Scores combine how often you eat each food, its impact on animals and how easy it is to change.${p.style === 'meal' || t.id !== p.ranking[0]?.id ? '' : ` ${t.label} came out on top.`}`),
       h('div', { class: 'scroll' }, h('table', { class: 'table' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Product'), h('th', { class: 'num' }, 'Per week'), h('th', {}, 'Impact tier'), h('th', { class: 'num' }, 'Ease'), h('th', { class: 'num' }, 'Score'))),
         h('tbody', {}, p.ranking.map((r) => h('tr', { class: r.id === t.id ? 'target' : '' },
@@ -652,7 +652,7 @@ function checkinResult(i) {
         save(); render();
       } }, 'Switch to it'));
     }
-    if (it.kind === 'sustain' && !it.openPlan && !it.smaller) return `${it.text} You can also pick a different change from your plan page with “Not for me right now”.`;
+    if (it.kind === 'sustain' && !it.openPlan && !it.smaller) return `${it.text} You can pick one from your plan page with “Not for me right now”.`;
     if (it.openPlan) return h('span', {}, `${it.text} `, h('button', { class: 'secondary', onclick: () => { state.shownResult = null; go('results'); } }, 'Open my plan'));
     return it.text;
   });

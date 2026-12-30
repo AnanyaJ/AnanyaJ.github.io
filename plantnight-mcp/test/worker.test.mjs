@@ -606,3 +606,11 @@ test('menu after two "not for me": smallest steps, nothing already turned down',
   assert.ok(doses.every((d) => /at 3 meals|3 days a week/.test(d)), doses.join(' | '));
   assert.ok(!doses.some((d) => /skip fish at|where you usually have/.test(d)), doses.join(' | '));
 });
+
+test('feeling unwell: doctor or dietitian, and no smaller step that isn’t smaller', async () => {
+  const f = await ok('recommend_plan', { answers: { a1: { chicken: '3–5' } }, today: T0 });
+  const c = await ok('check_in', { plan_code: f.plan_code, date: week(1), changes: [{ change_id: 'c1', stick: 0 }], more: ['none'], hardest: ['unwell'] });
+  assert.ok(c.feedback.some((x) => /doctor or dietitian/.test(x)));
+  const alt = await ok('adjust_plan', { plan_code: f.plan_code, reason: 'hard' });
+  assert.notEqual(alt.plan?.dose, f.plan.dose);
+});

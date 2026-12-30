@@ -295,7 +295,7 @@ test('startChange: a pick that is not the top candidate becomes a stepping stone
   assert.ok(state.extra[0].stepFor, 'stepping stone recorded');
   assert.equal(state.pendingEvent, true);
   assert.equal(changesList(state).length, 2);
-  assert.equal(smallerOv(state.answers, changesList(state)[1]).level, 'mealtype');
+  assert.equal(smallerOv(state.answers, changesList(state)[1]).level, 'three'); // no meals ticked for pork, so a count
 });
 
 // Not from the design doc: quick meals made of liked foods come first; "not sure" ones can follow.
@@ -331,4 +331,20 @@ test('"How do you usually have it?" asks about the likely plan foods and shapes 
   // A disliked food also drops its recipe: falafel's own recipe needs chickpeas.
   const tofuOut = dishIdeas({ ...a, a6: { tofu: 'dislike' } }, { id: 'chicken' })[0].ideas;
   assert.deepEqual(tofuOut.map((x) => x.recipe), ['https://minimalistbaker.com/easy-vegan-falafel/', 'https://minimalistbaker.com/chickpea-shawarma-sandwich/']);
+});
+
+test('Ideas never fall back to a food marked "not for me"; one idea per food; light ideas at breakfast', () => {
+  const dis = Object.fromEntries(['tofu', 'seitan', 'chickpea', 'plantmeat', 'tempeh', 'lentil', 'bean', 'mushroom'].map((f) => [f, 'dislike']));
+  assert.deepEqual(buildPlan({ a1: { chicken: 3 }, a6: dis }).options, ['hummus', 'peanut butter']);
+  const fish = buildPlan({ a1: { fish: 3 } }).options;
+  assert.equal(fish.filter((o) => /tofu/.test(o)).length, 1);
+  const bk = buildPlan({ a1: { eggs: 3, milk: 3 }, a2: { eggs: ['breakfast'], milk: ['breakfast'] }, d2: 'meal' }).options;
+  assert.ok(!bk.some((o) => /tempeh|seitan|chicken/.test(o)), bk.join(', '));
+});
+
+test('"Too hard" is really smaller; "keep" goes to the best-ranked other food', () => {
+  const e = { a1: { eggs: 3 }, a2: { eggs: ['breakfast'] }, c2: { eggs: 1 }, d1: 'action' };
+  assert.equal(buildPlan(e, alternativeFor(e, {}, 'hard')).dose, 'replace eggs at 3 meals');
+  const m = { a1: { chicken: 3, shellfish: 1, beef: 2 }, a2: { chicken: ['dinner'], beef: ['dinner'] }, d2: 'meal', d1: 'action' };
+  assert.equal(buildPlan(m, alternativeFor(m, {}, 'keep')).target.id, 'shellfish');
 });

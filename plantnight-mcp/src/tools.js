@@ -614,7 +614,7 @@ export async function checkIn(args) {
   // Feedback: the same items and wording as the web page's check-in result (checkinFeedback in score.js).
   const i = state.weekly.length - 1;
   const items = checkinFeedback(state, i);
-  const feedback = items.map((it) => (it.kind === 'sustain' && !it.smaller && !it.openPlan ? `${it.text} A different change might suit better (adjust_plan with a reason).` : it.text));
+  const feedback = items.map((it) => (it.kind === 'sustain' && !it.smaller && !it.openPlan ? `${it.text} (To offer one: adjust_plan with a reason.)` : it.text));
   const smallerSteps = items.filter((it) => it.smaller).map((it) => ({ change_id: it.smaller.changeId, dose: it.smaller.dose, how: `adjust_plan with smaller: "${it.smaller.changeId}"` }))
     .filter((x, k, xs) => xs.findIndex((y) => y.change_id === x.change_id) === k);
   const habits = items.filter((it) => it.kind === 'habit').map((it) => it.changeId);
@@ -764,7 +764,7 @@ export async function explainTool(args) {
     ? `Of the meals they ticked, ${p.meal} is where they eat the most chicken, eggs, fish and shellfish, the products that affect the most animals per serving.`
     : `Of the meals they ticked, ${p.meal} is where their animal products have the biggest impact.`);
   lines.push(...p.framing);
-  lines.push(`Each score is how often they eat something × its impact tier × how easy they said it would be to change${p.stage === 'pre-decision' ? ' (ease counts double while they’re just trying things out)' : ''}.${p.style === 'meal' ? '' : ` ${t.label} came out on top.`}`);
+  lines.push(`Each score is how often they eat something × its impact tier × how easy they said it would be to change${p.stage === 'pre-decision' ? ' (ease counts double while they’re just trying things out)' : ''}.${p.style === 'meal' || t.id !== p.ranking[0]?.id ? '' : ` ${t.label} came out on top.`}`);
   const ranking = p.ranking.map((r) => ({ food: r.label, per_week: FREQ[a.a1[r.id]].label, tier: r.tier, ease: Number(r.ease.toFixed(1)), score: Number(r.score.toFixed(1)), target: r.id === t.id }));
   lines.push(...ranking.map((r) => `- ${r.food}: ${r.per_week} a week, ${r.tier} tier, ease ${r.ease}, score ${r.score}${r.target ? ' (their plan)' : ''}`));
   const c = cite(TIERS_TEXT);

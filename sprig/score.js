@@ -151,20 +151,27 @@ export function likeOptionsFor(product) {
 }
 
 const usable = (a6, f) => pref(a6, f) !== 'dislike';
-const labels = (xs) => [...new Set(xs.map(([label]) => label))];
+// One label per plant food ("marinated tofu" and "tofu" would share a recipe), in order.
+const labels = (xs) => { const seen = new Set(); return xs.filter(([l, f]) => !seen.has(f || l) && seen.add(f || l)).map(([l]) => l); };
+// When every swap for a food is marked "not for me": other plant foods, still leaving those out.
+const FALLBACK = [['hummus', 'hummus'], ['beans', 'bean'], ['lentils', 'lentil'], ['chickpeas', 'chickpea'], ['peanut butter', 'peanut'], ['mushrooms', 'mushroom'], ['plant-based meat', 'plantmeat'], ['tempeh', 'tempeh'], ['seitan', 'seitan']];
+const fallbackOptions = (a6) => { const l = labels(FALLBACK.filter(([, f]) => usable(a6, f))); return l.length ? l.slice(0, 3) : ['other plant-based foods you enjoy']; };
+// Breakfast and snacks need lighter ideas than tempeh or seitan.
+const LIGHT_MEAL = [['tofu scramble', 'tofu'], ['peanut butter on toast', 'peanut'], ['plant-based yogurt', 'plantyogurt'], ['oats with soy milk', 'soymilk'], ['beans on toast', 'bean'], ['hummus', 'hummus']];
 
 // Plant-based ideas to show for the target: foods marked 'like' first (product swaps, then
 // general proteins), then unmarked ones. Foods marked 'dislike' are left out.
 function replacementOptions(product, a6) {
   const all = [...product.swaps, ...(DAIRY.includes(product.id) ? [] : GENERAL)];
   const out = labels([...all.filter(([, f]) => pref(a6, f) === 'like'), ...all.filter(([, f]) => usable(a6, f))]);
-  return (out.length ? out : [product.swaps[0][0]]).slice(0, 4);
+  return (out.length ? out : fallbackOptions(a6)).slice(0, 4);
 }
 
 // Ideas for a whole plant-based meal: proteins that make a meal (liked first), plus one swap for the
 // meal's top food when that's dairy (oat milk alone isn't a lunch).
-function mealOptions(product, a6) {
-  const mains = labels([...GENERAL.filter(([, f]) => pref(a6, f) === 'like'), ...GENERAL.filter(([, f]) => usable(a6, f))]).slice(0, 3);
+function mealOptions(product, a6, meal) {
+  const pool = meal === 'breakfast' || meal === 'snacks' ? LIGHT_MEAL : GENERAL;
+  const mains = labels([...pool.filter(([, f]) => pref(a6, f) === 'like'), ...pool.filter(([, f]) => usable(a6, f))]).slice(0, 3);
   const own = DAIRY.includes(product.id) ? labels(product.swaps.filter(([, f]) => usable(a6, f))).slice(0, 1) : [];
   const out = [...new Set([...mains, ...own])];
   return out.length ? out : replacementOptions(product, a6);
@@ -179,7 +186,7 @@ function replacementFor(product, a6) {
     ...(DAIRY.includes(product.id) ? [] : GENERAL.filter(([, f]) => pref(a6, f) === 'like')),
     ...(DAIRY.includes(product.id) ? [] : GENERAL.filter(([, f]) => usable(a6, f))),
   ];
-  return (order[0] || product.swaps[0])[0];
+  return order[0] ? order[0][0] : fallbackOptions(a6)[0];
 }
 
 function easiestMeal(mealsTicked) {
@@ -212,8 +219,9 @@ export function planFoods(a, n = HOW_COUNT) {
     const s = servings(a.a1?.[p.id]);
     const c2 = s >= 4 ? a.c2?.[p.id] : null;
     const impact = s * p.weight;
-    return { id: p.id, i, impact, score: impact * (c2 ? (6 - c2) / 5 : 0.6) ** pow };
-  }).filter((x) => x.impact > 0).sort((x, y) => y.score - x.score || y.impact - x.impact || x.i - y.i).slice(0, n).map((x) => x.id);
+    const ease = c2 ? (6 - c2) / 5 : 0.6;
+    return { id: p.id, i, impact, ease, score: impact * ease ** pow };
+  }).filter((x) => x.impact > 0).sort((x, y) => (Math.abs(y.score - x.score) > 1e-9 ? y.score - x.score : 0) || y.ease - x.ease || y.impact - x.impact || x.i - y.i).slice(0, n).map((x) => x.id);
 }
 
 // Per food: [id, option label, how it reads in a sentence, swaps, optional tap-to-ask question].
@@ -603,6 +611,12 @@ function defaultLevel(style, stage, target) {
 
 // ov (optional) overrides the default plan: { style: 'one'|'meal', targetId, level } — used by
 // the "Not for me right now" alternatives and the menu.
+// The "cheapest proteins" point can come from the framing (saving money) and the tips (cost): say it once.
+function noRepeat(framing, support) {
+  if (!framing.some((f) => /cheapest proteins/.test(f))) return support;
+  return { ...support, items: support.items.filter((i) => !/cheapest proteins/.test(i)), secondary: support.secondary && /cheapest proteins/.test(support.secondary) ? null : support.secondary };
+}
+
 export function buildPlan(a, ov = {}) {
   const ranking = rankProducts(a);
   if (!ranking.length) return { ranking, target: null };
@@ -663,7 +677,7 @@ export function buildPlan(a, ov = {}) {
   const framing = [];
   if ((a.b4 || 0) >= 4) {
     framing.push(target.tier === 'High'
-      ? `Serving for serving, ${n} affects more animals than most other animal products, so this is where a change does the most good.`
+      ? `Serving for serving, ${n} ${/s$| and /.test(n) ? 'affect' : 'affects'} more animals than most other animal products, so this is where a change does the most good.`
       : `This helps animals as long as what you eat instead is plant-based, not chicken or fish.`);
   }
   const reasons = a.b2 || [];
@@ -689,14 +703,14 @@ export function buildPlan(a, ov = {}) {
   return {
     ranking, target, second, stage, style, level, days, replacement, meal, barrier, place, full,
     dose, servingsReplaced, impactLine, smallerStep,
-    options: style === 'meal' ? mealOptions(target, a.a6) : replacementOptions(target, a.a6),
+    options: style === 'meal' ? mealOptions(target, a.a6, meal) : replacementOptions(target, a.a6),
     ifThen: suggestIfThen(target, replacement, barrier, place, a.a4),
     dishIdeas: dishIdeas(a, target),
-    support: {
+    support: noRepeat(framing, {
       ...withWhereTip(supportModule(barrier, target, replacement, a), whereTip(place, target)),
       secondary: (a.c3 || []).includes('cost') && barrier !== 'cost'
         ? (foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut']) ? `If cost matters, ${foodList(a.a6, ['tofu', 'lentil', 'bean', 'peanut'])} are some of the cheapest proteins around.` : null) : null,
-    },
+    }),
     framing, notes,
     steppingStone,
     slotHasHigh: slot ? slot.high > 0 : null,
@@ -742,7 +756,7 @@ export function alternativeFor(a, ov, reason) {
   const alt = alternativeForRaw(a, ov, reason);
   const plan = buildPlan(a, ov);
   if (alt && buildPlan(a, alt).dose === plan.dose) {
-    const nextFood = plan.ranking[plan.ranking.findIndex((r) => r.id === plan.target.id) + 1];
+    const nextFood = plan.ranking.find((r) => r.id !== plan.target.id);
     return nextFood ? { style: 'one', targetId: nextFood.id } : null;
   }
   return alt;
@@ -750,12 +764,12 @@ export function alternativeFor(a, ov, reason) {
 function alternativeForRaw(a, ov, reason) {
   const plan = buildPlan(a, ov);
   const { ranking, target, style, level } = plan;
-  const nextFood = ranking[ranking.indexOf(ranking.find((r) => r.id === target.id)) + 1] || null;
+  // The best-ranked food other than the one they turned down (a meal plan's food needn't be the top one).
+  const nextFood = ranking.find((r) => r.id !== target.id) || null;
   if (reason === 'routine') return style === 'meal' ? { style: 'one' } : { style: 'meal' };
   if (reason === 'hard') {
-    const levels = style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
-    const i = levels.indexOf(level);
-    if (i > 0) return { style, targetId: target.id, level: levels[i - 1] };
+    const smaller = smallerLevel(a, { style, targetId: target.id, level });
+    if (smaller) return smaller;
   }
   // 'keep', or 'hard' at the smallest dose: the next-ranked food at its normal dose.
   return nextFood ? { style: 'one', targetId: nextFood.id } : null;
@@ -1002,9 +1016,21 @@ export function setChangeOv(state, cid, ov) {
 export function smallerOv(a, c) {
   const p = planFor(a, c);
   if (!p) return null;
-  const levels = p.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
-  const i = levels.indexOf(p.level);
-  return i > 0 ? { style: p.style, targetId: p.target.id, level: levels[i - 1] } : null;
+  return smallerLevel(a, { ...(c.ov || {}), style: p.style, targetId: p.target.id, level: p.level });
+}
+// Servings a change covers, per week.
+function covered(a, ov) { return Object.values(replaced(a, { ov })).reduce((x, y) => x + y, 0); }
+// The next level down that actually covers fewer servings ("skip eggs at breakfast" is no smaller
+// for someone who only has eggs at breakfast), or null at the smallest.
+export function smallerLevel(a, ov) {
+  const levels = ov.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
+  const now = covered(a, ov);
+  for (let i = levels.indexOf(ov.level) - 1; i >= 0; i -= 1) {
+    const next = { ...ov, level: levels[i] };
+    const p = buildPlan(a, next);
+    if (p.level === levels[i] || ov.style === 'meal') if (covered(a, next) < now - 1e-9) return { style: p.style, targetId: p.target.id, level: p.level };
+  }
+  return null;
 }
 
 // One alternative for a proposed next change, picked by the "not for me" reason.
@@ -1023,9 +1049,8 @@ function nextAlternativeRaw(a, changes, c2new, cand, reason, p) {
     return { ov: { style, targetId: p.target.id, level: style === 'meal' ? 'daily' : (c2 && c2 <= 2 ? 'full' : 'mealtype') } };
   }
   if (reason === 'hard') {
-    const levels = p.style === 'meal' ? MEAL_LEVELS : CUT_LEVELS;
-    const k = levels.indexOf(p.level);
-    if (k > 0) return { ...cand, ov: { ...cand.ov, level: levels[k - 1] } };
+    const smaller = smallerLevel(a, { ...cand.ov, style: p.style, targetId: p.target.id, level: p.level });
+    if (smaller) return { ...cand, ov: { ...cand.ov, ...smaller } };
   }
   return nextCandidates(a, changes, c2new).find((x) => x.food.id !== p.target.id) || null;
 }
@@ -1072,7 +1097,9 @@ export function checkinFeedback(state, i, today) {
   }
   if (r.sustain === 'no') {
     const smaller = smallerFor(changes[0]);
-    items.push({ kind: 'sustain', smaller, text: `Thanks for being honest. A change only helps if you can keep it up, so it’s worth making it smaller.${smaller ? ` How about: ${smaller.dose}?` : ''}` });
+    items.push({ kind: 'sustain', smaller, text: smaller
+      ? `Thanks for being honest. A change only helps if you can keep it up, so it’s worth making it smaller. How about: ${smaller.dose}?`
+      : 'Thanks for being honest. A change only helps if you can keep it up, so a different change might suit you better.' });
   } else if (r.sustain === 'tweaks') {
     items.push({ kind: 'sustain', openPlan: true, text: 'Small tweaks often make the difference. The tips in your plan are a good place to start.' });
   }
@@ -1080,7 +1107,9 @@ export function checkinFeedback(state, i, today) {
   if (more.length) items.push({ kind: 'more', text: `You’re eating more ${listJoin(more.map((x) => x.name))} than before. Try to fill the gap with plant foods rather than other animal products.` });
   else if (first.steppingStone && entriesFor(state, 'c1', i).length <= 2) items.push({ kind: 'more', text: 'And you’re not eating more chicken, eggs or fish to make up for it.' });
   const barrier = hardBarrier(r.hard);
-  if (barrier && first.target) {
+  if (barrier === 'unwell') {
+    items.push({ kind: 'tip', barrier, text: 'If a change made you feel unwell, talk to a doctor or dietitian before going further. Going at a slower pace can help too.' });
+  } else if (barrier && first.target) {
     const it = checkinTip(a, first, barrier);
     items.push({ kind: 'tip', barrier, text: `${BARRIER_TIP_LEAD[barrier]}: “If ${it.if}, ${it.then}.”` });
   }
