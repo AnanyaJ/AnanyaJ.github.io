@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30c'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30c';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30c';
+} from './score.js?v=2026-12-30d'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30d';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30d';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -478,7 +478,6 @@ const VIEWS = {
         resultActions(),
       ];
     }
-    const ifThen = state.ifThen || p.ifThen;
     const t = p.target;
     const headline = `For the next ${p.days} days, ${p.dose}.`;
 
@@ -493,22 +492,13 @@ const VIEWS = {
         p.notes.map((n) => h('p', {}, n)),
         notForMe(a, p)),
 
-      h('div', { class: 'card' },
-        h('p', { class: 'muted' }, 'For the tricky moments (change it to fit you)'),
-        h('div', { class: 'ifthen' },
-          h('label', { for: 'if' }, 'If'),
-          h('input', { id: 'if', type: 'text', value: ifThen.if, oninput: (e) => { state.ifThen = { ...ifThen, if: e.target.value }; save(); } })),
-        h('div', { class: 'ifthen' },
-          h('label', { for: 'then' }, 'then'),
-          h('input', { id: 'then', type: 'text', value: ifThen.then, oninput: (e) => { state.ifThen = { ...(state.ifThen || ifThen), then: e.target.value }; save(); } }))),
+      aiHelp(a, p),
 
       h('div', { class: 'card' },
         h('h2', {}, p.support.title),
         h('ul', { class: 'plain' }, p.support.items.map((i) => h('li', {}, withLinks(i)))),
         p.support.secondary && h('p', { class: 'muted' }, p.support.secondary),
         b12Note(a, changesList()) && h('p', { class: 'muted' }, b12Note(a, changesList()))),
-
-      aiHelp(a, p),
 
       h('div', { class: 'card' },
       h('h2', {}, `Why ${p.style === 'meal' ? (p.mealKnown ? p.meal : 'this meal') : t.name}`),
@@ -519,24 +509,23 @@ const VIEWS = {
         ? `Of the meals you ticked, ${p.meal} is where you eat the most chicken, eggs, fish and shellfish.`
         : `Of the meals you ticked, ${p.meal} is where your animal products have the biggest impact.`),
       p.framing.map((f) => h('p', {}, f)),
-      h('p', {}, `Each score combines how often you eat a food, its impact on animals and how easy it would be to change.${p.style === 'meal' ? '' : ` ${t.label} came out on top.`}`),
+      h('p', {}, `Scores combine how often you eat each food, its impact on animals and how easy it is to change.${p.style === 'meal' ? '' : ` ${t.label} came out on top.`}`),
       h('div', { class: 'scroll' }, h('table', { class: 'table' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Product'), h('th', { class: 'num' }, 'Per week'), h('th', {}, 'Impact tier'), h('th', { class: 'num' }, 'Ease'), h('th', { class: 'num' }, 'Score'))),
         h('tbody', {}, p.ranking.map((r) => h('tr', { class: r.id === t.id ? 'target' : '' },
           h('td', {}, r.label), h('td', { class: 'num' }, FREQ[a.a1[r.id]].label), h('td', {}, r.tier),
           h('td', { class: 'num' }, r.ease.toFixed(1)), h('td', { class: 'num' }, fmt(r.score))))))),
-      h('p', { class: 'muted' }, 'Impact tiers follow published rankings of how many animals each serving affects.'),
       h('p', { class: 'muted' }, 'Swapping beef or pork for chicken or fish means more animals, not fewer.')),
 
       yourChanges(a),
 
       h('div', { class: 'card' },
       h('h2', {}, 'Making it last'),
-      h('p', {}, 'There’s a short check-in every week. If you slip, just carry on at the next meal.'),
+      h('p', {}, 'If you slip, just carry on at the next meal.'),
       h('div', { class: 'ifthen', style: 'grid-template-columns: 7rem 12rem' },
         h('label', { for: 'start' }, 'Start date'),
         h('input', { id: 'start', type: 'date', value: state.startDate || todayISO(), onchange: (e) => { state.startDate = e.target.value; save(); render(); } })),
-      h('p', { class: 'muted' }, `First check-in: ${niceDate(addDays(state.startDate || todayISO(), 7))}, then every week after.`),
+      h('p', { class: 'muted' }, `First check-in: ${niceDate(addDays(state.startDate || todayISO(), 7))}.`),
       h('div', { class: 'actions' },
         h('button', { onclick: () => downloadICS(p) }, 'Add weekly check-ins to my calendar'),
         h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in'))),
@@ -655,7 +644,6 @@ function checkinResult(i) {
     }
     if (it.kind === 'sustain' && !it.openPlan && !it.smaller) return `${it.text} You can also pick a different change from your plan page with “Not for me right now”.`;
     if (it.openPlan) return h('span', {}, `${it.text} `, h('button', { class: 'secondary', onclick: () => { state.shownResult = null; go('results'); } }, 'Open my plan'));
-    if (it.ifThen) return h('span', {}, `${it.text} `, h('button', { class: 'secondary', onclick: () => { state.ifThen = it.ifThen; save(); state.shownResult = null; go('results'); } }, 'Use this'));
     return it.text;
   });
   return h('div', { class: 'card' },
@@ -762,7 +750,7 @@ function aiPromptText(a, p) {
   const changes = changesList(a);
   return buildAIPrompt(a, {
     changes: changes.map((c) => ({ label: changeLabel(a, c), since: niceDate(c.start), habit: isHabit(c.id) })),
-    ifThen: state.ifThen || p.ifThen,
+    ifThen: null,
     style: p.style,
     meal: p.style === 'meal' ? p.meal : null,
     checkins: (state.weekly || []).map((ci) => ({
@@ -779,13 +767,12 @@ function aiHelp(a, p) {
   const text = () => document.getElementById('ai-prompt')?.value ?? aiPromptText(a, p);
   return h('div', { class: 'card' },
     h('h2', {}, 'Get help from an AI assistant'),
-    h('p', {}, 'Paste a summary of your plan into Claude, ChatGPT or another assistant for grocery lists, meal ideas or help with a tricky moment.'),
+    h('p', {}, 'Paste your plan into a chat for grocery lists, meal ideas or help when it gets hard.'),
     h('div', { class: 'actions' },
       h('button', { onclick: async () => { const ok = await copyText(text()); aiMsg = ok ? 'Copied. Paste it into a new chat with your assistant.' : 'Your browser didn’t allow copying. Select the text below and copy it.'; if (!ok) state.aiOpen = true; save(); render(); } }, 'Copy prompt'),
       h('button', { class: 'linkbtn', onclick: () => { state.aiOpen = !state.aiOpen; save(); render(); } }, state.aiOpen ? 'Hide it' : 'See and edit it first')),
     aiMsg && h('p', { role: 'status' }, aiMsg),
-    state.aiOpen && h('textarea', { id: 'ai-prompt', value: aiPromptText(a, p), style: 'min-height:16rem; margin-top:0.75rem; font-size:0.8125rem' }),
-    h('p', { class: 'muted' }, 'It includes your answers. Nothing is sent until you paste it.'));
+    state.aiOpen && h('textarea', { id: 'ai-prompt', value: aiPromptText(a, p), style: 'min-height:16rem; margin-top:0.75rem; font-size:0.8125rem' }));
 }
 
 /* ---------- keep your progress (no account) ---------- */
@@ -889,8 +876,7 @@ function useInAssistant() {
 function continueInChat() {
   return h('div', {},
     h('h3', {}, 'Continue in a chat'),
-    h('p', {}, 'Do your check-ins in your AI assistant: copy your plan and paste it into a chat with the Sprig connector.',
-      CONNECTOR_URL ? [' Connector address: ', h('code', {}, CONNECTOR_URL), '.'] : ''),
+    h('p', {}, 'Paste your plan into a chat with the ', h('a', { href: 'connector.html' }, 'Sprig connector'), ' to check in there.'),
     h('div', { class: 'actions' }, h('button', { class: 'secondary', onclick: copyForChat }, 'Copy for a chat')),
     chatMsg && h('p', { role: 'status' }, chatMsg),
     h('div', { class: 'ifthen', style: 'grid-template-columns: 1fr auto; margin-top:0.75rem' },
@@ -901,7 +887,7 @@ function continueInChat() {
 function keepProgress() {
   return h('div', { class: 'card' },
     h('h2', {}, 'Keep your progress'),
-    h('p', {}, 'Your progress is saved in this browser only. Save a progress link to keep it on other devices.'),
+    h('p', {}, 'It’s saved in this browser. To use it on another device, save a link.'),
     h('div', { class: 'actions' },
       h('button', { onclick: copyLink }, 'Copy my progress link'),
       h('button', { class: 'secondary', onclick: emailLink }, 'Email it to myself'),
@@ -909,8 +895,7 @@ function keepProgress() {
     keepMsg && h('p', { role: 'status' }, keepMsg),
     state.showLink && h('input', { id: 'progress-link', type: 'text', readonly: true, value: state.showLink, onfocus: (e) => e.target.select(), style: 'margin-top:0.75rem' }),
     h('p', { class: 'muted' },
-      state.lastBackup ? `Last saved ${niceDate(state.lastBackup.slice(0, 10))}. Save again after check-ins. ` : 'Save again after check-ins. ',
-      'Keep the link private. Or ', restoreFilePicker('restore from a backup file'), '.'),
+      state.lastBackup ? `Last saved ${niceDate(state.lastBackup.slice(0, 10))}. ` : '', 'Save again after check-ins, and keep the link private.'),
     continueInChat());
 }
 
@@ -1028,12 +1013,11 @@ function downloadICS(p) {
   const esc = (s) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}@sprig`;
-  const ifThen = state.ifThen || p.ifThen;
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Sprig//EN', 'CALSCALE:GREGORIAN'];
   lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${compact(addDays(start, 7))}`, `DTEND;VALUE=DATE:${compact(addDays(start, 8))}`, 'RRULE:FREQ=WEEKLY',
     `SUMMARY:${esc('Sprig: weekly check-in')}`,
-    `DESCRIPTION:${esc(`A few quick questions on how your change is going: ${url}?checkin\nYour plan for tricky moments: if ${ifThen.if}, then ${ifThen.then}.`)}`,
+    `DESCRIPTION:${esc(`A few quick questions on how your change is going: ${url}?checkin`)}`,
     'END:VEVENT');
   lines.push('END:VCALENDAR');
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
