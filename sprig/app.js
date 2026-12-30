@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30j'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30j';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30j';
+} from './score.js?v=2026-12-30k'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30k';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30k';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -547,10 +547,11 @@ const VIEWS = {
     const n = state.weekly.length + 1;
     const draft = (state.ciDraft ??= { changes: {} });
     draft.changes ??= {};
-    const targets = new Set(changes.map((c) => planFor(a, c)?.target?.id).filter(Boolean));
-    // Foods they eat besides their changes (all the others if they eat none of them).
+    // Only foods they've cut completely are left out (the first question covers those); a meal change or a partial cut still leaves room to eat more of its food.
+  const targets = new Set(changes.map((c) => planFor(a, c)).filter((p) => p?.target && p.style !== 'meal' && p.level === 'full').map((p) => p.target.id));
+    // Besides their changes' foods: every high- and middle-tier food (switching to those matters most), plus the others they eat.
     const othersAll = PRODUCTS.filter((x) => !targets.has(x.id)).sort((x, y) => y.weight - x.weight);
-    const eaten = othersAll.filter((x) => (a.a1?.[x.id] || 0) > 0);
+    const eaten = othersAll.filter((x) => (a.a1?.[x.id] || 0) > 0 || x.weight >= 3);
     const others = eaten.length ? eaten : othersAll;
     const easeDue = changes.filter((c) => weekOf(c.id) >= askEaseFromWeek); // habits too: offers need every change's ease
     const shown = state.shownResult != null ? state.weekly[state.shownResult] : null;

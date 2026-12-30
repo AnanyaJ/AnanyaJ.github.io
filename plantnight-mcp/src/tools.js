@@ -228,7 +228,8 @@ export function eatingGuidelines(state) {
 function checkInQuestions(state) {
   const a = state.answers;
   const changes = changesList(state);
-  const targets = new Set(changes.map((c) => planFor(a, c)?.target?.id).filter(Boolean));
+  // Only foods they've cut completely are left out (the first question covers those); a meal change or a partial cut still leaves room to eat more of its food.
+  const targets = new Set(changes.map((c) => planFor(a, c)).filter((p) => p?.target && p.style !== 'meal' && p.level === 'full').map((p) => p.target.id));
   const others = moreOptions(a, targets);
   const easeDue = changes.filter((c) => weekOf(state, c.id) >= askEaseFromWeek);
   const qs = [
@@ -241,11 +242,11 @@ function checkInQuestions(state) {
   if (easeDue.length) qs.push({ id: 'changes[].ease', ask: easeDue.length === 1 ? 'How easy is it to keep going? (1 = very easy, 5 = very hard)' : 'How easy is each change to keep going? (1 = very easy, 5 = very hard)', type: 'choice', for_changes: easeDue.map((c) => ({ change_id: c.id, change: changeLabel(a, c) })), options: [1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) })) });
   return qs;
 }
-// "Eating more of any other animal products?": the foods they eat besides their changes', most
-// animals first (all of them if they eat none of the others).
+// "Eating more of any other animal products?": besides their changes' foods, every food in the
+// high and middle tiers (switching to those is what matters most to catch), plus the others they eat.
 export function moreOptions(a, targets) {
   const others = PRODUCTS.filter((x) => !targets.has(x.id)).sort((x, y) => y.weight - x.weight);
-  const eaten = others.filter((x) => (a.a1?.[x.id] || 0) > 0);
+  const eaten = others.filter((x) => (a.a1?.[x.id] || 0) > 0 || x.weight >= 3);
   return eaten.length ? eaten : others;
 }
 function nextCheckIn(state) {

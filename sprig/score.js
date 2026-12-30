@@ -160,6 +160,15 @@ function replacementOptions(product, a6) {
   return (out.length ? out : [product.swaps[0][0]]).slice(0, 4);
 }
 
+// Ideas for a whole plant-based meal: proteins that make a meal (liked first), plus one swap for the
+// meal's top food when that's dairy (oat milk alone isn't a lunch).
+function mealOptions(product, a6) {
+  const mains = labels([...GENERAL.filter(([, f]) => pref(a6, f) === 'like'), ...GENERAL.filter(([, f]) => usable(a6, f))]).slice(0, 3);
+  const own = DAIRY.includes(product.id) ? labels(product.swaps.filter(([, f]) => usable(a6, f))).slice(0, 1) : [];
+  const out = [...new Set([...mains, ...own])];
+  return out.length ? out : replacementOptions(product, a6);
+}
+
 // The single swap for a specific dish: one that suits the product comes first (liked, then
 // unmarked), then a liked or unmarked general protein. Disliked foods are skipped.
 function replacementFor(product, a6) {
@@ -673,7 +682,7 @@ export function buildPlan(a, ov = {}) {
   return {
     ranking, target, second, stage, style, level, days, replacement, meal, barrier, place, full,
     dose, servingsReplaced, impactLine, smallerStep,
-    options: replacementOptions(target, a.a6),
+    options: style === 'meal' ? mealOptions(target, a.a6) : replacementOptions(target, a.a6),
     ifThen: suggestIfThen(target, replacement, barrier, place, a.a4),
     dishIdeas: dishIdeas(a, target),
     support: {
