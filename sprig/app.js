@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30a'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30a';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30a';
+} from './score.js?v=2026-12-30b'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30b';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30b';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -413,8 +413,7 @@ const VIEWS = {
     const has = !!state.plannedAt;
     return [
       h('div', { class: 'card headline' },
-        h('p', { class: 'big' }, 'One small change to what you eat, for two weeks.'),
-        h('p', {}, 'A few quick questions, about two minutes. You’ll get one change chosen to help animals most while fitting your life.'),
+        h('p', { class: 'big' }, 'Sprig forward by answering a few questions, then trying one small, animal-friendly food swap for two weeks.'),
         h('div', { class: 'actions' },
           has
             ? [h('button', { onclick: () => go('results') }, 'See your plan'),
