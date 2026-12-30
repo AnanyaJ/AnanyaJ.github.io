@@ -203,6 +203,14 @@ function viewMain() {
   const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
   const join = (xs, last = 'and') => xs.flatMap((x, i) => (i === 0 ? [x] : [i === xs.length - 1 ? ` ${last} ` : ', ', x]));
   const link = (text, url) => h('span', { class: 'linkish', role: 'link', tabindex: 0, onclick: () => request('ui/open-link', { url }).catch(() => {}) }, text);
+  // Tips can hold markdown links ([Recipe](https://…)); draw them as links.
+  const withLinks = (text) => {
+    const out = []; let last = 0;
+    for (const m of String(text).matchAll(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g)) { out.push(text.slice(last, m.index), link(m[1], m[2])); last = m.index + m[0].length; }
+    out.push(String(text).slice(last)); return out;
+  };
+  // 2027-01-13 → Wed, Jan 13
+  const niceDate = (iso) => { const d = new Date(`${iso}T12:00:00`); return isNaN(d) ? iso : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
   const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
   /* ---------- calling Sprig's tools ---------- */
@@ -492,7 +500,7 @@ function viewMain() {
           rejecting
             ? reasonPicker((reason) => callTool('adjust_plan', { reason }, 'asked for another option'), () => { rejecting = false; draw(); })
             : h('button', { class: 'link', onclick: () => { rejecting = true; draw(); } }, 'Not for me right now')),
-        p.support && h('div', { class: 'card' }, h('h3', {}, p.support.title), h('ul', {}, (p.support.tips || []).map((t) => h('li', {}, t))), p.support.extra && h('p', { class: 'muted' }, p.support.extra),
+        p.support && h('div', { class: 'card' }, h('h3', {}, p.support.title), h('ul', {}, (p.support.tips || []).map((t) => h('li', {}, withLinks(t)))), p.support.extra && h('p', { class: 'muted' }, p.support.extra),
           guide && guide.nutrition && h('p', { class: 'muted' }, guide.nutrition)),
         askNextView(p.ask_next));
     };
@@ -586,7 +594,7 @@ function viewMain() {
     return h('div', {},
       h('div', { class: 'card main' }, h('h1', {}, 'Your Sprig progress'),
         h('p', {}, `${sc.foods_plant_based.done} of ${sc.foods_plant_based.total} foods are fully plant-based for you`, sc.servings_replaced_per_week ? `, and about ${sc.servings_replaced_per_week} servings a week are swapped for plant foods.` : '.'),
-        h('ul', {}, sc.changes.map((c) => h('li', {}, cap(c.change), h('span', { class: 'muted' }, ` · since ${c.since} · week ${c.week}${c.habit ? ' · now a habit' : ''}`))))),
+        h('ul', {}, sc.changes.map((c) => h('li', {}, cap(c.change), h('span', { class: 'muted' }, ` · since ${niceDate(c.since)} · week ${c.week}${c.habit ? ' · now a habit' : ''}`))))),
       sc.plan && h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Your first change'), h('p', {}, sc.plan.headline), ideasLine(sc.plan.ideas)),
       checkInForm(sc.next_check_in, true));
   }
@@ -596,7 +604,7 @@ function viewMain() {
     if (!next || !next.questions) return null;
     const box = h('div', { class: 'card' });
     const answers = { stick: {}, ease: {}, more: new Set() };
-    const drawClosed = () => box.replaceChildren(h('p', {}, `Next check-in: ${next.date}. `, h('button', { class: 'secondary', onclick: drawOpen }, 'Check in now')));
+    const drawClosed = () => box.replaceChildren(h('p', {}, `Next check-in: ${niceDate(next.date)}. `, h('button', { class: 'secondary', onclick: drawOpen }, 'Check in now')));
     function drawOpen() {
       const submit = h('button', { disabled: true, onclick: () => {
         const q = Object.fromEntries(next.questions.map((x) => [x.id, x]));

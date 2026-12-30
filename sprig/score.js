@@ -1020,7 +1020,7 @@ export function checkinFeedback(state, i, today) {
   else if (first.steppingStone && entriesFor(state, 'c1', i).length <= 2) items.push({ kind: 'more', text: 'And you’re not eating more chicken, eggs or fish to make up for it.' });
   if (r.hard && r.hard !== 'nothing') {
     const it = suggestIfThen(first.target, first.replacement, r.hard, null, a.a4);
-    items.push({ kind: 'tip', text: `A tip for the hard part: if ${it.if}, ${it.then}.` });
+    items.push({ kind: 'tip', text: `A tip for the hard part: “If ${it.if}, ${it.then}.”` });
   }
   return items;
 }
