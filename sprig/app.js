@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30b'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30b';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30b';
+} from './score.js?v=2026-12-30c'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30c';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30c';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -419,11 +419,10 @@ const VIEWS = {
             ? [h('button', { onclick: () => go('results') }, 'See your plan'),
               h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in'),
               h('button', { class: 'secondary', onclick: startOver }, 'Start over')]
-            : h('button', { onclick: () => go('step', 0) }, state.answers.a1 && Object.keys(state.answers.a1).length ? 'Continue' : 'Start')),
-        h('p', { class: 'muted' }, 'Your answers stay on this device. Nothing is sent anywhere.')),
+            : h('button', { onclick: () => go('step', 0) }, state.answers.a1 && Object.keys(state.answers.a1).length ? 'Continue' : 'Start'))),
       h('div', { class: 'card' },
-        h('h3', {}, 'Picking up where you left off?'),
-        h('p', { class: 'muted' }, 'Open your progress link, ', restoreFilePicker('restore from a backup file'), ', or paste your plan code:'),
+        h('h3', {}, 'Have a plan code?'),
+        h('p', { class: 'muted' }, 'Paste it here, or ', restoreFilePicker('restore a backup file'), '.'),
         h('div', { class: 'ifthen', style: 'grid-template-columns: 1fr auto' },
           h('input', { id: 'paste-code', type: 'text', placeholder: 'Plan code' }),
           h('button', { class: 'secondary', onclick: openPastedCode }, 'Open it')),
@@ -860,7 +859,7 @@ async function copyForChat() {
   state.lastBackup = data.savedAt; save();
   const code = await encodeBackup(data);
   const ok = await copyText(`Continue my Sprig plan. My plan code: ${code}`);
-  chatMsg = ok ? 'Copied. Paste it into a chat with the Sprig connector turned on.' : 'Your browser didn’t allow copying. Use “Copy my progress link” below instead: the connector accepts that too.';
+  chatMsg = ok ? 'Copied. Paste it into a chat with the Sprig connector.' : 'Your browser didn’t allow copying. Use “Copy my progress link” below instead: the connector accepts that too.';
   render();
 }
 async function openPastedCode() {
@@ -877,16 +876,14 @@ function useInAssistant() {
   if (!CONNECTOR_URL) return null;
   return h('section', { class: 'card in-claude' },
     h('h3', {}, 'Or use it in your AI assistant'),
-    h('p', {}, 'The same questions, plan and check-ins, in a chat.'),
     h('ol', {},
-      h('li', {}, 'Add Sprig as a custom connector with this address: ', h('code', {}, CONNECTOR_URL), '. In Claude it’s under Settings → Connectors.',
+      h('li', {}, 'Add a custom connector with this address: ', h('code', {}, CONNECTOR_URL), ' (in Claude: Settings → Connectors).',
         h('div', { class: 'actions', style: 'margin-top:0.5rem' }, h('button', { class: 'secondary', onclick: async () => {
           addressMsg = (await copyText(CONNECTOR_URL)) ? 'Copied.' : 'Your browser didn’t allow copying. Select the address above instead.'; render();
         } }, 'Copy the address')),
         addressMsg && h('p', { role: 'status' }, addressMsg)),
-      h('li', {}, 'Start a new chat with Sprig turned on, and say “Start Sprig”.'),
-      h('li', {}, 'Answer the questions to get your plan and weekly check-ins.')),
-    h('p', { class: 'muted' }, 'Your plan code works in both places. ', h('a', { href: 'connector.html' }, 'More about the connector'), '.'));
+      h('li', {}, 'Start a new chat and say “Start Sprig”.')),
+    h('p', { class: 'muted' }, h('a', { href: 'connector.html' }, 'More about the connector')));
 }
 
 function continueInChat() {
