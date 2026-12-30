@@ -1,12 +1,12 @@
-// Fortnight MCP connector: a stateless MCP server (Streamable HTTP, JSON responses) on Cloudflare Workers.
+// Sprig MCP connector: a stateless MCP server (Streamable HTTP, JSON responses) on Cloudflare Workers.
 // No dependencies, no storage, and request bodies are never logged.
 import { TOOLS, InputError } from './tools.js';
 import { INSTRUCTIONS, PROMPTS, METHOD_TEXT, QUESTIONNAIRE, SHORT_QUESTIONNAIRE, FOLLOW_UPS, SHORT_TIPS, ASKING_TIPS, cite } from './content.js';
 import { eatingGuidelinesReference } from './guidelines.js';
 import { VIEW_URI, VIEW_MIME, VIEW_TOOLS, viewHtml, isViewUri } from './view.js';
 
-export const SERVER_INFO = { name: 'Fortnight', title: 'Fortnight', version: '1.0.0', websiteUrl: 'https://ananyaj.github.io/fortnight/',
-  icons: [{ src: 'https://ananyaj.github.io/fortnight/icon-512.png', mimeType: 'image/png', sizes: ['512x512'] }] };
+export const SERVER_INFO = { name: 'Sprig', title: 'Sprig', version: '1.0.0', websiteUrl: 'https://sprigforward.com/',
+  icons: [{ src: 'https://sprigforward.com/icon-512.png', mimeType: 'image/png', sizes: ['512x512'] }] };
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_BODY = 64 * 1024;
 
@@ -19,11 +19,11 @@ const CORS = {
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...CORS } });
 
 const RESOURCES = [
-  { uri: 'fortnight://method', name: 'method', title: 'How Fortnight works', description: 'The evidence summary and references behind the method.', mimeType: 'text/markdown',
+  { uri: 'sprig://method', name: 'method', title: 'How Sprig works', description: 'The evidence summary and references behind the method.', mimeType: 'text/markdown',
     read: () => cite(METHOD_TEXT).text },
-  { uri: 'fortnight://questionnaire', name: 'questionnaire', title: 'Fortnight questionnaire', description: 'Both versions with answer options: the short one (core questions and follow-ups) and the full one.', mimeType: 'application/json',
+  { uri: 'sprig://questionnaire', name: 'questionnaire', title: 'Sprig questionnaire', description: 'Both versions with answer options: the short one (core questions and follow-ups) and the full one.', mimeType: 'application/json',
     read: () => JSON.stringify({ short: { sections: SHORT_QUESTIONNAIRE, follow_ups: FOLLOW_UPS, asking_tips: SHORT_TIPS }, sections: QUESTIONNAIRE, asking_tips: ASKING_TIPS }, null, 1) },
-  { uri: 'fortnight://guidelines', name: 'guidelines', title: 'Eating guidelines', description: 'The full eating rules and what each level allows.', mimeType: 'text/markdown',
+  { uri: 'sprig://guidelines', name: 'guidelines', title: 'Eating guidelines', description: 'The full eating rules and what each level allows.', mimeType: 'text/markdown',
     read: eatingGuidelinesReference },
 ];
 
@@ -64,28 +64,28 @@ export async function handleRpc(msg, track = () => {}) {
         if (e instanceof InputError) { track('tool', tool.name, 'input_error'); return ok({ content: [{ type: 'text', text: e.message }], isError: true }); }
         track('tool', tool.name, 'error');
         console.error('tool failed', params.name, e?.stack || String(e)); // no arguments: they can hold answers
-        return ok({ content: [{ type: 'text', text: 'Something went wrong in Fortnight. Please try again.' }], isError: true });
+        return ok({ content: [{ type: 'text', text: 'Something went wrong in Sprig. Please try again.' }], isError: true });
       }
     }
     case 'prompts/list':
       return ok({ prompts: PROMPTS.map(({ name, title, description, arguments: args }) => ({ name, title, description, arguments: args })) });
     case 'prompts/get': {
-      const p = PROMPTS.find((x) => x.name === (params.name === 'start_plantnight' ? 'start_fortnight' : params.name));
+      const p = PROMPTS.find((x) => x.name === (['start_plantnight', 'start_fortnight'].includes(params.name) ? 'start_sprig' : params.name));
       if (!p) return rpcError(id, -32602, `Unknown prompt: ${params.name}`);
       const args = params.arguments || {};
       return ok({ description: p.description, messages: [{ role: 'user', content: { type: 'text', text: p.text(args) } }] });
     }
     case 'resources/list':
       return ok({ resources: [...RESOURCES.map(({ read, ...r }) => r),
-        { uri: VIEW_URI, name: 'view', title: 'Fortnight view', description: 'The interactive view (MCP Apps).', mimeType: VIEW_MIME }] });
+        { uri: VIEW_URI, name: 'view', title: 'Sprig view', description: 'The interactive view (MCP Apps).', mimeType: VIEW_MIME }] });
     case 'resources/templates/list':
       return ok({ resourceTemplates: [] });
     case 'resources/read': {
       if (isViewUri(params.uri)) {
         return ok({ contents: [{ uri: params.uri, mimeType: VIEW_MIME, text: viewHtml(), _meta: { ui: { prefersBorder: true } } }] });
       }
-      // Addresses from before the rename to Fortnight still work.
-      const uri = typeof params.uri === 'string' ? params.uri.replace(/^plantnight:\/\//, 'fortnight://') : params.uri;
+      // Addresses from before the renames (plantnight://, fortnight://) still work.
+      const uri = typeof params.uri === 'string' ? params.uri.replace(/^(plantnight|fortnight):\/\//, 'sprig://') : params.uri;
       const r = RESOURCES.find((x) => x.uri === uri);
       if (!r) return rpcError(id, -32002, `Resource not found: ${params.uri}`);
       return ok({ contents: [{ uri: r.uri, mimeType: r.mimeType, text: r.read() }] });
@@ -108,22 +108,23 @@ export function tracker(env, request) {
   };
 }
 
-const PRIVACY = `Fortnight connector
+const PRIVACY = `Sprig connector
 
-This is the Model Context Protocol endpoint for Fortnight, which helps people eat fewer animal products one small change at a time. Add https://<this host>/mcp to an AI app as a custom connector.
+This is the Model Context Protocol endpoint for Sprig, which helps people eat fewer animal products one small change at a time. Add https://<this host>/mcp to an AI app as a custom connector.
 
-Privacy: there are no accounts and no database. Answers pass through the AI app and this server for each request and are not kept. Request bodies are never logged. Fortnight keeps anonymous usage counts: which tool was called, which AI app called it (as the app names itself) and the country, with nothing that identifies a person or links one request to another. Progress lives in a plan code that the AI app or the person keeps. The code is compressed, not encrypted, so anyone with it can read the answers in it: keep it private.
+Privacy: there are no accounts and no database. Answers pass through the AI app and this server for each request and are not kept. Request bodies are never logged. Sprig keeps anonymous usage counts: which tool was called, which AI app called it (as the app names itself) and the country, with nothing that identifies a person or links one request to another. Progress lives in a plan code that the AI app or the person keeps. The code is compressed, not encrypted, so anyone with it can read the answers in it: keep it private.
 
-Fortnight doesn't give medical advice.
+Sprig doesn't give medical advice.
 
-Browser version: https://ananyaj.github.io/fortnight/
+Browser version: https://sprigforward.com/
 `;
 
 export default {
   async fetch(request, env = {}) {
     const url = new URL(request.url);
+    if (url.hostname === 'www.sprigforward.com') { url.hostname = 'sprigforward.com'; return Response.redirect(url.toString(), 301); }
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    // Everything but /mcp is the Fortnight website (wrangler.toml [assets], the fortnight/ folder),
+    // Everything but /mcp is the Sprig website (wrangler.toml [assets], the sprig/ folder),
     // so one domain serves both. Without the assets binding (tests, older deploys), a plain-text note.
     if (url.pathname !== '/mcp') {
       if (env.ASSETS) return env.ASSETS.fetch(request);

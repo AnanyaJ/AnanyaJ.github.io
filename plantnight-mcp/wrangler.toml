@@ -1,17 +1,24 @@
-# Fortnight MCP connector. Deploy with Cloudflare Workers Builds (connect this repo, root directory
+# Sprig MCP connector. Deploy with Cloudflare Workers Builds (connect this repo, root directory
 # plantnight-mcp) or `npx wrangler deploy` from this folder.
 name = "plantnight"
 main = "src/worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
-# The Fortnight website (the fortnight/ folder), served from the same address as the connector.
-# Requests for files go straight to the files; everything else, /mcp included, reaches the worker.
+# The site and connector's own domain. Cloudflare creates the DNS records and certificates on deploy.
+routes = [
+  { pattern = "sprigforward.com", custom_domain = true },
+  { pattern = "www.sprigforward.com", custom_domain = true },
+]
+
+# The Sprig website (the sprig/ folder), served from the same address as the connector. The worker
+# runs first (to send www to the plain address), then hands every path but /mcp to the files.
 [assets]
-directory = "../fortnight"
+directory = "../sprig"
 binding = "ASSETS"
 html_handling = "auto-trailing-slash"
 not_found_handling = "none"
+run_worker_first = true
 
 # Request bodies hold questionnaire answers, so only invocation status and timing are kept.
 [observability]

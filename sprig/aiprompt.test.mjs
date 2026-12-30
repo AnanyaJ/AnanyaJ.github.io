@@ -1,4 +1,4 @@
-// Copy prompt for an AI assistant. Run with: node --test fortnight/aiprompt.test.mjs
+// Copy prompt for an AI assistant. Run with: node --test sprig/aiprompt.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAIPrompt, helpRequests } from './aiprompt.js';

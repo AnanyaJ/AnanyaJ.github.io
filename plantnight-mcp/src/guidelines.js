@@ -1,9 +1,9 @@
-// The full eating rules, served as fortnight://guidelines. Each plan result carries the
+// The full eating rules, served as sprig://guidelines. Each plan result carries the
 // person-specific version (tools.js, eatingGuidelines).
 export function eatingGuidelinesReference() {
-  return `# Fortnight eating guidelines
+  return `# Sprig eating guidelines
 
-Fortnight has no restaurant or recipe tools. Every plan result carries a short set of eating guidelines, and the AI applies them wherever the person eats: a chain, a sit-down restaurant, a cafeteria or at home.
+Sprig has no restaurant or recipe tools. Every plan result carries a short set of eating guidelines, and the AI applies them wherever the person eats: a chain, a sit-down restaurant, a cafeteria or at home.
 
 ## Levels
 
@@ -29,7 +29,7 @@ Check a chain’s current menu with web search when you can, and say when you’
 
 ## Health
 
-Fortnight doesn’t give medical advice. If something sounds like a health issue, suggest a doctor or dietitian.
+Sprig doesn’t give medical advice. If something sounds like a health issue, suggest a doctor or dietitian.
 
 At the plant-based level, the guidelines carry a short nutrition note on vitamin B12, which plant foods don’t provide: get it from fortified foods (some plant milks, cereals and nutritional yeast) or a supplement. Mention it once if it hasn’t come up.
 `;

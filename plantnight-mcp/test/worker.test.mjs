@@ -1,14 +1,14 @@
-// The Fortnight design doc's test cases, run through the connector's tools. Run with: node --test plantnight-mcp/test/*.test.mjs
+// The Sprig design doc's test cases, run through the connector's tools. Run with: node --test plantnight-mcp/test/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import { VIEW_URI } from '../src/view.js';
-import { FREQ, buildPlan, alternativeFor, RATINGS } from '../../fortnight/score.js';
-import { decodeBackup, encodeBackup, backupData } from '../../fortnight/backup.js';
+import { FREQ, buildPlan, alternativeFor, RATINGS } from '../../sprig/score.js';
+import { decodeBackup, encodeBackup, backupData } from '../../sprig/backup.js';
 
 let nextId = 1;
 async function post(body, headers = {}) {
-  return worker.fetch(new Request('https://fortnight.test/mcp', {
+  return worker.fetch(new Request('https://sprig.test/mcp', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify(body),
   }));
 }
@@ -42,9 +42,9 @@ const week = (n) => { const d = new Date(`${T0}T00:00:00Z`); d.setUTCDate(d.getU
 
 /* ---------- protocol ---------- */
 
-test('initialize names the server Fortnight and sends instructions', async () => {
+test('initialize names the server Sprig and sends instructions', async () => {
   const { result } = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
-  assert.equal(result.serverInfo.name, 'Fortnight');
+  assert.equal(result.serverInfo.name, 'Sprig');
   assert.equal(result.protocolVersion, '2025-06-18');
   assert.match(result.instructions, /plan_code/);
   assert.ok(result.capabilities.tools && result.capabilities.prompts && result.capabilities.resources);
@@ -54,12 +54,14 @@ test('initialize names the server Fortnight and sends instructions', async () =>
 
 test('notifications get 202, GET gets 405, bad JSON gets a parse error', async () => {
   assert.equal((await post({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
-  assert.equal((await worker.fetch(new Request('https://fortnight.test/mcp'))).status, 405);
-  const bad = await worker.fetch(new Request('https://fortnight.test/mcp', { method: 'POST', body: '{' }));
+  assert.equal((await worker.fetch(new Request('https://sprig.test/mcp'))).status, 405);
+  const www = await worker.fetch(new Request('https://www.sprigforward.com/privacy?x=1'));
+  assert.deepEqual([www.status, www.headers.get('location')], [301, 'https://sprigforward.com/privacy?x=1']);
+  const bad = await worker.fetch(new Request('https://sprig.test/mcp', { method: 'POST', body: '{' }));
   assert.equal((await bad.json()).error.code, -32700);
-  const big = await worker.fetch(new Request('https://fortnight.test/mcp', { method: 'POST', body: 'x'.repeat(70000) }));
+  const big = await worker.fetch(new Request('https://sprig.test/mcp', { method: 'POST', body: 'x'.repeat(70000) }));
   assert.equal(big.status, 413);
-  assert.match(await (await worker.fetch(new Request('https://fortnight.test/'))).text(), /not encrypted/);
+  assert.match(await (await worker.fetch(new Request('https://sprig.test/'))).text(), /not encrypted/);
 });
 
 test('seven read-only tools, three prompts, four resources', async () => {
@@ -69,16 +71,16 @@ test('seven read-only tools, three prompts, four resources', async () => {
   assert.equal((await rpc('prompts/list', {})).result.prompts.length, 3);
   const msg = (await rpc('prompts/get', { name: 'weekly_check_in', arguments: { plan_code: 'ABC' } })).result.messages[0].content.text;
   assert.match(msg, /ABC/);
-  // names from before the rename to Fortnight still work
-  assert.ok((await rpc('prompts/get', { name: 'start_plantnight', arguments: {} })).result.messages.length);
-  assert.match((await rpc('resources/read', { uri: 'plantnight://method' })).result.contents[0].text, /\S/);
+  // names from before the renames still work
+  for (const name of ['start_plantnight', 'start_fortnight', 'start_sprig']) assert.ok((await rpc('prompts/get', { name, arguments: {} })).result.messages.length, name);
+  for (const uri of ['plantnight://method', 'fortnight://method']) assert.match((await rpc('resources/read', { uri })).result.contents[0].text, /\S/);
   const res = (await rpc('resources/list', {})).result.resources.map((r) => r.uri);
-  assert.deepEqual(res, ['fortnight://method', 'fortnight://questionnaire', 'fortnight://guidelines', VIEW_URI]);
-  assert.match(VIEW_URI, /^ui:\/\/fortnight\/app-[0-9a-z]+$/);
+  assert.deepEqual(res, ['sprig://method', 'sprig://questionnaire', 'sprig://guidelines', VIEW_URI]);
+  assert.match(VIEW_URI, /^ui:\/\/sprig\/app-[0-9a-z]+$/);
 });
 
 test('method resource numbers references by first appearance', async () => {
-  const text = (await rpc('resources/read', { uri: 'fortnight://method' })).result.contents[0].text;
+  const text = (await rpc('resources/read', { uri: 'sprig://method' })).result.contents[0].text;
   const body = text.split('## References')[0];
   const firsts = [];
   for (const m of body.matchAll(/\[(\d+)\]/g)) if (!firsts.includes(Number(m[1]))) firsts.push(Number(m[1]));
@@ -189,7 +191,7 @@ test('adjust_plan add_answers refines the plan without changing the food', async
   const food = first.plan.food;
   const r = await ok('adjust_plan', { plan_code: first.plan_code, add_answers: { a6: { tofu: 'like', bean: 'dislike' }, a5: 'chicken curry', a4: 'me' } });
   assert.equal(r.plan.food, food);
-  const { decodeBackup } = await import('../../fortnight/backup.js');
+  const { decodeBackup } = await import('../../sprig/backup.js');
   const saved = await decodeBackup(r.plan_code);
   assert.deepEqual([saved.answers.a6, saved.answers.a5, saved.answers.a4], [{ tofu: 'like', bean: 'dislike' }, 'chicken curry', 'me']);
   assert.ok(!r.plan.ideas.some((x) => /bean/i.test(x.idea)), 'disliked foods are left out');
@@ -205,7 +207,7 @@ test('1: recommend_plan matches the engine: skip chicken at lunch', async () => 
   assert.deepEqual(r.ranking.map((x) => [x.food.split(' ')[0], x.score]), [['Chicken', 32], ['Pork', 9.6], ['Beef', 3.2]]);
   assert.equal(r.next_check_in.date, week(1));
   assert.equal(r.eating_guidelines.level, 'vegetarian');
-  assert.ok(r.restore_link.startsWith('https://ananyaj.github.io/fortnight/#restore=1'));
+  assert.ok(r.restore_link.startsWith('https://sprigforward.com/#restore=1'));
 });
 
 test('times a week are bucketed like the A1 grid; missing foods count as 0', async () => {
@@ -377,18 +379,15 @@ test('plan codes are the browser version’s backup codes, both ways', async () 
   assert.equal(data.answers.a1.chicken, 3);
   assert.equal(data.startDate, T0);
   const web = await encodeBackup(backupData({ ...data, weekly: [{ date: week(1), changes: { c1: { stick: 3 } }, more: ['none'] }] }));
-  const p = await ok('progress', { plan_code: `https://ananyaj.github.io/fortnight/#restore=${web}` });
+  const p = await ok('progress', { plan_code: `https://sprigforward.com/#restore=${web}` });
   assert.equal(p.check_ins_done, 1);
-  // A progress link from before the page moved to /fortnight/ still works.
-  const old = await ok('progress', { plan_code: `https://ananyaj.github.io/kind-eating-questionnaire/#restore=${web}` });
-  assert.equal(old.check_ins_done, 1);
 });
 
 test('bad input is refused with a clear message', async () => {
   for (const [name, args, re] of [
     ['progress', { plan_code: 'not-a-code' }, /couldn’t be read.*start fresh/],
     ['recommend_plan', { answers: {} }, /a1/],
-    ['recommend_plan', { answers: { a1: { lamb: 3 } } }, /needs at least one of Fortnight’s foods/],
+    ['recommend_plan', { answers: { a1: { lamb: 3 } } }, /needs at least one of Sprig’s foods/],
     ['recommend_plan', { answers: { a1: { chicken: 3 }, d1: 'ready' } }, /d1 should be one of/],
     ['explain', { topic: 'why_this_food' }, /plan_code is required.*saved/],
   ]) {
@@ -411,7 +410,7 @@ test('explain: why this food, tiers and evidence', async () => {
 });
 
 // The connector's check-in feedback is the web page's, word for word.
-import { checkinFeedback } from '../../fortnight/score.js';
+import { checkinFeedback } from '../../sprig/score.js';
 test('check_in feedback matches the web page (shared checkinFeedback)', async () => {
   const plan = await ok('recommend_plan', { answers: { a1: { chicken: 8, pork: 4, beef: 4 }, a2: { chicken: ['lunch'] }, c2: { chicken: 4, pork: 2, beef: 2 }, d1: 'pre-action', d2: 'one' }, today: '2026-12-01' });
   const ci = await ok('check_in', { plan_code: plan.plan_code, date: '2026-12-08', changes: [{ change_id: 'c1', stick: 1 }], more: ['fish'], hardest: 'cravings' });
@@ -450,7 +449,7 @@ test('view: six tools point to the view’s versioned address, and resources/rea
   assert.ok(list.result.resources.some((r) => r.uri === VIEW_URI && r.mimeType === 'text/html;profile=mcp-app'));
   assert.ok(result.tools.filter((t) => t._meta?.['ui/resourceUri'] === VIEW_URI).length === 6);
   // older addresses (the plain one, or an earlier hash) still get the current view
-  for (const uri of ['ui://fortnight/app', 'ui://fortnight/app-old1', 'ui://plantnight/app', 'ui://plantnight/app-old1']) {
+  for (const uri of ['ui://sprig/app', 'ui://sprig/app-old1', 'ui://fortnight/app', 'ui://fortnight/app-old1', 'ui://plantnight/app', 'ui://plantnight/app-old1']) {
     const r = (await rpc('resources/read', { uri })).result.contents[0];
     assert.equal(r.uri, uri);
     assert.equal(r.text, c.text);
@@ -556,7 +555,7 @@ test('directory requirements: every tool has a title, short name and read-only a
 test('first plan: weekly reminder details, and the code kept out of replies', async () => {
   const r = await call('recommend_plan', { answers: withLabels(case1), today: T0 });
   const d = r.structuredContent;
-  assert.deepEqual(d.reminder, { title: 'Fortnight check-in', first_date: week(1), repeat: 'weekly', note: d.reminder.note });
+  assert.deepEqual(d.reminder, { title: 'Sprig check-in', first_date: week(1), repeat: 'weekly', note: d.reminder.note });
   assert.match(r.content[0].text, /If they’d like a weekly reminder/);
   assert.match(r.content[0].text, /Keep it out of your reply/);
   const { result } = await rpc('initialize', { protocolVersion: '2025-06-18' });

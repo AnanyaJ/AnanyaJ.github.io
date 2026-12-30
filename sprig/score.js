@@ -1,4 +1,4 @@
-// Fortnight scoring: pure functions, no DOM. Imported by app.js and testable in Node.
+// Sprig scoring: pure functions, no DOM. Imported by app.js and testable in Node.
 
 export const FREQ = [
   { label: '0', mid: 0 },
@@ -642,7 +642,7 @@ export function buildPlan(a, ov = {}) {
   const inPlan = slot ? slot.items.map((x) => x.r.id) : [target.id];
   const steppingStone = inPlan.includes(topImpact.id) ? null : topImpact;
   if (steppingStone) {
-    notes.push('Fortnight works one change at a time. After two weeks, if this is going well, you can pick a next step.');
+    notes.push('Sprig works one change at a time. After two weeks, if this is going well, you can pick a next step.');
   }
   if (a.d4 === 'yes') notes.push(a.d4what ? `You mentioned ${a.d4what} coming up, so it might be easier to start after that.` : 'You mentioned a change to your routine coming up, so it might be easier to start after that.');
 

@@ -1,4 +1,4 @@
-// Progress links and backup files. Run with: node --test fortnight/backup.test.mjs
+// Progress links and backup files. Run with: node --test sprig/backup.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, BACKUP_VERSION, UPGRADES, NewerVersionError } from './backup.js';

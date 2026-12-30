@@ -1,4 +1,4 @@
-// Save and restore Fortnight progress without an account: the saved state is packed into a link
+// Save and restore Sprig progress without an account: the saved state is packed into a link
 // (after "#restore=", which browsers never send to a server) or a backup file. Pure functions, no DOM.
 
 export const BACKUP_VERSION = 1;
@@ -49,9 +49,9 @@ export async function decodeBackup(code) {
   return checkBackup(data);
 }
 
-// Throws on anything that isn't a Fortnight backup this page can read; upgrades older versions.
+// Throws on anything that isn't a Sprig backup this page can read; upgrades older versions.
 export function checkBackup(data, upgrades = UPGRADES, current = BACKUP_VERSION) {
-  if (!data || typeof data !== 'object' || !Number.isInteger(data.v) || data.v < 0 || !data.answers || typeof data.answers !== 'object') throw new Error('not a Fortnight backup');
+  if (!data || typeof data !== 'object' || !Number.isInteger(data.v) || data.v < 0 || !data.answers || typeof data.answers !== 'object') throw new Error('not a Sprig backup');
   if (data.v > current) throw new NewerVersionError();
   while (data.v < current) {
     const up = upgrades[data.v];
@@ -62,7 +62,7 @@ export function checkBackup(data, upgrades = UPGRADES, current = BACKUP_VERSION)
 }
 
 export class NewerVersionError extends Error {
-  constructor() { super('made by a newer version of Fortnight'); this.name = 'NewerVersionError'; }
+  constructor() { super('made by a newer version of Sprig'); this.name = 'NewerVersionError'; }
 }
 
 export const restoreLink = (base, code) => `${base}#restore=${code}`;

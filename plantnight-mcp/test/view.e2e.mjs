@@ -33,7 +33,7 @@ const run = async (name, args) => {
 async function oldViewHtml(ref) {
   try {
     const src = execFileSync('git', ['show', `${ref}:plantnight-mcp/src/view.js`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    const file = join(mkdtempSync(join(tmpdir(), 'fortnight-view-')), 'view.mjs');
+    const file = join(mkdtempSync(join(tmpdir(), 'sprig-view-')), 'view.mjs');
     writeFileSync(file, src);
     return (await import(pathToFileURL(file).href)).viewHtml();
   } catch { return null; }

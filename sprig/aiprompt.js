@@ -1,6 +1,6 @@
 // "Copy prompt for an AI assistant": a plain-text summary of someone's plan and answers, plus ground
 // rules and a few starter requests, to paste into whichever assistant they use. Pure function, no DOM.
-import { PRODUCTS, FREQ, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, DISH_OPTIONS, listJoin } from './score.js?v=2026-12-28e';
+import { PRODUCTS, FREQ, PLACES, HOW_OFTEN, REASONS, BARRIERS, STAGES, PLANT_FOODS, DISH_OPTIONS, listJoin } from './score.js?v=2026-12-30a';
 
 const STICK_WORDS = { 4: 'all the way', 3: 'mostly', 2: 'about half the time', 1: 'a little', 0: 'not at all' };
 const label = (list, id) => (list.find(([k]) => k === id) || [])[1];
@@ -13,7 +13,7 @@ export function buildAIPrompt(a, ctx) {
   const L = [];
   const section = (title, lines) => { const xs = lines.filter(Boolean); if (xs.length) L.push('', `## ${title}`, ...xs); };
 
-  L.push('I’m using Fortnight, a questionnaire that picks one plant-based change at a time to eat fewer animal products, starting with the ones that affect the most animals. Here is my plan and some background. Please help me stick with it.');
+  L.push('I’m using Sprig, a questionnaire that picks one plant-based change at a time to eat fewer animal products, starting with the ones that affect the most animals. Here is my plan and some background. Please help me stick with it.');
 
   section('My current changes', ctx.changes.map((c) => `- ${c.label.charAt(0).toUpperCase()}${c.label.slice(1)} (since ${c.since}${c.habit ? ', now a habit' : ''})`));
   if (ctx.ifThen) section('My plan for tricky moments', [`- If ${ctx.ifThen.if}, then ${ctx.ifThen.then}.`]);

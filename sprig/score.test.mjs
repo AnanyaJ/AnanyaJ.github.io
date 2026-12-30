@@ -1,4 +1,4 @@
-// The test cases from the Fortnight design doc (originally "Plate Check"). Run with: node --test fortnight/score.test.mjs
+// The test cases from the Sprig design doc (originally "Plate Check"). Run with: node --test sprig/score.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPlan, alternativeFor, menuOptions, recipeFor, RATINGS, ALL_RECIPE_URLS, offerDue, habitWeek, nextChange, nextCandidates, progress } from './score.js';

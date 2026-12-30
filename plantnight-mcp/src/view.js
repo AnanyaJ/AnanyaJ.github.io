@@ -1,14 +1,14 @@
-// Fortnight's interactive view (MCP Apps, spec 2026-01-26). One small HTML page, shown by AI apps
+// Sprig's interactive view (MCP Apps, spec 2026-01-26). One small HTML page, shown by AI apps
 // that support MCP Apps next to recommend_plan, adjust_plan, check_in, next_change and progress
 // results, and as a form next to get_questionnaire. It draws whatever result it gets (questionnaire
-// form, plan card, menu, next change, check-in form and feedback, progress), and its buttons call Fortnight's own tools through the host. After each
+// form, plan card, menu, next change, check-in form and feedback, progress), and its buttons call Sprig's own tools through the host. After each
 // call it tells the model the new plan code (ui/update-model-context), so the chat stays in step.
 // Apps without MCP Apps ignore it: every tool still returns full text.
 
 // The view's address carries a hash of its own code, so an app that caches views by address picks up
 // a new copy whenever the view changes, rather than drawing new questions with an old view.
 // resources/read still answers the plain address and older hashed ones with the current view.
-export const VIEW_BASE = 'ui://fortnight/app';
+export const VIEW_BASE = 'ui://sprig/app';
 export const VIEW_MIME = 'text/html;profile=mcp-app';
 // Tools whose results the view draws. The view may also call these itself.
 export const VIEW_TOOLS = ['get_questionnaire', 'recommend_plan', 'adjust_plan', 'check_in', 'next_change', 'progress'];
@@ -149,7 +149,7 @@ function viewMain() {
   request('ui/initialize', {
     protocolVersion: '2026-01-26',
     appCapabilities: { availableDisplayModes: ['inline'] },
-    clientInfo: { name: 'fortnight-view', version: '1.0.0' },
+    clientInfo: { name: 'sprig-view', version: '1.0.0' },
     capabilities: {},
   }).then((r) => { applyTheme(r && r.hostContext); notify('ui/notifications/initialized'); watchSize(); }).catch(() => { notify('ui/notifications/initialized'); watchSize(); });
 
@@ -205,7 +205,7 @@ function viewMain() {
   const link = (text, url) => h('span', { class: 'linkish', role: 'link', tabindex: 0, onclick: () => request('ui/open-link', { url }).catch(() => {}) }, text);
   const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-  /* ---------- calling Fortnight's tools ---------- */
+  /* ---------- calling Sprig's tools ---------- */
   let busy = false;
   async function callTool(name, args, what) {
     if (busy) return;
@@ -219,7 +219,7 @@ function viewMain() {
       show(r);
       const text = (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
       request('ui/update-model-context', {
-        content: [{ type: 'text', text: `The person used the Fortnight view (${what}). Use this plan code from now on: ${r.structuredContent && r.structuredContent.plan_code}\n\n${text}` }],
+        content: [{ type: 'text', text: `The person used the Sprig view (${what}). Use this plan code from now on: ${r.structuredContent && r.structuredContent.plan_code}\n\n${text}` }],
         structuredContent: r.structuredContent,
       }).catch(() => {});
     } catch (e) {
@@ -242,7 +242,7 @@ function viewMain() {
     else if (sc.foods_plant_based && sc.changes) body = progressView(sc);
     else if (sc.menu) body = menuView(sc.menu, (pick) => callTool('adjust_plan', { menu_pick: pick }, 'picked from the menu'));
     else if (sc.plan) body = planView(sc.plan, sc.eating_guidelines);
-    else body = h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Fortnight');
+    else body = h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Sprig');
     const again = restored && h('p', { class: 'muted' }, 'This is the plan from the form you just filled in. ',
       h('button', { class: 'link', onclick: () => { clearDone(); movedOn = false; qAnswers = null; show(lastFormResult || result); } }, 'Start the questions again'));
     app.replaceChildren(h('main', { class: 'enter' }, again, body, statusEl,
@@ -268,7 +268,7 @@ function viewMain() {
   function questionnaireView(sc, result) {
     const sections = sc.sections || [];
     if (!sections.some((s) => s.questions.some((q) => q.id === 'a1'))) {
-      return h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Fortnight questions');
+      return h('p', {}, (result && result.content && result.content[0] && result.content[0].text) || 'Sprig questions');
     }
     if (!qAnswers) { // a draft saved in this app, else answers the assistant passed back, else empty
       const draft = loadDraft();
@@ -321,7 +321,7 @@ function viewMain() {
       try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ answers: out, step: qStep, version: sc.version, savedAt: Date.now() })); } catch (e) { /* storage blocked */ }
       if (toldStep !== qStep && Object.keys(out).length) {
         toldStep = qStep;
-        request('ui/update-model-context', { content: [{ type: 'text', text: `The person is partway through the Fortnight form (part ${qStep + 1} of ${sections.length}, ${sc.version || 'full'} version). Answers so far: ${JSON.stringify(out)}. If the form shows up empty later, call get_questionnaire with these as answers to fill it back in.` }] }).catch(() => {});
+        request('ui/update-model-context', { content: [{ type: 'text', text: `The person is partway through the Sprig form (part ${qStep + 1} of ${sections.length}, ${sc.version || 'full'} version). Answers so far: ${JSON.stringify(out)}. If the form shows up empty later, call get_questionnaire with these as answers to fill it back in.` }] }).catch(() => {});
       }
     }
 
@@ -523,13 +523,13 @@ function viewMain() {
         .then(() => { note.textContent = 'Asked in the chat.'; })
         .catch(async (e) => {
           // The app won't post it for us: tell the assistant what they picked, and copy it so they can paste it.
-          request('ui/update-model-context', { content: [{ type: 'text', text: `In the Fortnight view, the person tapped this question to ask next: “${q}”. If their next message is short (like “yes” or “that one”), answer this question.` }] }).catch(() => {});
+          request('ui/update-model-context', { content: [{ type: 'text', text: `In the Sprig view, the person tapped this question to ask next: “${q}”. If their next message is short (like “yes” or “that one”), answer this question.` }] }).catch(() => {});
           let copied = false;
           try { await navigator.clipboard.writeText(q); copied = true; } catch (err) { /* clipboard blocked in this frame */ }
           const why = e && e.message ? ` (${e.message})` : '';
           note.textContent = copied
-            ? `Copied. Paste it in the chat to ask it.${why ? ` This app doesn’t let Fortnight post it for you${why}.` : ''}`
-            : `This app doesn’t let Fortnight post it for you${why}. Type it in the chat, or just say “yes”: “${q}”`;
+            ? `Copied. Paste it in the chat to ask it.${why ? ` This app doesn’t let Sprig post it for you${why}.` : ''}`
+            : `This app doesn’t let Sprig post it for you${why}. Type it in the chat, or just say “yes”: “${q}”`;
         });
     };
     return h('div', { class: 'card asknext' }, h('h3', {}, 'Ask next'),
@@ -594,7 +594,7 @@ function viewMain() {
 
   function progressView(sc) {
     return h('div', {},
-      h('div', { class: 'card main' }, h('h1', {}, 'Your Fortnight progress'),
+      h('div', { class: 'card main' }, h('h1', {}, 'Your Sprig progress'),
         h('p', {}, `${sc.foods_plant_based.done} of ${sc.foods_plant_based.total} foods are fully plant-based for you`, sc.servings_replaced_per_week ? `, and about ${sc.servings_replaced_per_week} servings a week are swapped for plant foods.` : '.'),
         h('ul', {}, sc.changes.map((c) => h('li', {}, cap(c.change), h('span', { class: 'muted' }, ` · since ${c.since} · week ${c.week}${c.habit ? ' · now a habit' : ''}`))))),
       sc.plan && h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Your first change'), h('p', {}, sc.plan.headline), ideasLine(sc.plan.ideas)),
@@ -650,7 +650,7 @@ function viewMain() {
 // __name: Cloudflare's bundler (esbuild keepNames) can add __name(...) calls inside viewMain, so the
 // inlined copy needs a stand-in.
 export function viewHtml() {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fortnight</title><style>${CSS}</style></head><body><div id="app"><main><p class="muted">Loading your plan…</p></main></div><script>var __name = function (f) { return f; };(${viewMain.toString()})();</script></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sprig</title><style>${CSS}</style></head><body><div id="app"><main><p class="muted">Loading your plan…</p></main></div><script>var __name = function (f) { return f; };(${viewMain.toString()})();</script></body></html>`;
 }
 
 function fnv1a(str) {
@@ -659,5 +659,6 @@ function fnv1a(str) {
   return x.toString(36);
 }
 export const VIEW_URI = `${VIEW_BASE}-${fnv1a(viewHtml())}`;
-// The pre-rename address (ui://plantnight/app…) is still served, for apps that kept it.
-export const isViewUri = (uri) => typeof uri === 'string' && [VIEW_BASE, 'ui://plantnight/app'].some((b) => uri === b || uri.startsWith(`${b}-`));
+// Addresses from before the renames (ui://plantnight/app…, ui://fortnight/app…) are still served, for apps that kept them.
+// (The draft and plan storage keys keep their older names, so nothing saved is lost.)
+export const isViewUri = (uri) => typeof uri === 'string' && [VIEW_BASE, 'ui://fortnight/app', 'ui://plantnight/app'].some((b) => uri === b || uri.startsWith(`${b}-`));

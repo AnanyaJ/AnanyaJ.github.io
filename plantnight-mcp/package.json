@@ -2,7 +2,7 @@
   "name": "plantnight-mcp",
   "private": true,
   "type": "module",
-  "description": "Fortnight as an MCP connector on Cloudflare Workers",
+  "description": "Sprig as an MCP connector on Cloudflare Workers",
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "e2e": "node test/view.e2e.mjs",

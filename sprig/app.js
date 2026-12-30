@@ -5,10 +5,10 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-28e'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-28e';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-28e';
-const NEWER = 'That was saved by a newer version of Fortnight. Reload this page to get the latest version, then try again.';
+} from './score.js?v=2026-12-30a'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30a';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30a';
+const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
 
@@ -811,7 +811,7 @@ async function copyLink() {
 // a mailto link silently does nothing, so the link is also shown to copy.
 async function emailLink() {
   const link = await progressLink();
-  const subject = 'My Fortnight progress';
+  const subject = 'My Sprig progress';
   const text = 'Open this link to pick up where I left off:';
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try { await navigator.share({ title: subject, text, url: link }); keepMsg = null; state.showLink = null; render(); return; }
@@ -826,7 +826,7 @@ function downloadBackup() {
   const data = backupData(state);
   state.lastBackup = data.savedAt; save();
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
-  const link = h('a', { href: URL.createObjectURL(blob), download: `fortnight-backup-${todayISO()}.json` });
+  const link = h('a', { href: URL.createObjectURL(blob), download: `sprig-backup-${todayISO()}.json` });
   document.body.append(link); link.click(); link.remove();
   render();
 }
@@ -846,22 +846,22 @@ function restoreFilePicker(label) {
       const file = e.target.files?.[0];
       if (!file) return;
       try { if (applyBackup(checkBackup(JSON.parse(await file.text())))) { history.replaceState(null, '', location.pathname); } }
-      catch (e) { flash = e instanceof NewerVersionError ? NEWER : 'That file isn’t a Fortnight backup this page can read.'; }
+      catch (e) { flash = e instanceof NewerVersionError ? NEWER : 'That file isn’t a Sprig backup this page can read.'; }
       render();
     },
   });
   return h('span', {}, input, h('button', { class: 'linkbtn', onclick: () => input.click() }, label));
 }
-// The Fortnight MCP connector's address (plantnight-mcp/ in this repo), once it's deployed.
-const CONNECTOR_URL = 'https://plantnight.ananyaj74-ai.workers.dev/mcp';
+// The Sprig MCP connector's address (plantnight-mcp/ in this repo), once it's deployed.
+const CONNECTOR_URL = 'https://sprigforward.com/mcp';
 
 let chatMsg = null;
 async function copyForChat() {
   const data = backupData(state);
   state.lastBackup = data.savedAt; save();
   const code = await encodeBackup(data);
-  const ok = await copyText(`Continue my Fortnight plan. My plan code: ${code}`);
-  chatMsg = ok ? 'Copied. Paste it into a chat with the Fortnight connector turned on.' : 'Your browser didn’t allow copying. Use “Copy my progress link” below instead: the connector accepts that too.';
+  const ok = await copyText(`Continue my Sprig plan. My plan code: ${code}`);
+  chatMsg = ok ? 'Copied. Paste it into a chat with the Sprig connector turned on.' : 'Your browser didn’t allow copying. Use “Copy my progress link” below instead: the connector accepts that too.';
   render();
 }
 async function openPastedCode() {
@@ -872,7 +872,7 @@ async function openPastedCode() {
   catch (e) { chatMsg = e instanceof NewerVersionError ? NEWER : 'That plan code didn’t work. It may have been cut short when it was copied.'; }
   render();
 }
-// On the first page: how to use Fortnight in an AI assistant instead of on this page.
+// On the first page: how to use Sprig in an AI assistant instead of on this page.
 let addressMsg = null;
 function useInAssistant() {
   if (!CONNECTOR_URL) return null;
@@ -880,12 +880,12 @@ function useInAssistant() {
     h('h3', {}, 'Or use it in your AI assistant'),
     h('p', {}, 'The same questions, plan and check-ins, in a chat.'),
     h('ol', {},
-      h('li', {}, 'Add Fortnight as a custom connector with this address: ', h('code', {}, CONNECTOR_URL), '. In Claude it’s under Settings → Connectors.',
+      h('li', {}, 'Add Sprig as a custom connector with this address: ', h('code', {}, CONNECTOR_URL), '. In Claude it’s under Settings → Connectors.',
         h('div', { class: 'actions', style: 'margin-top:0.5rem' }, h('button', { class: 'secondary', onclick: async () => {
           addressMsg = (await copyText(CONNECTOR_URL)) ? 'Copied.' : 'Your browser didn’t allow copying. Select the address above instead.'; render();
         } }, 'Copy the address')),
         addressMsg && h('p', { role: 'status' }, addressMsg)),
-      h('li', {}, 'Start a new chat with Fortnight turned on, and say “Start Fortnight”.'),
+      h('li', {}, 'Start a new chat with Sprig turned on, and say “Start Sprig”.'),
       h('li', {}, 'Answer the questions to get your plan and weekly check-ins.')),
     h('p', { class: 'muted' }, 'Your plan code works in both places. ', h('a', { href: 'connector.html' }, 'More about the connector'), '.'));
 }
@@ -893,7 +893,7 @@ function useInAssistant() {
 function continueInChat() {
   return h('div', {},
     h('h3', {}, 'Continue in a chat'),
-    h('p', {}, 'Do your check-ins in your AI assistant: copy your plan and paste it into a chat with the Fortnight connector.',
+    h('p', {}, 'Do your check-ins in your AI assistant: copy your plan and paste it into a chat with the Sprig connector.',
       CONNECTOR_URL ? [' Connector address: ', h('code', {}, CONNECTOR_URL), '.'] : ''),
     h('div', { class: 'actions' }, h('button', { class: 'secondary', onclick: copyForChat }, 'Copy for a chat')),
     chatMsg && h('p', { role: 'status' }, chatMsg),
@@ -1031,17 +1031,17 @@ function downloadICS(p) {
   const compact = (iso) => iso.replaceAll('-', '');
   const esc = (s) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}@fortnight`;
+  const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}@sprig`;
   const ifThen = state.ifThen || p.ifThen;
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fortnight//EN', 'CALSCALE:GREGORIAN'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Sprig//EN', 'CALSCALE:GREGORIAN'];
   lines.push('BEGIN:VEVENT', `UID:${uid()}`, `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${compact(addDays(start, 7))}`, `DTEND;VALUE=DATE:${compact(addDays(start, 8))}`, 'RRULE:FREQ=WEEKLY',
-    `SUMMARY:${esc('Fortnight: weekly check-in')}`,
+    `SUMMARY:${esc('Sprig: weekly check-in')}`,
     `DESCRIPTION:${esc(`A few quick questions on how your change is going: ${url}?checkin\nYour plan for tricky moments: if ${ifThen.if}, then ${ifThen.then}.`)}`,
     'END:VEVENT');
   lines.push('END:VCALENDAR');
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
-  const link = h('a', { href: URL.createObjectURL(blob), download: 'fortnight-reminders.ics' });
+  const link = h('a', { href: URL.createObjectURL(blob), download: 'sprig-reminders.ics' });
   document.body.append(link); link.click(); link.remove();
 }
 
