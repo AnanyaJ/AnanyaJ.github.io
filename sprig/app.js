@@ -5,9 +5,9 @@ import {
   changesList as sharedChangesList, planFor, changeLabel, entriesFor as sharedEntriesFor, isHabit as sharedIsHabit,
   setChangeOv as sharedSetChangeOv, smallerOv, nextAlternative as sharedNextAlternative, startChange as sharedStartChange, checkinFeedback,
   topFoods, likeOptions, b12Note, planFoods, DISH_OPTIONS,
-} from './score.js?v=2026-12-30p'; // keep in step with the ?v= in index.html (and aiprompt.js)
-import { buildAIPrompt } from './aiprompt.js?v=2026-12-30p';
-import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30p';
+} from './score.js?v=2026-12-30q'; // keep in step with the ?v= in index.html (and aiprompt.js)
+import { buildAIPrompt } from './aiprompt.js?v=2026-12-30q';
+import { backupData, encodeBackup, decodeBackup, checkBackup, restoreLink, codeFromHash, NewerVersionError } from './backup.js?v=2026-12-30q';
 const NEWER = 'That was saved by a newer version of Sprig. Reload this page to get the latest version, then try again.';
 
 /* ---------- state ---------- */
@@ -253,7 +253,7 @@ const FULL_STEPS = [
           grid(statements, scale5, (id) => a.c1[id], (id, v) => { a.c1[id] = v; }, 'c1')),
         freq.length > 0 && q('C2', 'How hard would it be to skip each of these for two weeks?', '1 = very easy, 5 = very hard. For the products you eat 3+ times a week.',
           grid(freq.map((p) => [p.id, p.label]), scale5, (id) => a.c2[id], (id, v) => { a.c2[id] = v; }, 'c2'), e.C2),
-        q('C3', 'What might you find challenging?', 'Tick all that apply.',
+        q('C3', 'What might you find challenging about eating fewer animal products?', 'Tick all that apply.',
           checks('c3', BARRIERS, a.c3, (v) => { a.c3 = v; })),
         q('C4', 'Have you tried eating fewer animal products before?', null, [
           radios('c4', [['never', 'Never'], ['stuck', 'Yes, and it stuck'], ['partly', 'Partly stuck'], ['gaveup', 'Gave up']], a.c4, (v) => { a.c4 = v; }),
@@ -373,7 +373,7 @@ const SHORT_STEPS = [
         likes && sq(null, 'Which of these do you already like?', 'Tick any. Your ideas will lean on them.', likes),
         likes && sq(null, 'Any of these that aren’t for you?', 'We’ll never suggest them.', likesQuestion(a, 'dislike')),
         ...howQuestions(a),
-        sq('C3', 'What might you find challenging?', 'Tick all that apply.', checks('c3', BARRIERS, a.c3, (v) => { a.c3 = v; })),
+        sq('C3', 'What might you find challenging about eating fewer animal products?', 'Tick all that apply.', checks('c3', BARRIERS, a.c3, (v) => { a.c3 = v; })),
         sq(null, 'What would be your main motivation(s) for eating fewer animal products?', 'Tick any.',
           checks('reason', SHORT_REASONS, a.b2 || [], (v) => {
             a.b2 = v; a.b3 = SHORT_REASONS.map(([id]) => id).find((x) => v.includes(x));
