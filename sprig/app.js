@@ -500,6 +500,21 @@ const VIEWS = {
         p.support.secondary && h('p', { class: 'muted' }, p.support.secondary),
         b12Note(a, changesList()) && h('p', { class: 'muted' }, b12Note(a, changesList()))),
 
+      yourChanges(a),
+
+      h('div', { class: 'card' },
+      h('h2', {}, 'Making it last'),
+      h('p', {}, 'If you slip, just carry on at the next meal.'),
+      h('div', { class: 'ifthen', style: 'grid-template-columns: 7rem 12rem' },
+        h('label', { for: 'start' }, 'Start date'),
+        h('input', { id: 'start', type: 'date', value: state.startDate || todayISO(), onchange: (e) => { state.startDate = e.target.value; save(); render(); } })),
+      h('p', { class: 'muted' }, `First check-in: ${niceDate(addDays(state.startDate || todayISO(), 7))}.`),
+      h('div', { class: 'actions' },
+        h('button', { onclick: () => downloadICS(p) }, 'Add weekly check-ins to my calendar'),
+        h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in'))),
+
+      keepProgress(),
+
       h('div', { class: 'card' },
       h('h2', {}, `Why ${p.style === 'meal' ? (p.mealKnown ? p.meal : 'this meal') : t.name}`),
       p.style === 'meal' && p.slotFor && h('p', {}, p.mealKnown
@@ -517,20 +532,6 @@ const VIEWS = {
           h('td', { class: 'num' }, r.ease.toFixed(1)), h('td', { class: 'num' }, fmt(r.score))))))),
       h('p', { class: 'muted' }, 'Swapping beef or pork for chicken or fish means more animals, not fewer.')),
 
-      yourChanges(a),
-
-      h('div', { class: 'card' },
-      h('h2', {}, 'Making it last'),
-      h('p', {}, 'If you slip, just carry on at the next meal.'),
-      h('div', { class: 'ifthen', style: 'grid-template-columns: 7rem 12rem' },
-        h('label', { for: 'start' }, 'Start date'),
-        h('input', { id: 'start', type: 'date', value: state.startDate || todayISO(), onchange: (e) => { state.startDate = e.target.value; save(); render(); } })),
-      h('p', { class: 'muted' }, `First check-in: ${niceDate(addDays(state.startDate || todayISO(), 7))}.`),
-      h('div', { class: 'actions' },
-        h('button', { onclick: () => downloadICS(p) }, 'Add weekly check-ins to my calendar'),
-        h('button', { class: 'secondary', onclick: () => go('checkin') }, 'Check in'))),
-
-      keepProgress(),
       resultActions(),
     ];
   },
