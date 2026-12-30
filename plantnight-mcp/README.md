@@ -48,7 +48,7 @@ ORDER BY n DESC
 ## Directory listing (draft)
 
 - **Name:** Sprig
-- **Tagline:** One small plant-based change at a time, sized to fit you.
+- **Tagline:** Sprig forward with one small, animal-friendly food swap.
 - **Description:** Sprig helps you eat fewer animal products without going all-in. Answer a few quick questions about what you eat and what gets in the way, and get one change to try for two weeks, like skipping chicken at lunch, starting with the foods that affect the most animals. Weekly check-ins help you adjust, turn changes into habits and add the next step only when you're ready. Ask what to order or cook and your assistant follows your plan. No account, and nothing is stored on the server.
 - **Categories:** Health and wellness; Food and drink; Lifestyle.
 - **Example prompts:** "Help me eat less meat without going vegan." · "Start Sprig." · "It's time for my weekly Sprig check-in." · "What should I order at Chipotle on my Sprig plan?" · "Why did Sprig start me with chicken?"

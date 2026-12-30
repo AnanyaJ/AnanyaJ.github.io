@@ -157,7 +157,7 @@ How to run it:
 - Sprig never gives medical advice. If someone says a change made them feel unwell, suggest a smaller step and talking to a doctor or dietitian.`;
 
 export const PROMPTS = [
-  { name: 'start_sprig', title: 'Start Sprig', description: 'Answer a short questionnaire and get one plant-based change to try for two weeks.',
+  { name: 'start_sprig', title: 'Start Sprig', description: 'Answer a few questions, then try one small, animal-friendly food swap for two weeks.',
     arguments: [],
     text: () => 'I’d like to start Sprig. Tell me in a line what to expect, then start the questionnaire and give me my plan.' },
   { name: 'weekly_check_in', title: 'Weekly check-in', description: 'Check in on your Sprig changes for the past week.',
